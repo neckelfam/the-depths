@@ -94,6 +94,7 @@ const Dungeon = {
     this.resetLevelState(st);
     this.enemies = typeof Enemy === "undefined" ? [] : spawns.map(sp => this.spawnEnemy(sp.x * 16 + 8, sp.y * 16 + 14));
     this.startEnemies = this.enemies.length;
+    Sound.level({ boss: !!this.boss });             // new explore track; boss levels get the heaviest battle track
     this.updateCamera();
   },
 
@@ -278,6 +279,7 @@ const Dungeon = {
     }
     this.levelName = L.name || "";
     this.startEnemies = this.enemies.length;
+    Sound.level({ boss: !!this.boss });             // new explore track; boss levels get the heaviest battle track
     this.updateCamera();
   },
 

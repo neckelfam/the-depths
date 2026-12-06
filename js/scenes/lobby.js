@@ -22,7 +22,7 @@ function wrapText(str, x, y, maxW, color, size) {
 }
 
 const Lobby = {
-  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); Touch.takeTaps(); Sound.music("explore"); },
+  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); Touch.takeTaps(); Sound.level({}); Sound.music("explore"); },
 
   // Panel geometry (shared by drawing and taps).
   PW: 110, GAP: 6, PY: 49, PH: 192,

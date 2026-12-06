@@ -1025,6 +1025,75 @@ const steps = [
      const cur = __stamp.current(); if (cur.block !== __stamp.block()) throw new Error("sw.js is stale: run  node tools/stamp-sw.js  (it changes VERSION so phones fetch the new files)");
      const core = __stamp.files(); for (const f of ["index.html", "manifest.webmanifest", "js/touch.js", "js/main.js", "fonts/LilitaOne-Regular.ttf"]) if (!core.includes(f)) throw new Error("not precached: " + f);
    }`],
+  ["music playlists: new explore track per level, battle per fight, boss track, ambience breaks, Leohpaz tracks, volume matching", `{
+     let seed = 987654321; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+     const T = Music.CC0_TRACKS, pool = (k, list) => (list || T).filter(t => t.pool === k);
+     for (const k of ["explore", "battle", "ambience"]) if (pool(k).length < 2) throw new Error("the " + k + " pool needs at least 2 tracks");
+     for (const t of T) { const b = __readBytes(t.file); if (b.toString("latin1", 0, 4) !== "OggS" || b.length < 500000) throw new Error(t.file + " is missing or not a real Ogg file"); }
+     if (new Set(T.map(t => t.file)).size !== T.length) throw new Error("duplicate track");
+     // Every new level: a different explore track, never the same twice in a row, and all of them get played.
+     let d = new Music.Director(T, rand), prev = null; const used = {};
+     for (let i = 0; i < 60; i++) { d.level({}); const t = d.voices.explore.track; if (t === prev) throw new Error("explore track repeated on level " + i); if (pool("explore").indexOf(t) < 0) throw new Error("not an explore track"); prev = t; used[t.file] = (used[t.file] || 0) + 1; }
+     if (Object.keys(used).length !== pool("explore").length) throw new Error("some explore tracks were never played");
+     const three = T.concat([{ file: "x/a.ogg", pool: "explore" }]); d = new Music.Director(three, rand); prev = null; const cnt = {};
+     for (let i = 0; i < 300; i++) { d.level({}); const t = d.voices.explore.track; if (t === prev) throw new Error("repeat with 3 tracks"); prev = t; cnt[t.file] = (cnt[t.file] || 0) + 1; }
+     if (Math.max(...Object.values(cnt)) - Math.min(...Object.values(cnt)) > 2) throw new Error("the shuffle is not even: " + JSON.stringify(cnt));
+     // The lobby track and level 1 differ too.
+     d = new Music.Director(T, rand); d.update(1 / 60, "explore"); const menu = d.voices.explore.track; d.level({}); if (d.voices.explore.track === menu) throw new Error("level 1 repeated the menu track");
+     // Fights: a battle track from the battle pool each time one starts, kept for the whole fight, crossfade levels flip.
+     d = new Music.Director(T, rand); d.level({}); d.update(1 / 60, "explore"); let last = null, tracks = new Set();
+     for (let f = 0; f < 12; f++) {
+       d.update(1 / 60, "battle"); const b = d.voices.battle.track;
+       if (!d.fight || pool("battle").indexOf(b) < 0 || d.voices.battle.level !== 1 || d.voices.explore.level !== 0) throw new Error("fight did not start a battle track");
+       if (b === last) throw new Error("the same battle track twice in a row"); last = b; tracks.add(b.file);
+       for (let i = 0; i < 300; i++) d.update(1 / 60, "battle"); if (d.voices.battle.track !== b) throw new Error("battle track changed mid-fight");
+       d.update(1 / 60, "explore"); if (d.fight || d.voices.battle.level !== 0 || d.voices.explore.level !== 1) throw new Error("fight did not hand back to exploring");
+     }
+     if (tracks.size !== pool("battle").length) throw new Error("not all battle tracks were played");
+     // Boss level: the heaviest battle track, for the whole fight (even when the fight pauses), until the next level.
+     d.level({ boss: true }); d.update(1 / 60, "explore"); if (d.fight) throw new Error("battle music before the boss fight");
+     d.update(1 / 60, "battle"); const boss = d.voices.battle.track; if (boss.heavy !== Math.max(...pool("battle").map(t => t.heavy))) throw new Error("boss track is not the heaviest: " + boss.title);
+     for (let i = 0; i < 1200; i++) d.update(1 / 60, "explore"); if (!d.fight || d.voices.battle.track !== boss || d.voices.battle.level !== 1) throw new Error("the boss track did not last the whole fight");
+     d.level({}); d.update(1 / 60, "explore"); if (d.fight) throw new Error("the boss lock leaked into the next level");
+     // Ambience: after 3-5 minutes of exploring only ambience plays for 60-90 s, then a NEW explore track fades in.
+     for (let round = 0; round < 8; round++) {
+       d = new Music.Director(T, rand); d.level({}); const before = d.voices.explore.track; let t = 0;
+       while (d.phase === "explore" && t < 400) { d.update(1, "explore"); t++; }
+       if (d.phase !== "ambience" || t < 180 || t > 301) throw new Error("ambience break started after " + t + " s, expected 180-300");
+       if (d.voices.explore.level !== 0 || d.voices.ambience.level !== 1 || pool("ambience").indexOf(d.voices.ambience.track) < 0) throw new Error("not ambience only during the break");
+       if (!(d.voices.explore.fade >= 4 && d.voices.ambience.fade >= 4)) throw new Error("the break should fade slowly");
+       // A fight in the middle pauses the break timer and returns to it afterwards.
+       for (let i = 0; i < 20; i++) d.update(1, "explore"); const bt = d.breakT; for (let i = 0; i < 100; i++) d.update(1, "battle");
+       if (d.breakT !== bt || d.voices.ambience.level !== 0 || d.voices.battle.level !== 1) throw new Error("a fight did not interrupt the ambience break cleanly");
+       d.update(1, "explore"); if (d.phase !== "ambience" || d.voices.ambience.level !== 1) throw new Error("the ambience break did not resume after the fight");
+       let b = 0; while (d.phase === "ambience" && b < 200) { d.update(1, "explore"); b++; }
+       if (b + 20 + 1 < 60 || b + 20 > 92) throw new Error("ambience lasted " + (b + 21) + " s, expected 60-90");
+       if (d.voices.explore.track === before || d.voices.explore.level !== 1 || d.voices.ambience.level !== 0) throw new Error("no NEW explore track after the break");
+     }
+     // The Leohpaz audio/ tracks join the explore and battle pools.
+     const L = Music.LEOHPAZ_TRACKS("audio/"); d = new Music.Director(T, rand); d.addTracks(L); d.addTracks(L);
+     if (d.tracks.length !== T.length + 2) throw new Error("Leohpaz tracks were added twice or not at all");
+     const seenE = new Set(), seenB = new Set(); for (let i = 0; i < 40; i++) { d.level({}); seenE.add(d.voices.explore.track.title); d.update(1 / 60, "battle"); seenB.add(d.voices.battle.track.title); d.update(1 / 60, "explore"); }
+     if (![...seenE].some(x => x.includes("Leohpaz")) || ![...seenB].some(x => x.includes("Leohpaz"))) throw new Error("Leohpaz tracks never played");
+     d.level({ boss: true }); d.update(1 / 60, "battle"); if (d.voices.battle.track.title !== "Heavy Dungeon") throw new Error("the boss track changed when Leohpaz was added");
+     // Volume matching: louder tracks get less gain, quieter more, clamped; silence (fade-ins) is not counted.
+     const g1 = Music.gainFor(0.2, "explore"), g2 = Music.gainFor(0.1, "explore"); if (!(g1 < g2) || Math.abs(g1 * 0.2 - g2 * 0.1) > 0.003) throw new Error("gains do not even out: " + [g1, g2]);
+     if (Music.gainFor(1, "explore") !== 0.3 || Music.gainFor(0.0001, "explore") !== 1.6) throw new Error("gain not clamped");
+     if (!(Music.gainFor(0.1, "ambience") < Music.gainFor(0.1, "explore"))) throw new Error("ambience should sit lower than music");
+     const m = new Music.Meter(); for (let i = 0; i < 50; i++) m.add(0, 1); if (m.done || m.time !== 0) throw new Error("silence was counted");
+     for (let i = 0; i < 8; i++) m.add(0.01, 1); if (!m.done || Math.abs(m.rms() - 0.1) > 1e-6) throw new Error("meter rms wrong " + m.rms());
+     // The game: levels tell the sound system; the boss level (10) is flagged; the lobby gets a fresh track.
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon);
+     Dungeon.level = 9; Dungeon.nextLevel(); if (!Sound.director.boss) throw new Error("level 10 was not flagged as a boss level to the music");
+     Dungeon.level = 0; Dungeon.nextLevel(); if (Sound.director.boss) throw new Error("a normal level was flagged as a boss level");
+     Sound.music("battle"); Sound.update(1 / 60); if (!Sound.director.fight) throw new Error("Sound.music('battle') did not start a fight"); Sound.music("explore"); Sound.update(1 / 60);
+     // Credits and licenses: every file is listed as CC0 with its source; the non-CC0 track is not here.
+     const credits = __read("sounds/CREDITS.md");
+     for (const t of T) if (!credits.includes(t.file.replace("sounds/", ""))) throw new Error(t.file + " is not in sounds/CREDITS.md");
+     for (const url of ["opengameart.org/node/185539", "opengameart.org/content/trance-dungeon", "opengameart.org/node/131394", "opengameart.org/content/loopable-dungeon-ambience"]) if (!credits.includes(url)) throw new Error("no source link for " + url);
+     if (!credits.includes("Spooky Dungeon") || !/not CC0/.test(credits)) throw new Error("the Spooky Dungeon exclusion is not documented");
+     if (T.some(t => /spooky/i.test(t.file)) || __exists("sounds/music/spooky_dungeon.ogg")) throw new Error("the CC-BY Spooky Dungeon track is in the game");
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 

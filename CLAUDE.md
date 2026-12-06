@@ -40,6 +40,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/touch.js | engine | Phones: the `touch` input device (floating stick, Attack/Ability/Reload/Pause buttons drawn on the `#touch` overlay canvas), tap queue (`Touch.takeTaps()`), fullscreen button |
 | js/perf.js | engine | Frame-time measurement and low-detail mode (`Perf.low`: fewer particles, flat lighting/fog, plainer void); pause menu toggles Auto/Low/High |
 | js/input.js | engine | 2 keyboard layouts + 4 gamepads (Xbox layout), rumble; reads actions from a rebindable binding table (`Input.bindings`, saved in localStorage) |
+| js/music.js | engine | `Music.Director`: playlists (explore / battle / ambience pools), per-level explore track, boss track, ambience breaks, volume-matching math. Pure logic, tested |
 | js/sound.js | engine | Sample SFX (audio/ if present, else CC0 sounds/) + code-synthesized SFX, positional pan, music crossfade |
 | js/room.js | engine | Tile grid, collision, wall edge pieces, torches, doors, blockers (crates/barrels/chests/braziers) |
 | js/lighting.js | engine | Darkness, fog of war, light sources (clipped to the level mask) |
@@ -115,8 +116,10 @@ python3 build.py fix <file> '<problem>'     # single quotes in bash (the ! chara
   commercial games; the pack itself may NOT be redistributed. Keep `audio/` out of
   any public repo. Credit appreciated (it's on the splash screen).
   When audio/ exists on the server the game uses it; otherwise it uses sounds/.
-- sounds/ — CC0 fallback set that IS committed: Kenney RPG Audio + Impact Sounds,
-  OpenGameArt music by yd and MintoDog. Sources in `sounds/CREDITS.md`.
+- sounds/ — CC0 set that IS committed: Kenney RPG Audio + Impact Sounds (SFX fallback), and the six music
+  tracks in `sounds/music/` (OpenGameArt: yd, MintoDog, DocHHH, Paul Wortmann, IgnasD), always used as the
+  music pools; the Leohpaz tracks are added when `audio/` exists. Only add tracks whose OpenGameArt page says
+  CC0 ("Spooky Dungeon" is CC-BY, so it is not here). Sources in `sounds/CREDITS.md`.
 - chars/ — new enemy frames remixed from dt2/dtx by `python3 tools/remix.py` (CC0 derivatives).
   Sprites whose names start with a prefix in `CHARS` (sprites.js) load from chars/.
 - fonts/ — Lilita One (SIL Open Font License 1.1), bundled with its `OFL.txt`; loaded by an

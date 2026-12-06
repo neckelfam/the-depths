@@ -5,14 +5,31 @@ https://creativecommons.org/publicdomain/zero/1.0/). Licenses were checked on
 2026-12-06: the Kenney packs' `License.txt` (copied into `rpg/` and `impact/`) and the
 "License(s): CC0" field on each OpenGameArt page. Credit is not required but given here.
 
-The game uses these only when the Leohpaz pack (`audio/`, local only) is not present.
+The sound effects here are used only when the Leohpaz pack (`audio/`, local only) is not present. The
+music below is always used; if `audio/` exists its two tracks are added to the explore and battle pools.
 
 ## Music
 
-| File | Title / author | Source | License |
-|---|---|---|---|
-| music/dungeon_ambience.ogg (exploration) | "Dungeon Ambience" by yd (orig. `dungeon002_0.ogg`) | https://opengameart.org/content/dungeon-ambience | CC0 |
-| music/heavy_dungeon.ogg (battle) | "Heavy Dungeon" by MintoDog (orig. `heavy_dungeon_bpm160_0.ogg`) | https://opengameart.org/node/181405 | CC0 |
+The music is a playlist (`js/music.js`): the pools below are sorted by mood. Each new level plays a
+different explore track (shuffled, never the same twice in a row), a fight starts a battle track, boss
+levels play the heaviest battle track ("Heavy Dungeon"), and after 3-5 minutes of exploring the music
+fades out for 60-90 seconds of ambience only. Moods were assigned from title and tempo (BPM).
+
+| File | Title / author | Source | License | Pool |
+|---|---|---|---|---|
+| music/dungeon_ambience.ogg | "Dungeon Ambience" by yd (orig. `dungeon002_0.ogg`) | https://opengameart.org/content/dungeon-ambience | CC0 | explore |
+| music/trance_dungeon.ogg | "Trance Dungeon" by DocHHH, via MintoDog (orig. `trance_dungeon_bpm130_0.ogg`) | https://opengameart.org/content/trance-dungeon | CC0 | explore |
+| music/heavy_dungeon.ogg | "Heavy Dungeon" by MintoDog (orig. `heavy_dungeon_bpm160_0.ogg`) | https://opengameart.org/node/181405 | CC0 | battle (boss track) |
+| music/hard_dungeon.ogg | "Hard Dungeon" by MintoDog (orig. `hard_dungeon_bpm140_0.ogg`) | https://opengameart.org/node/185539 | CC0 | battle |
+| music/dark_cavern_ambient.ogg | "Dark Cavern Ambient" by Paul Wortmann (orig. `dark_cavern_ambient_002.ogg`, the continuous loop) | https://opengameart.org/node/131394 | CC0 | ambience |
+| music/loopable_dungeon_ambience.ogg | "Loopable Dungeon Ambience" by IgnasD (orig. `dungeon_ambient_1_0.ogg`) | https://opengameart.org/content/loopable-dungeon-ambience | CC0 | ambience |
+
+Licenses checked on 2026-12-06 from the "License(s)" field of each OpenGameArt page.
+**Not used:** "Spooky Dungeon" (https://opengameart.org/content/spooky-dungeon): its page says
+CC-BY 4.0 / OGA-BY 3.0, not CC0, so it is not in this folder.
+
+Loudness: the tracks are not re-encoded. The game measures each track for a few seconds while it plays
+and matches the volume (`js/sound.js`), and remembers the result in the browser.
 
 ## Sound effects
 

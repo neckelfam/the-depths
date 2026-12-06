@@ -5,7 +5,8 @@
 //   sounds/ - CC0 files (Kenney, OpenGameArt; see sounds/CREDITS.md). Committed.
 // audio/ is used when it exists on the server, otherwise sounds/.
 // Sound.play(name, { x, y }) - x/y optional; sounds pan and fade with distance.
-// Sound.music("explore" | "battle" | null) - crossfades between the two tracks.
+// Sound.music("explore" | "battle") - what is happening; Sound.level({ boss }) - a new level starts.
+// The music itself (playlists, ambience breaks, boss track, volume matching) is js/music.js + the music section below.
 // Browsers only allow audio after a key press or click; press M to mute.
 const Sound = (() => {
   const AC = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
@@ -17,8 +18,7 @@ const Sound = (() => {
   const LEOHPAZ = {
     dir: "audio/",
     credit: "Sound and music: Leohpaz (Minifantasy Dungeon Audio Pack)",
-    music: { explore: "Minifantasy_Dungeon_Music/Music/Goblins_Den_(Regular).wav",
-             battle: "Minifantasy_Dungeon_Music/Music/Goblins_Dance_(Battle).wav" },
+    // (music: see js/music.js; the two Leohpaz tracks are added to the pools when this pack is present)
     sfx: {
       swing:     [n("07_human_atk_sword_", 3), 0.45],
       hit:       [n("26_sword_hit_", 3), 0.5],
@@ -49,7 +49,7 @@ const Sound = (() => {
   const CC0 = {
     dir: "sounds/",
     credit: "Sound: Kenney (CC0)  Music: yd, MintoDog (CC0, OpenGameArt)",
-    music: { explore: "music/dungeon_ambience.ogg", battle: "music/heavy_dungeon.ogg" },
+    // (music: see js/music.js)
     sfx: {
       swing:     [rpg("drawKnife", 3), 0.4],                       // blade whoosh
       hit:       [["rpg/knifeSlice.ogg", "rpg/knifeSlice2.ogg"], 0.5],
@@ -150,7 +150,7 @@ const Sound = (() => {
     return fetch(LEOHPAZ.dir + LEOHPAZ.sfx.swing[0][0], { method: "HEAD" })
       .then(r => r.ok ? LEOHPAZ : CC0).catch(() => CC0);
   }
-  const packReady = choosePack().then(p => { pack = p; return p; });   // checked at load, for the credits
+  const packReady = choosePack().then(p => { pack = p; if (p === LEOHPAZ) director.addTracks(Music.LEOHPAZ_TRACKS(p.dir)); return p; });   // Leohpaz: its two tracks join the pools   // checked at load, for the credits
   function init() {
     if (!AC) return;
     if (ac) { if (ac.state === "suspended") ac.resume(); startMusic(); return; }
@@ -173,7 +173,7 @@ const Sound = (() => {
     try {
       if (ac && ac.state === "suspended") ac.resume();
       if (ac && !unlock.done) { const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); unlock.done = true; }
-      if (tracks && !paused) for (const k in tracks) if (tracks[k].paused) tracks[k].play().catch(() => {});
+      if (!paused) for (const v of allVoices()) if (v.el.paused) v.el.play().catch(() => {});
     } catch (e) { /* audio not available */ }
   }
   if (typeof addEventListener !== "undefined") {
@@ -210,27 +210,85 @@ const Sound = (() => {
     src.connect(out); src.start();
   }
 
-  // ---- Music: two looping tracks, crossfaded ----
-  const MUSIC_VOL = 0.35;
-  let tracks = null, want = "explore";
-  function startMusic() {
-    if (tracks || !pack || typeof Audio === "undefined") return;
-    const mk = f => { const a = new Audio(pack.dir + f.split("/").map(encodeURIComponent).join("/")); a.loop = true; a.volume = 0; return a; };
-    tracks = { explore: mk(pack.music.explore), battle: mk(pack.music.battle) };
-    if (!paused) for (const k in tracks) tracks[k].play().catch(() => {});
+  // ---- Music: a playlist director (js/music.js) picks the tracks, this plays them ----
+  // Three kinds of voice (explore, battle, ambience), each one looping track, crossfaded by level.
+  // Every track goes through  source -> (analyser) -> normalizer gain -> fade gain -> master,  so the
+  // fade follows the director and the loudness is matched: a new track is measured for a few seconds
+  // while it plays (Music.Meter), its gain is stored in localStorage, and later plays start matched.
+  const MUSIC_VOL = 0.35, GAIN_KEY = "depths.music.gain.v1", KINDS = ["explore", "battle", "ambience"];
+  const director = new Music.Director(Music.CC0_TRACKS);
+  let want = "explore", musicOn = false, paused = false;
+  const voices = {}, retired = [];
+  let gains = {};
+  try { gains = JSON.parse(localStorage.getItem(GAIN_KEY)) || {}; } catch (e) { gains = {}; }
+  const saveGains = () => { try { localStorage.setItem(GAIN_KEY, JSON.stringify(gains)); } catch (e) { /* no storage */ } };
+  const urlOf = f => f.split("/").map(encodeURIComponent).join("/");
+  const allVoices = () => Object.values(voices).concat(retired);
+
+  function startMusic() { if (!musicOn && ac && typeof Audio !== "undefined") musicOn = true; }
+
+  function makeVoice(track, kind) {
+    const el = new Audio(urlOf(track.file));
+    el.loop = true; el.preload = "auto";
+    const v = { track, kind, el, level: 0, graph: false, gain: gains[track.file] || 1 };
+    try {
+      const src = ac.createMediaElementSource(el), norm = ac.createGain(), fade = ac.createGain();
+      norm.gain.value = v.gain; fade.gain.value = 0;
+      if (gains[track.file]) src.connect(norm);
+      else { const an = ac.createAnalyser(); an.fftSize = 2048; src.connect(an); an.connect(norm); Object.assign(v, { analyser: an, buf: new Float32Array(an.fftSize), meter: new Music.Meter() }); }
+      norm.connect(fade); fade.connect(master);
+      Object.assign(v, { src, norm, fade, graph: true });
+    } catch (e) { el.volume = 0; }              // no Web Audio graph for media elements: plain element volume
+    if (!paused) el.play().catch(() => {});
+    return v;
   }
+  function dispose(v) { try { v.el.pause(); v.el.removeAttribute("src"); v.el.load(); if (v.graph) v.fade.disconnect(); } catch (e) { /* already gone */ } }
+  function setLevel(v) {
+    const out = v.level * MUSIC_VOL;
+    if (v.graph) v.fade.gain.value = out; else v.el.volume = muted ? 0 : Math.max(0, Math.min(1, out * v.gain));
+  }
+  // Listen to the first seconds of a new track and set its gain so all tracks sound equally loud.
+  function measure(v, dt) {
+    if (!v.meter || v.el.paused || paused) return;
+    v.analyser.getFloatTimeDomainData(v.buf);
+    let sum = 0; for (let i = 0; i < v.buf.length; i++) sum += v.buf[i] * v.buf[i];
+    v.meter.add(sum / v.buf.length, dt);
+    if (v.meter.done) {
+      v.gain = Music.gainFor(v.meter.rms(), v.track.pool); gains[v.track.file] = Math.round(v.gain * 1000) / 1000; saveGains();
+      v.norm.gain.setTargetAtTime(v.gain, ac.currentTime, 0.6);
+      try { v.src.disconnect(); v.src.connect(v.norm); } catch (e) { /* keep the analyser */ }
+      v.meter = null; v.analyser = null;
+    }
+  }
+  const move = (cur, target, step) => cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step);
+
   // Pause menu: stop the music where it is (and the crossfade with it), resume later.
-  let paused = false;
   function pause(on) {
     paused = on;
-    if (tracks) for (const k in tracks) { if (on) tracks[k].pause(); else tracks[k].play().catch(() => {}); }
+    for (const v of allVoices()) { if (on) v.el.pause(); else v.el.play().catch(() => {}); }
   }
+  // Sound.music("explore" | "battle"): what the game is doing right now (called every frame).
   function music(state) { want = state; }
+  // Sound.level({ boss }): a new level started (new explore track; boss levels play the heaviest battle track).
+  function level(info) { director.level(info); }
+
   function update(dt) {
-    if (!tracks) return;
-    for (const k in tracks) {
-      const target = !muted && want === k ? MUSIC_VOL : 0, a = tracks[k];
-      a.volume = Math.max(0, Math.min(1, a.volume + Math.sign(target - a.volume) * Math.min(Math.abs(target - a.volume), dt * 0.5)));
+    director.update(dt, want);
+    if (!musicOn) return;
+    const V = director.voices;
+    for (const kind of KINDS) {
+      const t = V[kind]; let v = voices[kind];
+      if (v && t.track && v.track !== t.track) { retired.push(v); delete voices[kind]; v = null; }     // the director chose a new track
+      if (!v && t.track && t.level > 0) v = voices[kind] = makeVoice(t.track, kind);
+      if (!v) continue;
+      v.level = move(v.level, t.level, dt / Math.max(0.1, t.fade));
+      measure(v, dt); setLevel(v);
+      // A silent battle / ambience voice is done (the next one starts from the beginning); explore stays through a fight.
+      if (v.level <= 0 && t.level <= 0 && (kind !== "explore" || director.phase === "ambience")) { dispose(v); delete voices[kind]; }
+    }
+    for (const v of retired.slice()) {
+      v.level = move(v.level, 0, dt / 2); setLevel(v);
+      if (v.level <= 0) { dispose(v); retired.splice(retired.indexOf(v), 1); }
     }
   }
 
@@ -240,5 +298,5 @@ const Sound = (() => {
   // Credit line for the splash screen (empty until the pack is known).
   const credit = () => pack ? pack.credit : "";
 
-  return { play, listen, music, update, credit, pause, toggleMute, isMuted, unlock };
+  return { play, listen, music, level, update, credit, pause, toggleMute, isMuted, unlock, director };
 })();
