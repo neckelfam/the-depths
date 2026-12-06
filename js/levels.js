@@ -9,6 +9,7 @@
 //   Y  arrow plate (yellow floor tile: fires an arrow along its row or column)
 //   > < ^ v  conveyor (rolling logs) pushing right / left / up / down
 //   O  fireball caster (orc shaman: keeps its distance, shoots fireballs)
+//   I  frost caster (blue necromancer: ice bolts freeze a hero for 1 second)
 //
 // Options:
 //   torches: "all" (normal), "rooms" (only in rooms; corridors stay dark), "none"

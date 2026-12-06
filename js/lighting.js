@@ -19,7 +19,8 @@ const Lighting = (() => {
 
   function begin() { lights.length = 0; }
 
-  // r: radius in px. warm: adds an orange glow (fire). i: strength 0..1.
+  // r: radius in px. warm: true adds an orange glow (fire), "cold" a blue one (ice).
+  // i: strength 0..1.
   function add(x, y, r, warm = false, i = 1) { lights.push({ x, y, r, warm, i }); }
 
   function isExplored(c, r) { return !!(explored[r] && explored[r][c]); }
@@ -79,9 +80,9 @@ const Lighting = (() => {
     for (const l of lights) {
       if (!l.warm) continue;
       const x = l.x - camX, y = l.y - camY, r = l.r * 0.6;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(255,120,30,${0.22 * l.i})`);
-      g.addColorStop(1, "rgba(255,120,30,0)");
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r), col = l.warm === "cold" ? "90,170,255" : "255,120,30";
+      g.addColorStop(0, `rgba(${col},${0.22 * l.i})`);
+      g.addColorStop(1, `rgba(${col},0)`);
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }

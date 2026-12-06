@@ -310,6 +310,33 @@ const steps = [
      for (let i = 0; i < 60; i++) Dungeon.update(1 / 60);
      if (Dungeon.shakeAmp !== 0) throw new Error("shake did not decay");
      Dungeon.addShake("fireball"); if (Dungeon.shakeAmp > 1) throw new Error("fireball shake too big"); Dungeon.draw(); }`],
+  ["frost caster (I): ice bolt freezes a hero for 1 second", `{
+     Levels[998] = { map: ["####################", "#U.................#", "#..................#", "#..........I.......#", "#..................#", "####################"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const c = Dungeon.enemies[0], h = Dungeon.heroes[0], h2 = Dungeon.heroes[1], getIn = Input.get;
+     if (!(c instanceof Caster) || c.shot !== "ice") throw new Error("I did not spawn an ice Caster");
+     if (Sprites.frameName(c.sprite, "idle", 0) !== "necromancer_frost_anim_f0") throw new Error("frost sprite name");
+     if (!spriteList().includes("necromancer_frost_anim_f0")) throw new Error("frost sprite not preloaded");
+     if (!GameData.floorEnemies.some(t => t.from === 5 && t.types.includes("frost_caster"))) throw new Error("frost caster not from level 5");
+     h2.dead = true; h.hp = h.maxHp = 20; h.inv = 0; h.res = 0; h.buffs.shield = 0;
+     let frozenAt = -1;
+     for (let i = 0; i < 400 && frozenAt < 0; i++) {
+       h.x = 40; h.y = 60; Dungeon.update(1 / 60);
+       if (Dungeon.hostile.some(p => p.kind === "ice")) Dungeon.draw();
+       if (h.frozen > 0) frozenAt = i;
+     }
+     if (frozenAt < 0) throw new Error("hero never frozen");
+     if (h.hp !== 20) throw new Error("ice bolt should freeze, not hurt (hp " + h.hp + ")");
+     Dungeon.draw();
+     c.shootCd = 99; Input.get = () => ({ x: 1, y: 0, attack: true });
+     const x0 = h.x; for (let i = 0; i < 50; i++) Dungeon.update(1 / 60);
+     if (h.x !== x0) throw new Error("frozen hero moved");
+     for (let i = 0; i < 20; i++) Dungeon.update(1 / 60);
+     if (h.frozen > 0) throw new Error("frozen longer than 1 second");
+     if (!(h.x > x0)) throw new Error("hero cannot move after thawing");
+     Input.get = getIn;
+     h.buffs.shield = 3; if (h.freeze(1)) throw new Error("Stone Skin should block freezing");
+     h.buffs.shield = 0; h2.dead = false; }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

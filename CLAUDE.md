@@ -18,7 +18,8 @@ node tools/test.js
 Headless test: loads every script listed in index.html into a fake browser, then
 generates a level, creates every enemy type, starts a game, plays, hits an enemy,
 uses every ability, plays the hand-made level 10 boss fight, barrel launches,
-trap doors, arrow plates, the fireball caster, and plays 10 levels.
+trap doors, arrow plates, conveyors, both casters, wall edge pieces, the void,
+stop dust, screen shake, and plays 10 levels.
 Each step has a 5-second limit to catch endless loops. Keep it passing; extend it
 when adding features.
 
@@ -30,17 +31,18 @@ Script load order is set in `index.html` (globals, no modules):
 | File | Owner | Purpose |
 |---|---|---|
 | js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap |
-| js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw`, `Sprites.frameName` |
+| js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw` (tint/outline), `Sprites.frameName`, tinted creatures (TINTED) |
 | js/input.js | engine | 2 keyboard layouts + 4 gamepads (Xbox layout), rumble |
 | js/sound.js | engine | Sample SFX (audio/ if present, else CC0 sounds/) + code-synthesized SFX, positional pan, music crossfade |
-| js/room.js | engine | Tile grid, collision, torches, doors, blockers (crates/barrels/chests/braziers) |
-| js/lighting.js | engine | Darkness, fog of war, light sources |
+| js/room.js | engine | Tile grid, collision, wall edge pieces, torches, doors, blockers (crates/barrels/chests/braziers) |
+| js/lighting.js | engine | Darkness, fog of war, light sources (clipped to the level mask) |
+| js/void.js | engine | Starry void background behind the level (pre-rendered parallax layers) |
 | js/effects.js | engine | Explosion, Ring effect, `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
 | js/pickups.js | engine | Gold, gold bags, health potions |
-| js/traps.js | engine | Floor traps: trap doors (R) and arrow plates (Y) |
+| js/traps.js | engine | Floor features: trap doors (R), arrow plates (Y), conveyors (> < ^ v) |
 | js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input), Projectile, HostileShot (trap arrows, enemy fireballs) |
 | js/enemies.js | qwen | `class Enemy` — movement and reactions only |
-| js/caster.js | qwen | `class Caster extends Enemy` — fireball caster (orc_shaman) AI |
+| js/caster.js | qwen | `class Caster extends Enemy` — ranged caster AI; `shot` in GameData picks fireball (orc_shaman) or ice (frost_caster) |
 | js/levelgen.js | qwen | `LevelGen.generate(w, h, floor)` random rooms + corridors |
 | js/abilities.js | qwen | `Abilities[race]` = { name, cooldown, color, use(hero, world) } |
 | js/levels.js | data | Hand-made levels (level 10 = boss maze). Symbol legend in the file |

@@ -44,6 +44,17 @@ class Hero {
     else { Sound.play(dmg > 0 ? "heroHurt" : "block", this); Input.rumble(this.p.device, dmg > 0 ? 0.7 : 0.3, 160); }
   }
 
+  // Hit by an ice bolt: can't move or attack for a moment. Stone Skin and the
+  // trap-door respawn blink protect.
+  freeze(seconds) {
+    if (this.dead || this.fall || this.buffs.shield > 0 || this.blink > 0) return false;
+    this.frozen = Math.max(this.frozen || 0, seconds);
+    this.moving = false;
+    Sound.play("freeze", this);
+    Input.rumble(this.p.device, 0.6, 300);
+    return true;
+  }
+
   heal(n) { if (!this.dead) this.hp = Math.min(this.maxHp, this.hp + n); }
 
   // Timed buffs used by abilities: "haste" (faster), "rally" (more damage), "shield" (no damage).
@@ -58,7 +69,8 @@ class Hero {
     if (this.dead) return;
     // Launched by a barrel, dizzy after landing, or falling through a trap door: no control.
     this.dizzy = Math.max(0, (this.dizzy || 0) - dt);
-    const busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall;
+    this.frozen = Math.max(0, (this.frozen || 0) - dt);
+    const busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall || this.frozen > 0;
     const inp = busy ? { x: 0, y: 0 } : Input.get(this.p.device) || { x: 0, y: 0 };
     let dx = inp.x, dy = inp.y;
     const len = Math.hypot(dx, dy);
@@ -210,7 +222,13 @@ class Hero {
     const anim = this.inv > 0.8 ? "hit" : this.moving ? "run" : "idle";
     // After climbing out of a trap door: 3 slow blinks. Otherwise the quick hurt flicker.
     const blink = this.blink > 0 ? Math.floor(this.blink / 0.2) % 2 === 1 : this.inv > 0 && Math.floor(this.inv * 12) % 2 === 0;
-    Sprites.draw(ctx, Sprites.frameName(this.p.look, anim, f), this.x, this.y + 1, { flip: this.face < 0, alpha: blink ? 0.35 : 1 });
+    const ice = this.frozen > 0 ? { tint: "rgba(110,190,255,0.55)", outline: "#d8f4ff" } : {};
+    Sprites.draw(ctx, Sprites.frameName(this.p.look, this.frozen > 0 ? "idle" : anim, this.frozen > 0 ? 0 : f), this.x, this.y + 1,
+                 Object.assign({ flip: this.face < 0, alpha: blink ? 0.35 : 1 }, ice));
+    if (this.frozen > 0) {   // a few ice crystals glinting on the hero
+      ctx.fillStyle = "rgba(230,248,255,0.9)";
+      for (const [cx, cy] of [[-4, -6], [3, -14], [-2, -20], [5, -4]]) if (Math.floor(this.t * 6 + cx) % 3) ctx.fillRect(this.x + cx, this.y + cy, 1, 1);
+    }
     if (!behind) weapon();
 
     ctx.fillStyle = col; ctx.font = "6px monospace"; ctx.textAlign = "center";
@@ -251,9 +269,23 @@ class HostileShot {
   update(dt) {
     this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt; this.t += dt;
     if (this.life <= 0 || Room.solidAt(this.x, this.y)) this.dead = true;
+    if (this.kind === "ice") {    // frosty trail: flakes left behind that drift and fade
+      this.trail = this.trail || [];
+      this.trail.push({ x: this.x + (Math.random() - 0.5) * 4, y: this.y + (Math.random() - 0.5) * 4, a: 1 });
+      for (const f of this.trail) { f.a -= dt * 2.2; f.y += dt * 6; }
+      this.trail = this.trail.filter(f => f.a > 0);
+    }
   }
 
   draw(ctx) {
+    if (this.kind === "ice") {
+      for (const f of this.trail || []) { ctx.fillStyle = `rgba(200,235,255,${f.a * 0.7})`; ctx.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }
+      const f = 1 + Math.sin(this.t * 24) * 0.12;
+      ctx.fillStyle = "rgba(120,200,255,0.4)"; ctx.beginPath(); ctx.arc(this.x, this.y, 5 * f, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#9fd8ff"; ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#f2fbff"; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y) - 1, 2, 2);
+      return;
+    }
     if (this.kind === "trapArrow") {
       Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });
       return;

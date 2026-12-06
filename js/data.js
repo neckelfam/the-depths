@@ -39,6 +39,8 @@ const GameData = {
   belts: { from: 3, count: [1, 3], length: [3, 6], speed: 40 },
   // Enemy fireballs (orc_shaman): px/sec, blast radius, damage to heroes (2 = 1 heart).
   enemyFireball: { speed: 70, life: 5, blast: 14, heroDmg: 2 },
+  // Frost caster's ice bolt: px/sec, seconds of flight, seconds a hit hero stays frozen.
+  iceBolt: { speed: 75, life: 5, freeze: 1 },
   traps: { doors: [2, 4], fallTime: 1, blinkTime: 1.2, enemyFallTime: 0.6,
            plates: [2, 4], plateWarn: 0.3, plateCooldown: 2, arrowSpeed: 240, arrowHeroDamage: 2, arrowDamage: 3 },
   healthCrateChance: 1 / 11,           // 1 health crate for every 10 gold crates
@@ -54,7 +56,9 @@ const GameData = {
     masked_orc:  { sprite: "masked_orc",  hp: 8, speed: 50, damage: 2, sight: 160 },
     chort:       { sprite: "chort",       hp: 7, speed: 65, damage: 2, sight: 180 },
     // Ranged: keeps its distance and shoots slow fireballs (class Caster, js/caster.js).
-    orc_shaman:  { sprite: "orc_shaman",  hp: 5, speed: 38, damage: 1, sight: 170, ai: "caster" },
+    orc_shaman:  { sprite: "orc_shaman",  hp: 5, speed: 38, damage: 1, sight: 170, ai: "caster", shot: "fireball" },
+    // Same caster behavior with ice bolts that freeze. Blue-tinted necromancer (sprites.js TINTED).
+    frost_caster: { sprite: "necromancer_frost", hp: 6, speed: 34, damage: 1, sight: 170, ai: "caster", shot: "ice" },
     // Bosses (only placed by hand-made levels with "X"). hp grows +50% per extra player.
     big_demon:   { sprite: "big_demon",   hp: 90, speed: 32, damage: 3, sight: 140, boss: true },
     ogre:        { sprite: "ogre",        hp: 110, speed: 26, damage: 3, sight: 140, boss: true },
@@ -65,7 +69,8 @@ const GameData = {
   floorEnemies: [
     { from: 1, types: ["goblin", "tiny_zombie", "imp"] },
     { from: 2, types: ["skelet", "wogol", "orc_shaman"] },
-    { from: 3, types: ["orc_warrior", "masked_orc", "chort"] }
+    { from: 3, types: ["orc_warrior", "masked_orc", "chort"] },
+    { from: 5, types: ["frost_caster"] }
   ],
 
   // Enemy spawns for the test room, in tile coordinates.

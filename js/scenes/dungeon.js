@@ -218,7 +218,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDO".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOI".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -247,6 +247,7 @@ const Dungeon = {
       for (const m of marks) {
         if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
         if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
+        if (m.ch === "I") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "frost_caster"));
         if (m.ch === "X") {
           const type = L.boss || "big_demon", e = new Enemy(type, m.x * 16 + 8, m.y * 16 + 14);
           e.boss = true;
@@ -273,7 +274,7 @@ const Dungeon = {
     Lighting.setMask(Room.width() * 16, Room.height() * 16, c => Room.drawStatic(c));
     Traps.load();
     this.heroes.forEach((h, i) => {
-      h.air = null; h.z = 0; h.dizzy = 0; h.fall = null; h.blink = 0;
+      h.air = null; h.z = 0; h.dizzy = 0; h.fall = null; h.blink = 0; h.frozen = 0;
       h.x = st.x * 16 + 8 + (i % 2) * 12 - 6;
       h.y = st.y * 16 + 12 + Math.floor(i / 2) * 10;
       if (h.dead) { h.dead = false; h.hp = Math.ceil(h.maxHp / 2); }
@@ -380,11 +381,19 @@ const Dungeon = {
     }
     return true;
   },
-  enemyFireball(x, y, tx, ty) {
+  // kind: "fireball" (bursts, hurts heroes) or "ice" (freezes the hero it hits).
+  enemyShot(kind, x, y, tx, ty) {
+    if (kind === "ice") {
+      const I = GameData.iceBolt;
+      this.hostile.push(new HostileShot("ice", x, y, tx - x, ty - y, { speed: I.speed, life: I.life }));
+      Sound.play("iceCast", { x, y });
+      return;
+    }
     const F = GameData.enemyFireball;
     this.hostile.push(new HostileShot("fireball", x, y, tx - x, ty - y, { speed: F.speed, life: F.life, heroDmg: F.heroDmg }));
     Sound.play("casterFire", { x, y });
   },
+  enemyFireball(x, y, tx, ty) { this.enemyShot("fireball", x, y, tx, ty); },
 
   // Trap arrows and enemy fireballs. Arrows hit the first hero or enemy in their
   // path; fireballs hit heroes only and burst into a small blast that hurts heroes.
@@ -394,7 +403,11 @@ const Dungeon = {
       p.update(dt);
       if (!p.dead) {
         const h = this.heroes.find(h => !h.dead && hits(h, p, 8));
-        if (h) { p.dead = true; if (p.kind === "trapArrow") h.hurt(p.heroDmg); }
+        if (h) {
+          p.dead = true;
+          if (p.kind === "trapArrow") h.hurt(p.heroDmg);
+          if (p.kind === "ice") h.freeze(GameData.iceBolt.freeze);
+        }
       }
       if (!p.dead && p.hurtsEnemies) {
         const e = this.enemies.find(e => !e.removed && !(e.dying > 0) && hits(e, p, e.boss ? 18 : 9));
@@ -407,6 +420,7 @@ const Dungeon = {
       }
       if (!p.dead) continue;
       if (p.kind === "trapArrow") Sound.play("thunk", p);
+      else if (p.kind === "ice") { Fx.ring(this, p.x, p.y + 4, 12, "#bfe6ff"); Sound.play("iceBreak", p); }
       else { this.explosions.push(new Explosion(p.x, p.y, 0, { r: GameData.enemyFireball.blast, heroesOnly: true, heroDmg: p.heroDmg })); this.addShake("fireball"); }
       const o = Room.blockerAt(p.x, p.y);
       if (o && (p.kind === "trapArrow" || o.kind === "barrel")) this.hitBlocker(o);
@@ -622,11 +636,13 @@ const Dungeon = {
       Lighting.reveal(p.x, p.y, 40);
     }
     for (const p of this.hostile) {
+      if (p.kind === "ice") { Lighting.add(p.x, p.y, 55, "cold"); Lighting.reveal(p.x, p.y, 36); continue; }
       if (p.kind !== "fireball") continue;
       Lighting.add(p.x, p.y, 60 * flick(p.x), true);
       Lighting.reveal(p.x, p.y, 40);
     }
-    for (const e of this.enemies) if (e.windup > 0) Lighting.add(e.x, e.y - 14, 30, true, 0.8);
+    for (const e of this.enemies) if (e.windup > 0) Lighting.add(e.x, e.y - 14, 30, e.shot === "ice" ? "cold" : true, 0.8);
+    for (const h of this.heroes) if (h.frozen > 0) Lighting.add(h.x, h.y - 10, 30, "cold", 0.6);
     for (const x of this.explosions) {
       Lighting.add(x.x, x.y, (100 * x.power + 20) * x.r / 20, true, x.power);
       Lighting.reveal(x.x, x.y, 70);

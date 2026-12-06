@@ -11,7 +11,8 @@ loaded with a <script> tag and uses these globals. Do not redefine them.
 ## Globals you can use
 
 GameData                        (js/data.js)
-  GameData.enemies[type]        -> { sprite, hp, speed, damage, sight }
+  GameData.enemies[type]        -> { sprite, hp, speed, damage, sight, ai, shot }
+                                   shot (casters only): "fireball" or "ice"; missing means "fireball"
 
 Sprites                         (js/sprites.js)
   Sprites.frameName(key, anim, i)   anim = "idle" | "run" | "hit"; returns a frame name
@@ -44,9 +45,11 @@ Entities get update(dt, world) every frame. dt is seconds.
   world.heroes, world.enemies
   world.lineOfSight(x1, y1, x2, y2)  -> true if no wall, column, closed door or
                                         crate is between the two points
-  world.enemyFireball(x, y, tx, ty)  fire a slow enemy fireball from (x, y) toward
-                                     (tx, ty). The engine moves it, lights it, and
-                                     decides who it hurts (heroes only).
+  world.enemyShot(kind, x, y, tx, ty)  fire a slow enemy shot from (x, y) toward
+                                       (tx, ty). kind: "fireball" or "ice". The engine
+                                       moves it, lights it, and decides who it hits
+                                       (heroes only; ice freezes them).
+  world.enemyFireball(x, y, tx, ty)    same as world.enemyShot("fireball", ...)
 The ENGINE decides when enemies are hit and calls enemy.hurt(). Enemy code must
 not read world.attacks or world.projectiles.
 
