@@ -10,6 +10,7 @@
 //   > < ^ v  conveyor (rolling logs) pushing right / left / up / down
 //   G  powder goblin (keeps its distance, lobs bombs over walls)
 //   W  wraith (drifts through walls, only visible in light, teleports behind a hero)
+//   J  gulper (slow jelly blob: swallows enemies and heroes, grows, pops like a barrel)
 //   M  mimic (looks exactly like a treasure chest until a hero is within 28 px)
 //   O  fireball caster (orc shaman: keeps its distance, shoots fireballs)
 //   I  frost caster (blue necromancer: ice bolts freeze a hero for 1 second)

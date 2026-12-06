@@ -666,6 +666,119 @@ const steps = [
      const w = mk("wraith", 76); w.floats = true; Dungeon.enemies = [w]; h.x = 100; swing();
      if (!(w.hp < 50)) throw new Error("a wraith was shielded by a wall");
      Dungeon.nextLevel(); }`],
+  ["gulper (J): absorbs, grows, merges, swallows and spits heroes, swells and pops like a barrel", `{
+     if (!(typeof Gulper !== "undefined")) throw new Error("no Gulper class");
+     if (!GameData.floorEnemies.some(t => t.from === 5 && t.types.includes("gulper"))) throw new Error("gulper not from level 5");
+     if (!spriteList().includes("gulper_anim_f0") || !spriteList().includes("gulper_anim_f3")) throw new Error("gulper sprites not preloaded");
+     if (!/J {2}gulper/.test(__read("js/levels.js"))) throw new Error("J missing from the levels.js legend");
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }, { device: "kb2", look: "elf_f", cls: "ranger", ready: true }];
+     setScene(Dungeon); Dungeon.level = 0; Dungeon.nextLevel();
+     const room = ["#####################", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#####################"];
+     const fresh = () => { Room.load(room); Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.attacks.length = 0; Dungeon.effects = []; Dungeon.pickups = [];
+       Dungeon.hostile = []; Dungeon.bombs = []; Dungeon.boss = null; Dungeon.level = 6; Dungeon.shakeAmp = 0;
+       for (const h of Dungeon.heroes) { h.dead = false; h.hp = h.maxHp = 40; h.res = 0; h.inv = 0; h.air = null; h.z = 0; h.dizzy = 0; h.swallowed = null; h.noSwallow = 0; h.x = 280; h.y = 80; } 
+       Dungeon.heroes[1].x = 290; Dungeon.heroes[1].y = 90; };
+     const mk = (type, x, y) => { const e = Dungeon.makeEnemy(type, x, y); e.hp = e.fullHp = e.hp; Dungeon.enemies.push(e); return e; };
+     const run = n => { for (let i = 0; i < n; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } };
+     const [h, h2] = Dungeon.heroes;
+     if (!(Dungeon.makeEnemy("gulper", 0, 0) instanceof Gulper)) throw new Error("makeEnemy did not build a Gulper");
+     // Absorbing: HP and max HP added, bigger, slower; bosses and wraiths are left alone.
+     fresh(); h.x = h2.x = 300; h.y = h2.y = 90;
+     let g = mk("gulper", 60, 60); g.hp = g.fullHp = 5; run(1);
+     const hp0 = g.hp, sp0 = g.speed, sc0 = g.scale, box0 = g.boxW;
+     const gob = mk("goblin", 62, 60); gob.hp = 3; run(1);
+     if (!gob.removed) throw new Error("gulper did not swallow a touching goblin");
+     if (g.hp !== hp0 + 3 || g.fullHp !== hp0 + 3) throw new Error("HP not added: hp " + g.hp + " max " + g.fullHp);
+     if (!(g.scale > sc0 && g.boxW > box0)) throw new Error("did not grow (scale and box)");
+     if (!(g.speed < sp0)) throw new Error("did not slow down");
+     if (g.absorbed.length !== 1) throw new Error("swallowed enemy not tracked for drawing");
+     const boss = mk("ogre", 62, 60); boss.boss = true; const wr = mk("wraith", 58, 60); run(5);
+     if (boss.removed || wr.removed) throw new Error("gulper swallowed a boss or a wraith");
+     Dungeon.enemies = Dungeon.enemies.filter(e => e === g);
+     // Two Gulpers merge into one with both HPs.
+     const g2 = mk("gulper", 64, 60); g2.hp = g2.fullHp = 4; const total = g.hp + 4; run(2);
+     const left = Dungeon.enemies.filter(e => e instanceof Gulper);
+     if (left.length !== 1) throw new Error("two touching gulpers did not merge (" + left.length + ")");
+     if (left[0].hp !== total) throw new Error("merged HP " + left[0].hp + " expected " + total);
+     // Absorbing from far away: it walks toward the nearest enemy.
+     fresh(); h.x = h2.x = 300; g = mk("gulper", 40, 60); const far = mk("goblin", 100, 60); far.update = () => {}; const x0 = g.x; run(40);
+     if (!(g.x > x0 + 10)) throw new Error("gulper did not walk toward the nearest enemy");
+     fresh(); h.x = 60; h.y = 60; h2.x = 300; g = mk("gulper", 40, 60); const farEnemy = mk("goblin", 200, 60); farEnemy.update = () => {}; run(60);
+     if (!(h.swallowed === g)) throw new Error("gulper did not go for the closer hero");
+     // Swallowed hero: hidden, cannot act, follows, rumble; spat out after ~1 s with damage, launched, dizzy.
+     const rumbles = []; const rum = Input.rumble; Input.rumble = (d, s, ms) => rumbles.push(d);
+     fresh(); h.x = 60; h.y = 60; h2.x = 300; g = mk("gulper", 62, 60); const getIn = Input.get; Input.get = d => d === h.p.device ? { x: 1, y: 0, attack: !!h.swallowed } : { x: 0, y: 0 };
+     try {
+       run(2); if (!(h.swallowed === g && g.holding)) throw new Error("hero not swallowed on touch");
+       if (!rumbles.includes(h.p.device)) throw new Error("no rumble on swallow");
+       const drawn = []; ctx.fillText = () => {}; h.draw(ctx); delete ctx.fillText;
+       const hx = h.x, atk = Dungeon.projectiles.length + Dungeon.attacks.length; run(20);
+       if (Dungeon.projectiles.length + Dungeon.attacks.length !== atk || h.cd > 0.001 && h.cd < h.cls.cooldown - 1) throw new Error("a swallowed hero attacked");
+       if (Math.abs(h.x - g.x) > 0.01 || Math.abs(h.y - g.y) > 0.01) throw new Error("swallowed hero is not inside the gulper");
+       if (h.hp !== 40) throw new Error("hero hurt while inside");
+       run(50); // total about 1 s
+       if (h.swallowed || g.holding) throw new Error("hero not spat out after 1 s");
+       if (!(h.hp < 40)) throw new Error("spit did no damage");
+       if (!h.air) throw new Error("spit did not launch the hero");
+       if (!(h.noSwallow > 2.5)) throw new Error("no 3 s swallow immunity (" + h.noSwallow + ")");
+       if (rumbles.length < 2) throw new Error("no rumble on spit");
+       // Not swallowed again for 3 s (the gulper is right there).
+       g.x = h.x; g.y = h.y; run(90); if (h.swallowed) throw new Error("swallowed again within 3 s");
+       for (let i = 0; i < 200 && !h.swallowed; i++) { g.x = h.x; g.y = h.y; Dungeon.update(1 / 60); }
+       if (!h.swallowed) throw new Error("never swallowed again after the immunity");
+       // Popping with a hero inside throws the hero out.
+       Dungeon.hurtEnemy(g, 9999, g.x - 5, g.y, "melee"); run(3);
+       if (h.swallowed) throw new Error("hero stuck inside a popped gulper");
+       if (!g.removed) throw new Error("killed gulper did not burst");
+     } finally { Input.get = getIn; Input.rumble = rum; }
+     // Pop = barrel-style blast: hurts, launches and stuns enemies, hurts heroes, shakes; the eaten are gone for good.
+     fresh(); h.x = 60; h.y = 62; h2.x = 300; g = mk("gulper", 40, 60); g.update = () => {};
+     const eaten = mk("goblin", 44, 60); run(2); if (!eaten.removed) throw new Error("setup: goblin not eaten");
+     const victim = mk("orc_warrior", 56, 60); victim.update = () => {}; victim.hp = victim.fullHp = 50;
+     h.noSwallow = 99; Dungeon.hurtEnemy(g, 9999, g.x - 5, g.y, "melee"); run(3);
+     if (!g.removed) throw new Error("killed gulper did not burst");
+     if (!(victim.hp < 50)) throw new Error("pop did not damage a nearby enemy");
+     if (!(victim.air || victim.dizzy > 0)) throw new Error("pop did not launch/stun a nearby enemy");
+     if (!(h.hp < 40)) throw new Error("pop did not hurt a nearby hero");
+     if (!(Dungeon.shakeAmp > 0)) throw new Error("pop did not shake the screen");
+     if (Dungeon.enemies.some(e => e.type === "goblin")) throw new Error("a swallowed goblin came back out");
+     // Bigger gulper = bigger blast (radius and damage), and walls shield.
+     const blast = k => { fresh(); const b = mk("gulper", 100, 60); b.update = () => {}; run(1); b.count = k; GulperEngine.resize(b); b.scale = 1 + 0.16 * k;
+       Dungeon.explosions = []; GulperEngine.pop(Dungeon, b); const ex = Dungeon.explosions[0]; return { r: ex.r, dmg: ex.dmg }; };
+     const small = blast(0), bigOne = blast(6);
+     if (!(bigOne.r > small.r && bigOne.dmg > small.dmg)) throw new Error("big pop not stronger: " + JSON.stringify([small, bigOne]));
+     Room.load(["#############", "#.....#.....#", "#.....#.....#", "#############"]);
+     Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.effects = []; h.x = 120; h.y = 40; h2.x = 60; h2.y = 40; h.hp = h.maxHp = 40; h.noSwallow = 99; h2.noSwallow = 99; h.inv = 0; h.res = 0;
+     const wallE = mk("orc_warrior", 120, 40); wallE.update = () => {}; wallE.hp = wallE.fullHp = 50; h.x = 130; h.y = 30;
+     const pg = mk("gulper", 64, 40); pg.update = () => {}; run(1); GulperEngine.pop(Dungeon, pg); run(3);
+     if (wallE.hp < 50 || h.hp < 40) throw new Error("the pop went through a wall");
+     // Too wide to fit: blocked ~1 s by its own width, swells and shakes for 1 s, then pops. Also: the size cap.
+     Room.load(["#####################", "#...................#", "#...................#", "#########.###########", "#########.###########", "#...................#", "#...................#", "#####################"]);
+     Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.effects = []; Dungeon.shakeAmp = 0;
+     for (const x of [h, h2]) { x.dead = false; x.hp = x.maxHp = 40; x.noSwallow = 0; x.inv = 0; x.air = null; x.swallowed = null; }
+     h.x = 152; h.y = 90; h2.x = 152; h2.y = 100; g = mk("gulper", 152, 40); run(1);
+     g.count = 5; GulperEngine.resize(g);
+     let swelled = -1, gone = -1; const sizeBefore = g.scale;
+     for (let i = 0; i < 400 && gone < 0; i++) { Dungeon.update(1 / 60); Dungeon.draw(); if (g.swelling > 0 && swelled < 0) swelled = i; if (g.removed) gone = i; }
+     if (swelled < 0) throw new Error("a gulper too wide for the gap never swelled");
+     if (swelled < 40 || swelled > 120) throw new Error("swelling started after " + swelled + " frames, expected about 60");
+     if (gone < 0 || Math.abs((gone - swelled) - 60) > 6) throw new Error("pop came " + (gone - swelled) + " frames after the warning, expected ~60");
+     // A gulper next to a wall is NOT too wide just because the target is behind the wall.
+     fresh(); Room.load(["#############", "#.....#.....#", "#.....#.....#", "#############"]); h.x = 150; h.y = 40; h2.x = 150; h2.y = 40; h.noSwallow = h2.noSwallow = 0;
+     g = mk("gulper", 60, 40); run(1); g.sight = 400; run(150);
+     if (g.swelling > 0 || g.removed) throw new Error("a small gulper pushing on a plain wall swelled");
+     fresh(); g = mk("gulper", 100, 60); g.update = () => {}; run(1);
+     for (let i = 0; i < 20; i++) { const f = mk("goblin", g.x, g.y); f.update = () => {}; run(1); if (g.swelling > 0) break; }
+     if (!(g.swelling > 0)) throw new Error("reaching the size cap did not make it swell");
+     run(75); if (!g.removed) throw new Error("capped gulper did not pop");
+     Dungeon.nextLevel(); }`],
+  ["gulper sounds: gulp, spit, groan, wet pop work in both sound sets", `{
+     const src = __read("js/sound.js"), at = src.indexOf("const SYNTH"), packs = src.slice(0, at), synth = src.slice(at);
+     for (const n of ["gulp", "spit", "gulperGroan", "gulperPop"]) {
+       if (!synth.includes("\\n    " + n + ":")) throw new Error("no synth for " + n);
+       if (packs.includes("\\n      " + n + ":")) throw new Error(n + " is mapped to a sample in a pack; it must work in both");
+     }
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

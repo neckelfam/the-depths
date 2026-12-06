@@ -46,6 +46,18 @@ Enemy                           in world.enemies (class written in js/enemies.js
                                 draws it only where light reaches, halves sword/arrow damage).
                                 You draw it semi-transparent: alpha GameData.wraith.alpha.
                                 Uses hero.face (-1 or 1) to appear "behind" a hero.
+  class Gulper extends Enemy    (js/gulper.js) slow jelly blob. Walks toward the nearest enemy
+                                (to swallow it) or hero, whichever is closer. You write ONLY its
+                                constructor and update (movement + target choice). The ENGINE
+                                (js/gulper_engine.js) does swallowing, growing, merging, popping and
+                                drawing, and sets these fields: this.scale (size, 1 = normal),
+                                this.boxW / this.boxH (walk box, grows with scale), this.holding (truthy
+                                while a hero is inside it), this.swelling (seconds > 0 while it
+                                swells before popping). Your update sets this.moving, this.face and
+                                this.wantX / this.wantY (unit direction it is trying to walk, 0 if none).
+                                Hero fields: hero.swallowed (truthy while inside a Gulper),
+                                hero.noSwallow (seconds > 0: cannot be swallowed). Enemy fields: boss, floats
+                                (true for wraiths), air, fall (truthy while launched / falling).
   GameData.wraith              -> { teleport: 5, fade: 0.4, warn: 0.5, alpha: 0.6 }
 
 Sound                           (js/sound.js)

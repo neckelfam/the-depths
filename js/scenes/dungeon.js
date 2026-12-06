@@ -228,7 +228,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOIMGW".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIMGWJ".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -259,6 +259,7 @@ const Dungeon = {
         if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
         if (m.ch === "G") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "powder_goblin"));
         if (m.ch === "W") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "wraith"));
+        if (m.ch === "J") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "gulper"));
         if (m.ch === "I") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "frost_caster"));
         if (m.ch === "X") {
           const type = L.boss || "big_demon", e = new Enemy(type, m.x * 16 + 8, m.y * 16 + 14);
@@ -286,7 +287,7 @@ const Dungeon = {
     Lighting.setMask(Room.width() * 16, Room.height() * 16, c => Room.drawStatic(c));
     Traps.load();
     this.heroes.forEach((h, i) => {
-      h.air = null; h.z = 0; h.dizzy = 0; h.fall = null; h.blink = 0; h.frozen = 0;
+      h.air = null; h.z = 0; h.dizzy = 0; h.fall = null; h.blink = 0; h.frozen = 0; h.swallowed = null; h.noSwallow = 0;
       h.x = st.x * 16 + 8 + (i % 2) * 12 - 6;
       h.y = st.y * 16 + 12 + Math.floor(i / 2) * 10;
       if (h.dead) { h.dead = false; h.hp = Math.ceil(h.maxHp / 2); }
@@ -511,6 +512,7 @@ const Dungeon = {
       }
       Sound.play("bag", e);
     }
+    if (G.ai === "gulper") GulperEngine.pop(this, e);   // killed (or swelled too big): bursts, swallowed things are digested
     if (G.ai === "slime" && e.size < GameData.slime.scale.length - 1 && e.lastHit !== "explosion") this.splitSlime(e);
   },
 
@@ -553,7 +555,7 @@ const Dungeon = {
     const classes = {
       caster: typeof Caster !== "undefined" && Caster, slime: typeof Slime !== "undefined" && Slime,
       mimic: typeof Mimic !== "undefined" && Mimic, bomber: typeof Bomber !== "undefined" && Bomber,
-      wraith: typeof Wraith !== "undefined" && Wraith
+      wraith: typeof Wraith !== "undefined" && Wraith, gulper: typeof Gulper !== "undefined" && Gulper
     };
     const cls = classes[GameData.enemies[type].ai] || Enemy;
     const e = new cls(type, x, y);
@@ -613,6 +615,7 @@ const Dungeon = {
         e.y = Math.max(20, Math.min(Room.height() * 16 - 4, e.y));
       }
     }
+    if (typeof GulperEngine !== "undefined") GulperEngine.update(this, dt);   // absorb, merge, swallow, swell, pop
     for (const e of this.enemies.slice()) if (e.dying > 0 && !e.died) { e.died = true; this.enemyDied(e); }
     for (const fx of this.effects) fx.update(dt);
     for (const pk of this.pickups) pk.update(dt, this);

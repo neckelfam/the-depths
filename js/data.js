@@ -27,6 +27,14 @@ const GameData = {
     heal:     { base: 10, step: 0 }     // refill health
   },
 
+  // Gulper: each swallowed enemy adds `grow` to its scale and slows it by `slowPer` (never below minSpeedMul).
+  // Reaching maxScale, or being blocked `tooWide` s by its own width, makes it swell for `warn` s, then pop.
+  // A swallowed hero is held `hold` s, then spat out (spitDamage, launched like a barrel blast); `immune` s before it can be swallowed again.
+  // pop: blast radius / enemy damage (+level) / hero damage, each growing per 1.0 of extra scale.
+  gulper: { grow: 0.16, maxScale: 2.3, slowPer: 0.07, minSpeedMul: 0.4, tooWide: 1, warn: 1, hold: 1, immune: 3,
+            spitDamage: 2, spitDist: 44,
+            pop: { radius: 26, radiusGrow: 22, damage: 3, damageGrow: 4, heroDamage: 2, heroGrow: 2 } },
+
   maxLevel: 100,
   barrel: { count: [3, 5], blast: 34, damage: 6, heroDamage: 2,   // damage grows +1 per level
             launchMin: 16, launchMax: 72, bossDizzy: 0.5 },            // throw distance (px) by closeness
@@ -78,6 +86,8 @@ const GameData = {
     // Drifts through walls (floats), drawn only inside light (lightOnly), teleports behind a hero.
     // halfFrom: damage types that only do half (sword = melee, arrows); magic and explosions are full.
     wraith:      { sprite: "wraith",      hp: 9, speed: 40, damage: 2, sight: 200, ai: "wraith", floats: true, lightOnly: true, halfFrom: ["melee", "arrow"] },
+    // Slow blob that swallows other enemies (grows, class Gulper js/gulper.js; engine: js/gulper_engine.js).
+    gulper:      { sprite: "gulper",      hp: 5, speed: 30, damage: 0, sight: 220, ai: "gulper" },
     // Hides as a treasure chest (engine) until a hero comes close; then hops and bites.
     mimic:       { sprite: "mimic",       hp: 14, speed: 50, damage: 2, sight: 170, ai: "mimic" },
     // Bosses (only placed by hand-made levels with "X"). hp grows +50% per extra player.
@@ -92,7 +102,7 @@ const GameData = {
     { from: 2, types: ["skelet", "wogol", "orc_shaman", "splitter_slime"] },
     { from: 3, types: ["orc_warrior", "masked_orc", "chort"] },
     { from: 4, types: ["powder_goblin"] },
-    { from: 5, types: ["frost_caster"] },
+    { from: 5, types: ["frost_caster", "gulper"] },
     { from: 6, types: ["wraith"] }
   ],
 

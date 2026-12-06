@@ -2,7 +2,7 @@
 const Sprites = (() => {
   const BASE = "dt2/0x72_DungeonTilesetII_v1.7/frames/";
   // Remixed creatures made by tools/remix.py live in chars/ (same naming as the pack).
-  const CHARS = ["splitter_slime_", "mimic_", "powder_goblin_", "powder_bomb_", "wraith_"];
+  const CHARS = ["splitter_slime_", "mimic_", "powder_goblin_", "powder_bomb_", "wraith_", "gulper_"];
   const fileOf = name => (CHARS.some(c => name.startsWith(c)) ? "chars/" : BASE) + name + ".png";
   const cache = {};
 
@@ -20,7 +20,7 @@ const Sprites = (() => {
     REGIONS["brazier_f" + i] = ["dtx", 128 + 16 * i, 400, 16, 24];
   }
   // Creatures whose files are named "<key>_anim_fN" (one animation only).
-  const SINGLE = new Set(["ice_zombie", "muddy", "swampy", "necromancer", "slug", "tiny_slug", "necromancer_frost", "splitter_slime"]);
+  const SINGLE = new Set(["ice_zombie", "muddy", "swampy", "necromancer", "slug", "tiny_slug", "necromancer_frost", "splitter_slime", "gulper"]);
   // Recolored creatures: key -> [base key, tint color]. Frames are tinted copies.
   const TINTED = { necromancer_frost: ["necromancer", "rgba(70,160,255,0.6)"] };
   const tintedBase = name => { for (const k in TINTED) if (name.startsWith(k + "_")) return [TINTED[k][0] + name.slice(k.length), TINTED[k][1]]; return null; };

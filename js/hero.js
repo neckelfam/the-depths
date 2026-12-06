@@ -31,7 +31,7 @@ class Hero {
 
   // Called by enemies. Armor absorbs damage first. 1 second of invulnerability.
   hurt(dmg) {
-    if (this.dead || this.inv > 0 || this.fall) return;
+    if (this.dead || this.inv > 0 || this.fall || this.swallowed) return;
     if (this.buffs.shield > 0) { Sound.play("block", this); return; }
     if (this.cls.resource === "armor") {
       const absorbed = Math.min(this.res, dmg);
@@ -70,7 +70,8 @@ class Hero {
     // Launched by a barrel, dizzy after landing, or falling through a trap door: no control.
     this.dizzy = Math.max(0, (this.dizzy || 0) - dt);
     this.frozen = Math.max(0, (this.frozen || 0) - dt);
-    const busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall || this.frozen > 0;
+    this.noSwallow = Math.max(0, (this.noSwallow || 0) - dt);
+    const busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall || this.frozen > 0 || !!this.swallowed;   // swallowed: inside a Gulper
     const inp = busy ? { x: 0, y: 0 } : Input.get(this.p.device) || { x: 0, y: 0 };
     let dx = inp.x, dy = inp.y;
     const len = Math.hypot(dx, dy);
@@ -182,6 +183,7 @@ class Hero {
   }
 
   draw(ctx) {
+    if (this.swallowed) return;                  // the Gulper draws the hero faintly inside itself
     const col = GameData.playerColors[this.slot];
     ctx.strokeStyle = col; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.ellipse(this.x, this.y, 7, 3, 0, 0, Math.PI * 2); ctx.stroke();

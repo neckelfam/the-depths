@@ -135,6 +135,11 @@ const Sound = (() => {
     bombFizz: o => { noise(1, 0.14, 7000, 3500, "highpass", 0, o); for (let i = 0; i < 10; i++) noise(0.03, 0.2, 4000, 2500, "bandpass", i * 0.1 + Math.random() * 0.05, o); },
     wraithWhisper: o => { noise(0.9, 0.07, 2200, 900, "bandpass", 0, o); noise(0.7, 0.05, 1500, 700, "bandpass", 0.35, o); tone(560, 440, 0.9, 0.012, "sine", 0, o); },
     wraithTeleport: o => { noise(0.45, 0.2, 3500, 300, "bandpass", 0, o); [1319, 1760, 2349].forEach((f, i) => tone(f, f * 0.5, 0.35, 0.04, "sine", i * 0.05, o)); },
+    // Gulper: swallow, spit a hero out, a wobbly growing groan, and a wet pop.
+    gulp:     o => { tone(320, 90, 0.16, 0.16, "sine", 0, o); noise(0.14, 0.14, 900, 200, "lowpass", 0.02, o); tone(180, 70, 0.1, 0.12, "sine", 0.12, o); },
+    spit:     o => { noise(0.18, 0.22, 600, 2200, "bandpass", 0, o); tone(140, 420, 0.14, 0.12, "sine", 0, o); noise(0.1, 0.12, 1200, 300, "lowpass", 0.12, o); },
+    gulperGroan: o => { for (let i = 0; i < 6; i++) tone(110 + i * 22 + (i % 2) * 14, 140 + i * 30 - (i % 2) * 20, 0.2, 0.07, "sawtooth", i * 0.16, o); noise(0.95, 0.04, 300, 700, "lowpass", 0, o); },
+    gulperPop: o => { noise(0.14, 0.4, 1800, 300, "lowpass", 0, o); tone(260, 60, 0.12, 0.3, "sine", 0, o); noise(0.35, 0.22, 800, 120, "lowpass", 0.06, o); tone(140, 50, 0.25, 0.14, "sine", 0.08, o); },
     ready:    o => [659, 784, 1047].forEach((f, i) => tone(f, f, 0.1, 0.09, "square", i * 0.07, o))
   };
 

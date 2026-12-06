@@ -1,13 +1,14 @@
 // Explosion: splash damage on its first frame, then a burst of embers.
 // Options: r (blast radius, default 20), hurtsHeroes (barrels hurt everyone),
 //   launch (barrels throw everyone caught in the blast), heroDmg (damage to heroes),
-//   heroesOnly (enemy fireballs: hurts heroes, not enemies or crates).
+//   heroesOnly (enemy fireballs: hurts heroes, not enemies or crates),
+//   silent (the caller plays its own sound), color [r, g, b] (default fire orange; the Gulper splat is magenta).
 class Explosion {
   constructor(x, y, dmg, opts = {}) {
     this.x = x; this.y = y; this.dmg = dmg;
     this.r = opts.r || 20; this.hurtsHeroes = !!opts.hurtsHeroes || !!opts.heroesOnly;
     this.opts = opts;
-    Sound.play(this.r > 24 ? "boomBig" : "boom", this);
+    if (!opts.silent) Sound.play(this.r > 24 ? "boomBig" : "boom", this);
     this.t = 0; this.dur = 0.4; this.hit = false; this.removed = false;
     this.parts = Array.from({ length: Math.round(this.r * 0.8) }, () => {
       const a = Math.random() * Math.PI * 2, s = (30 + Math.random() * 70) * this.r / 20;
@@ -34,12 +35,13 @@ class Explosion {
 
   draw(ctx) {
     const k = this.t / this.dur, a = 1 - k;
-    ctx.fillStyle = `rgba(255,${Math.floor(210 - 140 * k)},60,${a * 0.85})`;
+    const C = this.opts.color;
+    ctx.fillStyle = C ? `rgba(${C[0]},${Math.floor(C[1] - 60 * k)},${C[2]},${a * 0.85})` : `rgba(255,${Math.floor(210 - 140 * k)},60,${a * 0.85})`;
     ctx.beginPath(); ctx.arc(this.x, this.y, 4 + (this.r - 4) * k, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(255,240,170,${a})`;
+    ctx.fillStyle = C ? `rgba(255,225,255,${a})` : `rgba(255,240,170,${a})`;
     ctx.beginPath(); ctx.arc(this.x, this.y, Math.max(0, (this.r * 0.3) * (1 - 1.3 * k)), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = `rgba(255,150,40,${a})`;
-    for (const p of this.parts) ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+    ctx.fillStyle = C ? `rgba(230,110,240,${a})` : `rgba(255,150,40,${a})`;
+    for (const p of this.parts) ctx.fillRect(Math.round(p.x), Math.round(p.y), C ? 2 : 1, C ? 2 : 1);
   }
 }
 

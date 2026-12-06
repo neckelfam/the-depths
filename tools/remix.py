@@ -4,6 +4,7 @@
 Usage (from the crawler folder):
   python3 tools/remix.py              writes chars/*.png
   python3 tools/remix.py preview OUT  also writes a 4x preview sheet to OUT
+  python3 tools/remix.py gulper OUT   also writes a 4x Gulper preview (frames, sizes, swallowed goblin)
 
 Output names follow the pack: <name>_idle_anim_fN / <name>_run_anim_fN, or
 <name>_anim_fN for one-animation creatures (like swampy).
@@ -12,6 +13,7 @@ Output names follow the pack: <name>_idle_anim_fN / <name>_run_anim_fN, or
   powder_goblin_idle/run_f0-3     goblin, red cap, dtx bomb in hand, fuse spark
   powder_bomb_f0-1                dtx bomb; f1 = blink (lit)
   wraith_idle/run_anim_f0-3       chort, pale blue-white, glowing eyes, fading tail
+  gulper_anim_f0-3                muddy, translucent magenta jelly, glassy eyes, bubbles
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -197,6 +199,65 @@ def wraith():
     return names
 
 
+# ---------------------------------------------------------------- Gulper
+def gulper():
+    """Translucent magenta jelly from the muddy frames: dark rim, glassy body, eyes, bubbles, a shine."""
+    names = []
+    body = {"#775c55": ("#d95ee6", 150), "#483b3a": ("#a63cc4", 165), "#5f2d56": ("#ff9ff2", 190)}
+    bubbles = [[(8, 8), (11, 11)], [(7, 10), (10, 7)], [(9, 9), (6, 12)], [(8, 11), (11, 8)]]
+    for f in range(4):
+        src = frame("muddy_anim_f%d" % f)
+        img = P.blank(16, 16)
+        for y in range(16):
+            for x in range(16):
+                p = src["px"][y][x]
+                if not p[3]: continue
+                k = key(p)
+                if k == "#222222":
+                    # Silhouette edge = solid dark-purple rim; inner dark = deep, see-through magenta.
+                    img["px"][y][x] = hexc("#4b1060", 235) if edge(src, x, y) else hexc("#7a1f8f", 120)
+                else:
+                    c, a = body[k]; img["px"][y][x] = hexc(c, a)
+        ty = top_row(src)
+        # Eyes: two glassy white dots with dark pupils (opaque, so they read through the jelly).
+        for ex in (5, 9):
+            put(img, ex, ty + 3, "#fff3ff"); put(img, ex + 1, ty + 3, "#fff3ff")
+            put(img, ex + 1, ty + 4, "#2a0a35")
+        # Shine on the upper left and a few drifting bubbles.
+        put(img, 4, ty + 1, "#ffffff"); put(img, 5, ty + 1, "#ffe6fb")
+        for bx, by in bubbles[f]:
+            if opaque(src, bx, by) and not edge(src, bx, by): put(img, bx, by, "#ffd6fa")
+        names.append(save(img, "gulper_anim_f%d" % f))
+    return names
+
+
+def gulper_preview(path, names):
+    """4x sheet: the 4 frames over a floor tile, then 3 sizes, then a one with a swallowed goblin inside."""
+    cell = 40
+    sheet = P.blank(cell * 4 + 2, cell * 2 + 2, hexc("#2a2230"))
+    floor = frame("floor_1")
+    for r in range(2):
+        for c in range(4):
+            P.paste(sheet, floor, 1 + c * cell + 12, 1 + r * cell + 24)
+            P.paste(sheet, floor, 1 + c * cell + 12 + 16 - 16, 1 + r * cell + 8)
+    for i, n in enumerate(names):
+        im = P.read(OUT + n + ".png")
+        P.paste(sheet, im, 1 + i * cell + 12, 1 + cell - 17)
+    # Row 2: sizes 1x, 1.5x, 2x, and the 1x one with a swallowed goblin drawn faint inside.
+    base = P.read(OUT + names[0] + ".png")
+    for i, k in enumerate((1, 1.5, 2)):
+        im = P.scale_nearest(base, k)
+        P.paste(sheet, im, 1 + i * cell + (cell - im["w"]) // 2, 1 + cell + cell - im["h"] - 1)
+    inner = P.scale_nearest(frame("goblin_idle_anim_f0"), 0.5)
+    for row in inner["px"]:
+        for px in row:
+            if px[3]: px[3] = 90
+    x0 = 1 + 3 * cell + 12
+    P.paste(sheet, base, x0, 1 + cell + cell - 17)
+    P.paste(sheet, inner, x0 + 4, 1 + cell + cell - 13)
+    P.write(path, P.scale_nearest(sheet, 4))
+
+
 def preview(path, groups):
     """Sheet: one row per enemy, frames at 1x, drawn 4x, on a dark floor color."""
     cell = 26
@@ -219,8 +280,11 @@ def preview(path, groups):
 
 
 if __name__ == "__main__":
-    slime, mim, gob, wr = splitter_slime(), mimic(), powder_goblin(), wraith()
-    print("Wrote %d frames to chars/" % len(slime + mim + gob + wr))
+    slime, mim, gob, wr, gul = splitter_slime(), mimic(), powder_goblin(), wraith(), gulper()
+    print("Wrote %d frames to chars/" % len(slime + mim + gob + wr + gul))
     if len(sys.argv) > 2 and sys.argv[1] == "preview":
-        preview(sys.argv[2], [("slime", slime, 1), ("mimic", mim, 1), ("goblin", gob, 1), ("wraith", wr, 1)])
+        preview(sys.argv[2], [("slime", slime, 1), ("mimic", mim, 1), ("goblin", gob, 1), ("wraith", wr, 1), ("gulper", gul, 1)])
         print("Preview:", sys.argv[2])
+    if len(sys.argv) > 2 and sys.argv[1] == "gulper":
+        gulper_preview(sys.argv[2], gul)
+        print("Gulper preview:", sys.argv[2])
