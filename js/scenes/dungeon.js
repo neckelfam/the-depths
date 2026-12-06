@@ -617,12 +617,10 @@ const Dungeon = {
       if (e.dizzy > 0 && !e.dead && !(e.dying > 0)) Launch.drawDizzy(ctx, e, this.time, e.boss ? 40 : e instanceof Hero ? 27 : 21);
     }
     ctx.restore();
-    // Fog of war: everything unexplored (floor, walls, the void, and anything
-    // there) is the same plain black, so no outline of the map shows. Revealing
-    // uncovers every tile in the radius, void included.
-    ctx.beginPath();
-    if (Lighting.unexploredPath(ctx, Math.round(this.camX), Math.round(this.camY), W, H)) { ctx.fillStyle = "#000"; ctx.fill(); }
     this.drawLights();
+    // Fog of war over everything: unexplored floor, walls and void are the same
+    // black, with a soft round edge around what has been revealed.
+    Lighting.drawFog(ctx, Math.round(this.camX), Math.round(this.camY), W, H);
     this.drawHud();
     if (this.shop) Shop.draw(this);
   },

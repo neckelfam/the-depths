@@ -344,7 +344,7 @@ const steps = [
      Input.get = getIn;
      h.buffs.shield = 3; if (h.freeze(1)) throw new Error("Stone Skin should block freezing");
      h.buffs.shield = 0; h2.dead = false; }`],
-  ["fog of war: unexplored floor, walls and void are black until revealed", `{
+  ["fog of war: soft reveal mask over floor, walls and void", `{
      Dungeon.level = 0; Dungeon.nextLevel(); Dungeon.update(1 / 60); Dungeon.draw();
      const n = path => { let k = 0; Lighting.unexploredPath({ rect() { k++; } }, Math.round(Dungeon.camX), Math.round(Dungeon.camY), W, H); return k; };
      const before = n();
@@ -359,9 +359,18 @@ const steps = [
      // Off the map (beyond the grid) counts as unexplored: black.
      if (Lighting.isExplored(-1, 0) || Lighting.isExplored(0, Room.height())) throw new Error("off-map area should stay black");
      // The fog is drawn as plain black over everything.
-     const fills = []; ctx.fill = function () { fills.push(this.fillStyle); };
-     try { Dungeon.drawFrame(); } finally { ctx.fill = () => {}; }
-     if (!fills.includes("#000")) throw new Error("unexplored area not filled black");
+     // The fog canvas (1/4 resolution) is drawn over the frame, upscaled to the map size.
+     const fog = Lighting.fogCanvas();
+     if (!fog || fog.width !== Room.width() * 4 || fog.height !== Room.height() * 4) throw new Error("fog canvas missing or wrong size");
+     const draws = []; ctx.drawImage = (im, ...a) => draws.push([im, a]);
+     try { Dungeon.drawFrame(); } finally { ctx.drawImage = () => {}; }
+     const d = draws.find(([im]) => im === fog);
+     if (!d || d[1][2] !== Room.width() * 16 || d[1][3] !== Room.height() * 16) throw new Error("fog not drawn over the map");
+     // Only new spots are painted: the same reveal twice paints once.
+     const p0 = Lighting.fogPaints(); Lighting.reveal(h.x + 200, h.y, 60); Lighting.reveal(h.x + 200, h.y, 60);
+     if (Lighting.fogPaints() !== p0 + 1) throw new Error("fog repainted an already revealed spot");
+     const p1 = Lighting.fogPaints(); for (let i = 0; i < 30; i++) Dungeon.draw();
+     if (Lighting.fogPaints() !== p1) throw new Error("standing still keeps repainting the fog");
      Lighting.reveal(Dungeon.camX + W / 2, Dungeon.camY + H / 2, 400);
      if (n() >= before) throw new Error("revealing did not shrink the unexplored area");
      Dungeon.draw(); }`],
