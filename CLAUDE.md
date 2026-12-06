@@ -33,7 +33,7 @@ Script load order is set in `index.html` (globals, no modules):
 |---|---|---|
 | js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap |
 | js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw` (tint/outline), `Sprites.frameName`, tinted creatures (TINTED) |
-| js/input.js | engine | 2 keyboard layouts + 4 gamepads (Xbox layout), rumble |
+| js/input.js | engine | 2 keyboard layouts + 4 gamepads (Xbox layout), rumble; reads actions from a rebindable binding table (`Input.bindings`, saved in localStorage) |
 | js/sound.js | engine | Sample SFX (audio/ if present, else CC0 sounds/) + code-synthesized SFX, positional pan, music crossfade |
 | js/room.js | engine | Tile grid, collision, wall edge pieces, torches, doors, blockers (crates/barrels/chests/braziers) |
 | js/lighting.js | engine | Darkness, fog of war, light sources (clipped to the level mask) |
@@ -59,6 +59,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/scenes/splash.js | engine | Studio card and credits |
 | js/scenes/lobby.js | engine | Join, pick look + class |
 | js/scenes/shop.js | engine | Shop between levels (overlay on the dungeon) |
+| js/scenes/controls.js | engine | Controls page overlay (lobby: C / Select; pause menu): tabs Keyboard 1 / Keyboard 2 / Controller, gamepad diagram, rebinding with swap on conflict |
 | js/scenes/pause.js | engine | Pause menu overlay (Esc/P/Menu), auto-pause on blur or controller disconnect; `Pause.update` freezes `Dungeon.update` |
 | js/scenes/dungeon.js | engine | Level setup, game update, hit resolution, bosses, blockers, HUD |
 | tools/remix.py | engine | Makes the new enemy frames in chars/ from CC0 dt2/dtx frames (stdlib only, uses tools/pngio.py) |

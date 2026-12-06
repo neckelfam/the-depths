@@ -594,8 +594,8 @@ const steps = [
      // Menu navigation: Resume, Controls, Sound, Quit.
      press({ pausePressed: true }); press({ downPressed: true });
      if (Pause.sel !== 1) throw new Error("down did not move the selection");
-     press({ attackPressed: true }); if (Pause.screen !== "controls") throw new Error("Controls screen did not open");
-     Dungeon.draw(); press({ skillPressed: true }); if (Pause.screen !== "menu") throw new Error("back did not leave Controls");
+     press({ attackPressed: true }); if (!Controls.active) throw new Error("Controls page did not open");
+     Dungeon.draw(); press({ skillPressed: true }); if (Controls.active || !Pause.active) throw new Error("back did not leave Controls");
      press({ downPressed: true }); press({ attackPressed: true });
      if (Sound.isMuted() === sMute) throw new Error("Sound item did not toggle"); Sound.toggleMute();
      press({ upPressed: true }); press({ upPressed: true }); press({ attackPressed: true });
@@ -779,6 +779,93 @@ const steps = [
        if (packs.includes("\\n      " + n + ":")) throw new Error(n + " is mapped to a sample in a pack; it must work in both");
      }
    }`],
+  ["controls: rebinding, swap on conflict, reset, saving/loading, input reads the binding table", `{
+     const B = Input.bindings, D = Input.defaults, saved = JSON.stringify(B), getPads = navigator.getGamepads, realInputGet = Input.get;
+     const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+     const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+     const press = (i, on) => { pad.buttons[i].pressed = on; pad.buttons[i].value = on ? 1 : 0; };
+     navigator.getGamepads = () => [pad];
+     const texts = [], ft = ctx.fillText; 
+     try {
+       Input.update();
+       const src = __read("js/input.js").split("function raw")[1].split("// ---- Rebinding")[0];
+       if (/"(Key[ABD-Z]|Space|Enter|Arrow\\w+|Backslash)"/.test(src)) throw new Error("input.js raw()/update() still have fixed key codes");
+       // Keyboard rebinding: the new key works, the old one does not; movement keys rebind individually.
+       let r = Input.setBinding("kb1", "attack", "KeyF");
+       if (B.kb1.attack.join() !== "KeyF" || r.swapped) throw new Error("rebind failed " + JSON.stringify(r));
+       Input.keyDown("KeyF"); Input.update(); if (!Input.get("kb1").attackPressed) throw new Error("the rebound key did not attack");
+       Input.keyUp("KeyF"); Input.update(); Input.keyDown("Space"); Input.update(); if (Input.get("kb1").attack) throw new Error("the old key still attacks"); Input.keyUp("Space");
+       Input.setBinding("kb2", "left", "KeyJ"); if (B.kb2.right.join() !== "ArrowRight" || B.kb2.up.join() !== "ArrowUp") throw new Error("rebinding one move key changed another");
+       Input.keyDown("KeyJ"); Input.update(); if (Input.get("kb2").x !== -1) throw new Error("rebound move key did not move"); Input.keyUp("KeyJ");
+       // Conflict: binding a key another action uses swaps the two, and says who.
+       r = Input.setBinding("kb1", "skill", "KeyF");
+       if (r.swapped !== "attack" || B.kb1.skill.join() !== "KeyF" || B.kb1.attack.join() !== "KeyQ") throw new Error("keyboard swap wrong: " + JSON.stringify([r, B.kb1.attack, B.kb1.skill]));
+       if (B.kb2.attack.join() !== "Enter") throw new Error("a swap on one keyboard touched the other");
+       // Controller: one layout for all pads, triggers/bumpers/D-pad rebind, sticks are fixed.
+       Input.update(); press(7, true); Input.update(); if (!Input.get("pad0").attackPressed) throw new Error("RT does not attack by default");
+       press(7, false); Input.update();
+       r = Input.setBinding("pad", "attack", 3); if (B.pad.attack.join() !== "3") throw new Error("pad rebind failed");
+       press(0, true); Input.update(); if (Input.get("pad0").attack) throw new Error("A still attacks after rebinding");
+       press(0, false); press(3, true); Input.update(); if (!Input.get("pad0").attack) throw new Error("Y did not attack after rebinding"); press(3, false);
+       r = Input.setBinding("pad", "skill", 3); if (r.swapped !== "attack" || B.pad.skill.join() !== "3" || B.pad.attack.join() !== "1,5") throw new Error("pad swap wrong " + JSON.stringify([r, B.pad]));
+       Input.setBinding("pad", "up", 4); press(4, true); Input.update(); if (Input.get("pad0").y !== -1) throw new Error("a button bound to Move Up did not move"); press(4, false);
+       pad.axes[0] = 1; Input.update(); if (Input.get("pad0").x !== 1) throw new Error("left stick no longer moves"); pad.axes[0] = 0;
+       pad.axes[3] = 1; Input.update(); if (Input.get("pad0").ay !== 1) throw new Error("right stick no longer aims"); pad.axes[3] = 0;
+       // Reset is per device.
+       Input.reset("kb1");
+       if (JSON.stringify(B.kb1) !== JSON.stringify(D.kb1)) throw new Error("reset did not restore Keyboard 1");
+       if (B.kb2.left.join() !== "KeyJ" || B.pad.skill.join() !== "3") throw new Error("reset of one device changed another");
+       Input.reset("pad"); if (JSON.stringify(B.pad) !== JSON.stringify(D.pad)) throw new Error("reset did not restore the controller");
+       // Saving and loading.
+       Input.setBinding("kb2", "pause", "KeyO"); if (!store["depths.controls.v1"]) throw new Error("bindings were not saved");
+       B.kb2 = JSON.parse(JSON.stringify(D.kb2)); B.pad.start = [9];
+       if (!Input.load()) throw new Error("load returned false"); if (B.kb2.pause.join() !== "KeyO" || B.kb2.left.join() !== "KeyJ") throw new Error("saved bindings not loaded: " + JSON.stringify(B.kb2));
+       const keep = store["depths.controls.v1"];
+       Input.reset("kb1"); const before = JSON.stringify(B); store["depths.controls.v1"] = "{not json";
+       if (Input.load() !== false || JSON.stringify(B) !== before) throw new Error("broken saved data was not ignored");
+       store["depths.controls.v1"] = JSON.stringify({ kb1: { attack: ["x".repeat(99)] }, pad: { attack: [99], skill: "B" }, evil: 1 }); Input.load();
+       if (JSON.stringify(B) !== before) throw new Error("invalid saved bindings were accepted");
+       this.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+       Input.setBinding("kb1", "start", "KeyV"); if (B.kb1.start.join() !== "KeyV") throw new Error("rebinding broke without storage");
+       if (Input.load() !== false) throw new Error("load without storage should just return false");
+       this.localStorage = undefined; Input.setBinding("kb1", "start", "KeyE"); Input.load();
+       this.localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = String(v); } }; store["depths.controls.v1"] = keep; Input.load();
+       // The Controls page: pick, rebind with a prompt, Esc / B cancel, swap message, reset row, all tabs draw.
+       Input.get = realInputGet; Input.reset("kb1"); Input.reset("pad");
+       const ev = o => { Input.get = d => Object.assign({ x: 0, y: 0 }, o); };
+       const page = () => { Controls.update(1 / 60, ["kb1"]); Input.get = realInputGet; };
+       Controls.open("kb1"); Controls.sel = 4; ev({ attackPressed: true }); page();
+       if (!Controls.capturing) throw new Error("confirm did not start the prompt");
+       Input.keyDown("KeyG"); page(); if (B.kb1.attack.join() !== "KeyG" || Controls.capturing) throw new Error("the prompt did not take the key");
+       Controls.sel = 4; ev({ attackPressed: true }); page(); Input.keyDown("Escape"); page();
+       if (B.kb1.attack.join() !== "KeyG" || Controls.capturing || !/Cancel/.test(Controls.msg)) throw new Error("Esc did not cancel the prompt");
+       Input.keyUp("Escape"); page(); if (!Controls.active) throw new Error("the cancelling Esc also closed the page");
+       Controls.sel = 4; ev({ attackPressed: true }); page(); Input.keyDown("KeyQ"); page();
+       if (B.kb1.skill.join() !== "KeyG" || B.kb1.attack.join() !== "KeyQ" || !/swapped/i.test(Controls.msg)) throw new Error("no swap/message: " + Controls.msg + JSON.stringify(B.kb1));
+       Controls.tab = 2; Controls.sel = 5; ev({ attackPressed: true }); page(); press(5, false); Input.update();
+       if (!Controls.capturing) throw new Error("controller prompt did not start");
+       press(1, true); Input.update(); page(); if (B.pad.skill.join() !== "1,5" || !/Cancel/.test(Controls.msg)) throw new Error("B did not cancel the controller prompt");
+       press(1, false); Input.update(); Controls.sel = 5; ev({ attackPressed: true }); page(); press(2, true); press(5, false); Input.update(); page();
+       if (B.pad.skill.join() !== "2" || B.pad.start.join() !== "1,5") throw new Error("controller rebind/swap wrong " + JSON.stringify(B.pad));
+       press(2, false); Input.update();
+       Controls.sel = 8; ev({ attackPressed: true }); page(); if (JSON.stringify(B.pad) !== JSON.stringify(D.pad) || JSON.stringify(B.kb1) === JSON.stringify(D.kb1) === false && false) throw new Error("reset row did not reset the controller");
+       if (JSON.stringify(B.kb1) === JSON.stringify(D.kb1)) throw new Error("resetting the controller reset a keyboard too");
+       Controls.tab = 2; ctx.fillText = s => texts.push(String(s)); Controls.draw(); Controls.tab = 0; Controls.draw(); Controls.tab = 1; Controls.draw();
+       Controls.capturing = { action: "attack" }; Controls.draw(); Controls.capturing = null;
+       if (!texts.some(s => /RT: Attack/.test(s)) || !texts.some(s => /RB: Ability/.test(s)) || !texts.some(s => /Press a key/.test(s))) throw new Error("page does not show the controller buttons/prompt: " + texts.slice(0, 5));
+       // Lobby: C / Select opens it; hints show the current bindings. Pause menu opens it too.
+       Controls.close(); Input.reset("kb1"); Input.setBinding("kb1", "attack", "KeyG"); Input.setBinding("pad", "attack", 3);
+       Game.players = []; setScene(Lobby); texts.length = 0; Lobby.draw();
+       if (!texts.some(s => /Keyboard: G \\/ Enter/.test(s)) || !texts.some(s => /Controller: Y/.test(s))) throw new Error("lobby join hint is not showing the current bindings: " + texts.filter(s => /Keyboard|Controller/.test(s)));
+       if (!texts.some(s => /C \\/ Select: Controls/.test(s))) throw new Error("no Controls hint in the lobby footer");
+       Input.get = d => d === "kb1" ? { x: 0, y: 0, controlsPressed: true } : { x: 0, y: 0 }; Lobby.update(1 / 60); Input.get = realInputGet;
+       if (!Controls.active) throw new Error("the lobby did not open the Controls page"); Lobby.draw(); Controls.close();
+       if (!/Controls/.test(__read("README.md")) || !/rebind/i.test(__read("README.md"))) throw new Error("README does not describe the Controls page");
+     } finally {
+       delete ctx.fillText; navigator.getGamepads = getPads; Input.get = realInputGet; this.localStorage = undefined; Controls.close();
+       for (const k of Object.keys(JSON.parse(saved))) B[k] = JSON.parse(saved)[k];
+       Input.update(); Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon);
+     } }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

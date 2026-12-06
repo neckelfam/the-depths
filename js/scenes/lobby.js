@@ -22,10 +22,16 @@ function wrapText(str, x, y, maxW, color, size) {
 }
 
 const Lobby = {
-  enter() { Game.players = []; this.t = 0; this.countdown = 3; Sound.music("explore"); },
+  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); Sound.music("explore"); },
 
   update(dt) {
     this.t += dt;
+    // The Controls page (C or Select) takes over the lobby while it is open.
+    if (Controls.active) { Controls.update(dt, Input.devices().filter(d => Input.get(d))); return; }
+    for (const d of Input.devices()) {
+      const i = Input.get(d);
+      if (i && i.controlsPressed) { Controls.open(d); return; }
+    }
     for (const d of Input.devices()) {
       const inp = Input.get(d);
       if (!inp) continue;
@@ -87,8 +93,8 @@ const Lobby = {
         const a = 0.45 + 0.4 * Math.sin(t * 3 + i);
         text("PRESS ATTACK", x + pw / 2, py + 90, `rgba(232,220,200,${a})`, 8);
         text("TO JOIN", x + pw / 2, py + 102, `rgba(232,220,200,${a})`, 8);
-        text("Keyboard: Space / Enter", x + pw / 2, py + 140, "#6b5d73", 6);
-        text("Controller: A", x + pw / 2, py + 150, "#6b5d73", 6);
+        text("Keyboard: " + Input.describe("kb1", "attack") + " / " + Input.describe("kb2", "attack"), x + pw / 2, py + 140, "#6b5d73", 6);
+        text("Controller: " + Input.describe("pad", "attack"), x + pw / 2, py + 150, "#6b5d73", 6);
         continue;
       }
 
@@ -136,7 +142,13 @@ const Lobby = {
     if (ready) text("Descending in " + Math.ceil(this.countdown) + "...", W / 2, 253, "#ffd23f", 10);
     else if (Game.players.length) text("Everyone press attack when ready", W / 2, 253, "#8c7d94", 7);
     else text("100 levels down. How far can you go?", W / 2, 253, "#8c7d94", 7);
-    text("Left/Right: hero    Up/Down: class    Attack: ready    Q / RShift / B: back    M: mute", W / 2, 260, "#5a4d63", 6);
-    text("In game: Esc / P / Menu button: pause    Reload: E / \\ / X", W / 2, 268, "#5a4d63", 6);
+    const D = a => ["kb1", "kb2", "pad"].map(k => Input.describe(k, a)).join(" | ");
+    text("Left/Right: hero    Up/Down: class    Attack: ready    Back: " + D("skill") + "    M: mute", W / 2, 259, "#5a4d63", 6);
+    text("Pause: " + Input.describe("kb1", "pause") + " | " + Input.describe("pad", "pause") + "    Reload: " + D("start") + "    C / Select: Controls", W / 2, 267, "#5a4d63", 6);
+    // The Controls option.
+    ctx.fillStyle = "rgba(18,12,22,0.88)"; ctx.fillRect(W - 92, 244, 88, 12);
+    ctx.strokeStyle = "#ffd23f"; ctx.strokeRect(W - 91.5, 244.5, 87, 11);
+    text("Controls (C)", W - 48, 253, "#ffd23f", 7);
+    if (Controls.active) Controls.draw();
   }
 };

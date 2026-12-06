@@ -32,8 +32,10 @@ Other options: `npx serve`, nginx, Caddy, or any static-file container.
 ## Controls
 
 Up to 4 players: two keyboard players plus Xbox-layout controllers (max 4 players total).
+These are the **default** bindings. Every one of them can be changed on the **Controls page**
+(see below), so what the game shows on screen (lobby hints, pause menu) is always your current setup.
 
-| Action | Keyboard 1 | Keyboard 2 | Xbox controller |
+| Action | Keyboard 1 | Keyboard 2 | Controller |
 |---|---|---|---|
 | Move | W A S D | Arrow keys | Left stick / D-pad |
 | Aim | (movement direction) | (movement direction) | Right stick |
@@ -42,6 +44,20 @@ Up to 4 players: two keyboard players plus Xbox-layout controllers (max 4 player
 | Reload (Ranger arrows) | E | \ (backslash) | X |
 | Pause | Esc or P | Esc or P | Menu (Start) |
 | Mute | M | M | — |
+| Open Controls (lobby) | C | C | Select |
+
+### Controls page and rebinding
+
+Open it from the lobby (**C**, **Select**, or the Controls button) or from the pause menu.
+There are three tabs: Keyboard 1, Keyboard 2 and Controller (with a gamepad diagram). Left/right
+switches tab, up/down picks an action, and attack starts rebinding: press the new key or button.
+**Esc** (keyboard) or **B** (controller) cancels. If the key is already used by another action on
+that device, the two actions swap and a message says so. Each keyboard move key can be rebound on its
+own. On the controller only buttons, triggers and the D-pad can be rebound (the sticks are fixed), and
+one layout applies to all controllers. Menu Confirm is the Attack button and Back is the Ability
+button. **Reset to defaults** is per device. Custom bindings are saved in the browser
+(localStorage) and loaded on startup; if the browser blocks storage, the game still works and just
+forgets them.
 
 **Lobby:** press attack to join. Left/right changes your look, up/down changes your
 class, and attack readies you. Ability un-readies you, or leaves if you're not ready.

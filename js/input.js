@@ -1,42 +1,71 @@
 // Input devices: two keyboard layouts and up to four gamepads (Xbox layout).
-// Gamepad: left stick / D-pad move, right stick aims, A or RT attack,
-//          B or RB ability, X reload, Menu (Start) pause.
-// Keyboard: Escape or P pause (any keyboard player).
+// What each action is bound to lives in a binding table (Input.bindings), not in the code below.
+// Defaults:
+//   Gamepad: left stick / D-pad move, right stick aims, A or RT attack,
+//            B or RB ability, X reload, Menu (Start) pause.
+//   Keyboard: Escape or P pause (any keyboard player).
+// Binding kinds: "kb1", "kb2", and "pad" (one layout shared by all controllers).
+// Actions: up down left right attack skill start pause. Menu Confirm = attack, Back = skill.
+// A binding is a LIST: key codes ("KeyW") for keyboards, button numbers (0..15) for the pad.
+// The sticks are fixed (left = move, right = aim); only buttons, triggers and the D-pad can change.
+// Custom bindings are saved in localStorage (try/catch: the game works without storage).
 // Input.get(device) -> { x, y, ax, ay, attack, skill, start, pause, attackPressed, skillPressed,
-//                        startPressed, pausePressed, leftPressed, rightPressed, upPressed, downPressed }
+//                        startPressed, pausePressed, controlsPressed (C / Select: fixed), leftPressed, rightPressed, upPressed, downPressed }
 const Input = (() => {
-  const keys = new Set();
-  addEventListener("keydown", e => {
-    keys.add(e.code);
-    if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Escape") e.preventDefault();
-  });
-  addEventListener("keyup", e => keys.delete(e.code));
-  addEventListener("blur", () => keys.clear());
-
-  const KB = {
-    kb1: { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", attack: "Space", skill: "KeyQ", start: "KeyE" },
-    kb2: { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", attack: "Enter", skill: "ShiftRight", start: "Backslash" }
+  const ACTIONS = ["up", "down", "left", "right", "attack", "skill", "start", "pause"];
+  const DEFAULTS = {
+    kb1: { up: ["KeyW"], down: ["KeyS"], left: ["KeyA"], right: ["KeyD"], attack: ["Space"], skill: ["KeyQ"], start: ["KeyE"], pause: ["Escape", "KeyP"] },
+    kb2: { up: ["ArrowUp"], down: ["ArrowDown"], left: ["ArrowLeft"], right: ["ArrowRight"], attack: ["Enter"], skill: ["ShiftRight"], start: ["Backslash"], pause: ["Escape", "KeyP"] },
+    pad: { up: [12], down: [13], left: [14], right: [15], attack: [0, 7], skill: [1, 5], start: [2], pause: [9] }
   };
+  const KINDS = Object.keys(DEFAULTS);
+  const STORE_KEY = "depths.controls.v1";
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const bindings = clone(DEFAULTS);
+
+  const keys = new Set();
+  let capture = null;            // { kind, result, prev } while the Controls page waits for a new input
+  function keyDown(code, repeat) {
+    if (capture && capture.kind !== "pad" && !repeat) capture.result = code;
+    keys.add(code);
+  }
+  if (typeof addEventListener !== "undefined") {
+    addEventListener("keydown", e => {
+      keyDown(e.code, e.repeat);
+      if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Escape" || capture) e.preventDefault();
+    });
+    addEventListener("keyup", e => keys.delete(e.code));
+    addEventListener("blur", () => keys.clear());
+  }
+
+  const kindOf = d => d === "kb1" || d === "kb2" ? d : "pad";
   const DEVICES = ["kb1", "kb2", "pad0", "pad1", "pad2", "pad3"];
   const state = {};
+  const pads = () => (typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []) || [];
+
+  // Is a gamepad button down? Triggers (6, 7) count by how far they are pulled.
+  function padButton(p, i) {
+    const b = p.buttons[i];
+    return !!b && (i === 6 || i === 7 ? b.value > 0.5 : !!b.pressed);
+  }
 
   function raw(d) {
-    if (KB[d]) {
-      const m = KB[d], k = c => keys.has(c) ? 1 : 0;
-      return { x: k(m.right) - k(m.left), y: k(m.down) - k(m.up), ax: 0, ay: 0,
-               attack: !!k(m.attack), skill: !!k(m.skill), start: !!k(m.start),
-               pause: !!(k("Escape") || k("KeyP")) };
+    const B = bindings[kindOf(d)];
+    if (kindOf(d) !== "pad") {
+      const down = a => B[a].some(c => keys.has(c)) ? 1 : 0;
+      return { x: down("right") - down("left"), y: down("down") - down("up"), ax: 0, ay: 0,
+               attack: !!down("attack"), skill: !!down("skill"), start: !!down("start"), pause: !!down("pause"),
+               controls: keys.has("KeyC") };   // C opens the Controls page from the lobby (fixed key)
     }
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const p = pads[+d.slice(3)];
+    const p = pads()[+d.slice(3)];
     if (!p || !p.connected) return null;
-    const b = i => !!(p.buttons[i] && p.buttons[i].pressed);
+    const down = a => B[a].some(i => padButton(p, i));
     const dz = v => Math.abs(v) < 0.3 ? 0 : v;
     let x = dz(p.axes[0] || 0), y = dz(p.axes[1] || 0);
-    if (b(14)) x = -1; if (b(15)) x = 1; if (b(12)) y = -1; if (b(13)) y = 1;
-    const trig = i => !!(p.buttons[i] && p.buttons[i].value > 0.5);
+    if (down("left")) x = -1; if (down("right")) x = 1; if (down("up")) y = -1; if (down("down")) y = 1;
     return { x, y, ax: dz(p.axes[2] || 0), ay: dz(p.axes[3] || 0),
-             attack: b(0) || trig(7), skill: b(1) || b(5), start: b(2), pause: b(9) };
+             attack: down("attack"), skill: down("skill"), start: down("start"), pause: down("pause"),
+             controls: padButton(p, 8) };   // Select opens the Controls page from the lobby (fixed button)
   }
 
   function update() {
@@ -48,13 +77,83 @@ const Input = (() => {
       r.skillPressed = r.skill && !p.skill;
       r.startPressed = r.start && !p.start;
       r.pausePressed = r.pause && !p.pause;
+      r.controlsPressed = r.controls && !p.controls;
       r.leftPressed = r.x < -0.5 && !(p.x < -0.5);
       r.rightPressed = r.x > 0.5 && !(p.x > 0.5);
       r.upPressed = r.y < -0.5 && !(p.y < -0.5);
       r.downPressed = r.y > 0.5 && !(p.y > 0.5);
       state[d] = r;
     }
+    // Waiting for a new controller button: the first one newly pressed (not one already held).
+    if (capture && capture.kind === "pad") {
+      pads().forEach((p, n) => {
+        if (!p || !p.connected || capture.result !== null) return;
+        const held = capture.prev[n] || (capture.prev[n] = new Set());
+        for (let i = 0; i < 16; i++) {
+          const on = padButton(p, i);
+          if (on && !held.has(i)) { capture.result = i; return; }
+          if (!on) held.delete(i);
+        }
+      });
+    }
   }
+
+  // ---- Rebinding ----
+  const NAMES = { Space: "Space", Enter: "Enter", ShiftRight: "R-Shift", ShiftLeft: "L-Shift", ControlLeft: "L-Ctrl", ControlRight: "R-Ctrl",
+    AltLeft: "L-Alt", AltRight: "R-Alt", Backslash: "\\", Escape: "Esc", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+    Backspace: "Backspace", Tab: "Tab", Slash: "/", Period: ".", Comma: ",", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]",
+    Minus: "-", Equal: "=", Backquote: "`" };
+  const PAD_NAMES = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Select", "Menu", "L3", "R3", "D-Up", "D-Down", "D-Left", "D-Right"];
+  function name(kind, v) {
+    if (kind === "pad") return PAD_NAMES[v] || "Btn " + v;
+    if (NAMES[v]) return NAMES[v];
+    return String(v).replace(/^Key/, "").replace(/^Digit/, "").replace(/^Numpad/, "Num ");
+  }
+  const LABELS = { up: "Move Up", down: "Move Down", left: "Move Left", right: "Move Right", attack: "Attack", skill: "Ability", start: "Reload", pause: "Pause" };
+
+  // "Space", "A / RT": what an action is bound to right now. `kind` may also be a device name.
+  const describe = (kind, action) => bindings[kindOf(kind)][action].map(v => name(kindOf(kind), v)).join(" / ") || "-";
+
+  // Bind `value` (key code / button number) to `action` on one device kind. If another action on
+  // the same kind already uses it, the two actions swap. Returns { swapped: action | null }.
+  function setBinding(kind, action, value) {
+    const B = bindings[kind];
+    const other = ACTIONS.find(a => a !== action && B[a].includes(value));
+    const old = B[action];
+    B[action] = [value];
+    if (other) B[other] = old.slice();
+    save();
+    return { swapped: other || null };
+  }
+  function reset(kind) { bindings[kind] = clone(DEFAULTS[kind]); save(); }
+
+  // ---- Saving (localStorage can be missing or blocked: never let it break the game) ----
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(bindings)); } catch (e) { /* no storage */ }
+  }
+  const validValue = (kind, v) => kind === "pad" ? Number.isInteger(v) && v >= 0 && v <= 15 : typeof v === "string" && v.length > 0 && v.length < 24;
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      for (const kind of KINDS) for (const a of ACTIONS) {
+        const list = data && data[kind] && data[kind][a];
+        if (Array.isArray(list) && list.length && list.length <= 4 && list.every(v => validValue(kind, v))) bindings[kind][a] = list.slice();
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  load();
+
+  // Ask for the next key (kind "kb1" / "kb2") or controller button (kind "pad"). Poll captured().
+  function captureStart(kind) {
+    const prev = [];
+    if (kind === "pad") pads().forEach((p, n) => { if (!p) return; prev[n] = new Set(); for (let i = 0; i < 16; i++) if (padButton(p, i)) prev[n].add(i); });
+    capture = { kind, result: null, prev };
+  }
+  const captured = () => capture ? capture.result : null;
+  const captureStop = () => { capture = null; };
 
   // Controller rumble (Chrome/Edge). strength 0..1, ms duration.
   function rumble(d, strength = 0.5, ms = 150) {
@@ -66,10 +165,13 @@ const Input = (() => {
 
   // Friendly device names for the lobby.
   function label(d) {
-    if (d === "kb1") return "Keyboard (WASD)";
-    if (d === "kb2") return "Keyboard (Arrows)";
+    const stock = k => ["up", "down", "left", "right"].every(a => bindings[k][a].join() === DEFAULTS[k][a].join());
+    if (d === "kb1") return "Keyboard 1 (" + (stock("kb1") ? "WASD" : "custom") + ")";
+    if (d === "kb2") return "Keyboard 2 (" + (stock("kb2") ? "Arrows" : "custom") + ")";
     return "Controller " + (+d.slice(3) + 1);
   }
 
-  return { update, get: d => state[d] || null, devices: () => DEVICES, rumble, label };
+  return { update, get: d => state[d] || null, devices: () => DEVICES, rumble, label,
+           ACTIONS, LABELS, KINDS, bindings, defaults: DEFAULTS, kindOf, describe, name, setBinding, reset, save, load,
+           captureStart, captured, captureStop, keyDown, keyUp: c => keys.delete(c), keyHeld: c => keys.has(c) };
 })();

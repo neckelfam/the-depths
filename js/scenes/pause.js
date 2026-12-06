@@ -6,7 +6,7 @@
 const Pause = {
   active: false, screen: "menu", sel: 0, reason: null, auto: false, t: 0, confirmSel: 0,
 
-  reset() { if (this.active) Sound.pause(false); this.active = false; this.reason = null; this.auto = false; },
+  reset() { Controls.close(); if (this.active) Sound.pause(false); this.active = false; this.reason = null; this.auto = false; },
 
   items() { return ["Resume", "Controls", "Sound: " + (Sound.isMuted() ? "Off" : "On"), "Quit to lobby"]; },
 
@@ -17,7 +17,7 @@ const Pause = {
     this.active = true; this.screen = "menu"; this.sel = 0; this.confirmSel = 0; this.reason = reason || null; this.t = 0;
     Sound.pause(true);
   },
-  close() { this.active = false; this.reason = null; Sound.pause(false); },
+  close() { this.active = false; this.reason = null; Controls.close(); Sound.pause(false); },
 
   // Called first thing in Dungeon.update. Returns true when the game must not advance.
   update(d) {
@@ -32,6 +32,7 @@ const Pause = {
     }
     this.t += 1 / 60;
     const present = devs.filter(dev => Input.get(dev));
+    if (Controls.active) { Controls.update(1 / 60, present); return true; }   // rebinding page is open
     const gone = this.missing().length > 0;
     if (this.reason === "disconnect" && !gone) {
       // Everybody is back: press A to continue.
@@ -45,9 +46,7 @@ const Pause = {
       if (this.screen === "menu") {
         if (dy) { this.sel = (this.sel + dy + 4) % 4; Sound.play("tick"); return true; }
         if (back) { if (gone) Sound.play("deny"); else { this.close(); } return true; }
-        if (ok) { this.choose(); return true; }
-      } else if (this.screen === "controls") {
-        if (back || ok) { this.screen = "menu"; Sound.play("tick"); return true; }
+        if (ok) { this.actor = dev; this.choose(); return true; }
       } else if (this.screen === "confirm") {
         if (dy || i.leftPressed || i.rightPressed) { this.confirmSel ^= 1; Sound.play("tick"); return true; }
         if (back) { this.screen = "menu"; return true; }
@@ -64,7 +63,7 @@ const Pause = {
     if (this.sel === 0) {
       // Can't resume while a controller is missing; the other players can still quit.
       if (this.missing().length) Sound.play("deny"); else { Sound.play("ready"); this.close(); }
-    } else if (this.sel === 1) { this.screen = "controls"; Sound.play("tick"); }
+    } else if (this.sel === 1) { Controls.open(this.actor); Sound.play("tick"); }
     else if (this.sel === 2) { Sound.toggleMute(); Sound.play("tick"); }
     else { this.screen = "confirm"; this.confirmSel = 0; Sound.play("tick"); }
   },
@@ -79,7 +78,7 @@ const Pause = {
 
   draw() {
     ctx.fillStyle = "rgba(6,3,10,0.65)"; ctx.fillRect(0, 0, W, H);
-    if (this.screen === "controls") return this.drawControls();
+    if (Controls.active) return Controls.draw();
     const w = 200, h = 150, x = (W - w) / 2, y = 55;
     this.panel(x, y, w, h, "PAUSED");
     let by = y + 26;
@@ -103,25 +102,7 @@ const Pause = {
       if (on) { ctx.fillStyle = "rgba(255,210,63,0.12)"; ctx.fillRect(x + 8, by - 9 + i * 20, w - 16, 16); }
       text((on ? "▶ " : "  ") + l, W / 2, by + i * 20, dim ? "#6b5d73" : on ? "#ffd23f" : "#e8dcc8", 9);
     });
-    text("Up/Down + attack    Back / Esc / P: resume", W / 2, y + h - 8, "#6b5d73", 6);
-  },
-
-  drawControls() {
-    const w = 380, h = 190, x = (W - w) / 2, y = 38;
-    this.panel(x, y, w, h, "CONTROLS");
-    const cols = [x + 12, x + 112, x + 210, x + 300];
-    const rows = [
-      ["", "Keyboard 1", "Keyboard 2", "Controller"],
-      ["Move", "W A S D", "Arrows", "Left stick / D-pad"],
-      ["Aim", "(move dir)", "(move dir)", "Right stick"],
-      ["Attack / OK", "Space", "Enter", "A or RT"],
-      ["Ability / back", "Q", "Right Shift", "B or RB"],
-      ["Reload (ranger)", "E", "\\", "X"],
-      ["Pause", "Esc or P", "Esc or P", "Menu (Start)"],
-      ["Mute", "M", "M", "(pause menu)"]
-    ];
-    rows.forEach((r, i) => r.forEach((c, k) => text(c, cols[k], y + 28 + i * 18, i === 0 ? "#ffd23f" : k === 0 ? "#8c7d94" : "#e8dcc8", 7, "left")));
-    text("Any button: back", W / 2, y + h - 8, "#6b5d73", 6);
+    text("Up/Down + attack    Back / " + Input.describe("kb1", "pause") + " / " + Input.describe("pad", "pause") + ": resume", W / 2, y + h - 8, "#6b5d73", 6);
   }
 };
 
