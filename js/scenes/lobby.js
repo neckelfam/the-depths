@@ -67,13 +67,10 @@ const Lobby = {
     g.addColorStop(0, "rgba(10,6,14,0.55)"); g.addColorStop(1, "rgba(10,6,14,0.92)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
-    // Title.
-    text("A NeckelFam Games Production", W / 2, 8, "#c98a3c", 6);
-    text("THE DEPTHS", W / 2 + 1, 23, "#3a1d12", 16);
-    text("THE DEPTHS", W / 2, 22, "#ffb347", 16);
-    text("100 levels down. How far can you go?", W / 2, 34, "#8c7d94", 7);
+    // Title: pixel-art logo (js/logo.js) with a slow shimmer.
+    Logo.title(W / 2, 1.5, 0.3, { t, shimmer: t, glow: 0.6, glowSize: 0.7 });
 
-    const pw = 110, gap = 6, x0 = (W - (pw * 4 + gap * 3)) / 2, py = 42, ph = 196;
+    const pw = 110, gap = 6, x0 = (W - (pw * 4 + gap * 3)) / 2, py = 49, ph = 192;
     for (let i = 0; i < 4; i++) {
       const x = x0 + i * (pw + gap), col = GameData.playerColors[i], p = Game.players[i];
       // Panel
@@ -136,8 +133,9 @@ const Lobby = {
     }
 
     const ready = Game.players.length && Game.players.every(p => p.ready);
-    if (ready) text("Descending in " + Math.ceil(this.countdown) + "...", W / 2, 252, "#ffd23f", 10);
-    else if (Game.players.length) text("Everyone press attack when ready", W / 2, 252, "#8c7d94", 7);
+    if (ready) text("Descending in " + Math.ceil(this.countdown) + "...", W / 2, 253, "#ffd23f", 10);
+    else if (Game.players.length) text("Everyone press attack when ready", W / 2, 253, "#8c7d94", 7);
+    else text("100 levels down. How far can you go?", W / 2, 253, "#8c7d94", 7);
     text("Left/Right: hero    Up/Down: class    Attack: ready    Q / RShift / B: back    M: mute", W / 2, 266, "#5a4d63", 6);
   }
 };

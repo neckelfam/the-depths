@@ -64,6 +64,8 @@ generates levels, uses every ability, plays the level-10 boss fight and runs
 - `dt2/`: [16x16 DungeonTileset II](https://0x72.itch.io/dungeontileset-ii) v1.7 by 0x72
 - `dtx/`: [Dungeon Tileset II Extended](https://nijikokun.itch.io/dungeontileset-ii-extended) v1.1 by Niji
 
+**Title font (SIL Open Font License 1.1):** `fonts/`: [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano, bundled with its license ([fonts/OFL.txt](fonts/OFL.txt)). `chars/`: enemy frames remixed from the CC0 art above by `tools/remix.py`.
+
 **Sound and music (CC0):** see [sounds/CREDITS.md](sounds/CREDITS.md).
 - [RPG Audio](https://kenney.nl/assets/rpg-audio) and [Impact Sounds](https://kenney.nl/assets/impact-sounds) by Kenney
 - ["Dungeon Ambience"](https://opengameart.org/content/dungeon-ambience) by yd (exploration music)

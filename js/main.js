@@ -46,7 +46,11 @@ function showCrash(e) {
 
 ctx.fillStyle = "#1d1622"; ctx.fillRect(0, 0, W, H);
 text("Loading...", W / 2, H / 2);
-Sprites.preload(spriteList()).then(() => {
+// The title font must be loaded before the first logo is drawn (it is baked into pixel art once).
+const fontReady = typeof document !== "undefined" && document.fonts && document.fonts.load
+  ? Promise.all([document.fonts.load('66px "Lilita One"'), document.fonts.load('20px "Lilita One"')]).catch(() => {})
+  : Promise.resolve();
+Promise.all([Sprites.preload(spriteList()), fontReady]).then(() => {
   setScene(Splash);
   requestAnimationFrame(frame);
 });

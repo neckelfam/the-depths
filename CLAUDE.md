@@ -37,6 +37,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/sound.js | engine | Sample SFX (audio/ if present, else CC0 sounds/) + code-synthesized SFX, positional pan, music crossfade |
 | js/room.js | engine | Tile grid, collision, wall edge pieces, torches, doors, blockers (crates/barrels/chests/braziers) |
 | js/lighting.js | engine | Darkness, fog of war, light sources (clipped to the level mask) |
+| js/logo.js | engine | Title art (THE DEPTHS emblem, ribbon, studio card) baked at game resolution and posterized into pixel art (hard edges, palette-snapped colors) |
 | js/void.js | engine | Starry void background behind the level (pre-rendered parallax layers) |
 | js/effects.js | engine | Explosion, Ring effect, `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
 | js/bomb.js | engine | `Bomb`: arc over walls, landing shadow, 1 s blinking fizz, barrel-style explosion (updated by `Dungeon.updateBombs`) |
@@ -106,6 +107,8 @@ python3 build.py fix <file> '<problem>'     # single quotes in bash (the ! chara
   OpenGameArt music by yd and MintoDog. Sources in `sounds/CREDITS.md`.
 - chars/ — new enemy frames remixed from dt2/dtx by `python3 tools/remix.py` (CC0 derivatives).
   Sprites whose names start with a prefix in `CHARS` (sprites.js) load from chars/.
+- fonts/ — Lilita One (SIL Open Font License 1.1), bundled with its `OFL.txt`; loaded by an
+  `@font-face` in index.html (never from the internet) and credited on the splash screen.
 - The side-door sprite in the Extended sheet is front-facing, so side doors are
   drawn in code (`drawSideDoor` in room.js). Barrels are also drawn in code.
 

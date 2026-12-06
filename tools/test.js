@@ -18,6 +18,8 @@ const env = {
   document: { getElementById: canvas, createElement: canvas },
   Image: function () { this.complete = true; this.naturalWidth = 16; this.naturalHeight = 16; }
 };
+env.__read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
+env.__exists = f => fs.existsSync(path.join(ROOT, f));
 env.__frames = fs.readdirSync(path.join(ROOT, "dt2/0x72_DungeonTilesetII_v1.7/frames")).map(f => f.replace(/\.png$/, ""))
   .concat(fs.readdirSync(path.join(ROOT, "chars")).map(f => f.replace(/\.png$/, "")));
 vm.createContext(env);
@@ -550,6 +552,24 @@ const steps = [
        if (start(null) !== 1) throw new Error("no location should start on level 1");
        start("?level=10"); if (!Dungeon.boss) throw new Error("?level=10 did not load the boss level");
      } finally { this.location = undefined; setScene(Dungeon); } }`],
+  ["title art: font + license bundled, pixel-art logo, splash and lobby draw", `{
+     const html = __read("index.html");
+     if (!__exists("fonts/LilitaOne-Regular.ttf")) throw new Error("fonts/LilitaOne-Regular.ttf missing");
+     if (!/SIL OPEN FONT LICENSE/i.test(__read("fonts/OFL.txt"))) throw new Error("fonts/OFL.txt is not the OFL");
+     if (!/@font-face[^}]*fonts\\/LilitaOne-Regular\\.ttf/.test(html)) throw new Error("index.html has no @font-face for the bundled font");
+     if (/fonts\\.googleapis|fonts\\.gstatic|https?:\\/\\/[^"']*\\.(ttf|woff2?)/i.test(html)) throw new Error("font loaded from the internet");
+     if (/id="logo"/.test(html)) throw new Error("the logo should be pixel art on the game canvas, not a separate layer");
+     const texts = []; ctx.fillText = s => texts.push(String(s)); let blits = 0; ctx.drawImage = () => { blits++; };
+     try {
+       setScene(Splash);
+       for (const t of [0, 0.5, 1.5, 2.5, 3.2, 4, 5, 8]) { Splash.t = t; Splash.draw(); }
+       if (!texts.some(s => /Lilita One/.test(s) && /Open Font License/.test(s))) throw new Error("font not in the splash credits");
+       if (!blits) throw new Error("splash drew no logo");
+       Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: false }];
+       setScene(Lobby); blits = 0; Lobby.t = 3; Lobby.draw(); Lobby.t = 3.4; Lobby.draw();
+       if (!blits) throw new Error("lobby drew no logo");
+     } finally { delete ctx.fillText; delete ctx.drawImage; }
+     setScene(Dungeon); Dungeon.draw(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

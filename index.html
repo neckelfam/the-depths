@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Crawler</title>
 <style>
+  /* Title font: Lilita One (SIL OFL), bundled in fonts/, never loaded from the internet. js/logo.js bakes it into pixel art. */
+  @font-face { font-family: "Lilita One"; src: url("fonts/LilitaOne-Regular.ttf") format("truetype"); font-display: block; }
   html, body { margin: 0; height: 100%; background: #120d16; }
   body { display: flex; align-items: center; justify-content: center; overflow: hidden; }
   canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
@@ -19,6 +21,7 @@
 <script src="js/room.js"></script>
 <script src="js/lighting.js"></script>
 <script src="js/void.js"></script>
+<script src="js/logo.js"></script>
 <script src="js/effects.js"></script>
 <script src="js/bomb.js"></script>
 <script src="js/pickups.js"></script>
