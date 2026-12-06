@@ -72,7 +72,7 @@ class Enemy {
     const dx = nearest.hero.x - this.x;
     const dy = nearest.hero.y - this.y;
     const dist = Math.hypot(dx, dy);
-    if (dist < 14) {
+    if (dist < 14 && (this.floats || world.lineOfSight(this.x, this.y - 8, nearest.hero.x, nearest.hero.y - 8))) {
       this.moving = false;
       if (this.attackCd <= 0) {
         nearest.hero.hurt(this.damage);

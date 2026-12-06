@@ -152,6 +152,7 @@ class Hero {
     let best = null, bd = range;
     for (const e of world.enemies || []) {
       if (e.removed || e.dying > 0) continue;
+      if (!e.floats && !world.lineOfSight(this.x, this.y - 8, e.x, e.y - 8)) continue;   // behind a wall: not a target
       const d = Math.hypot(e.x - this.x, e.y - this.y);
       if (d < bd) { bd = d; best = e; }
     }

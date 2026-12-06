@@ -311,7 +311,8 @@ const steps = [
      Dungeon.level = 0; Dungeon.nextLevel();
      Room.load(["##############", "#............#", "#............#", "#............#", "##############"]);
      Dungeon.heroes.forEach(h => { h.x = 24; h.y = 60; });
-     const S = GameData.shake, bars = [3, 4, 5, 6, 7, 8, 9, 10, 11].map(c => Dungeon.makeBlocker("barrel", c, 2));
+     const S = GameData.shake, bars = [];   // a 3x3 cluster, lit from the middle (barrels shield each other in a row)
+     for (const [c, r] of [[5, 2], [4, 1], [5, 1], [6, 1], [4, 2], [6, 2], [4, 3], [5, 3], [6, 3]]) bars.push(Dungeon.makeBlocker("barrel", c, r));
      Dungeon.hitBlocker(bars[0]); for (let i = 0; i < 10; i++) Dungeon.update(1 / 60);
      if (!(Dungeon.shakeAmp >= S.barrel - 0.5)) throw new Error("barrel shake " + Dungeon.shakeAmp);
      let peak = 0; for (let i = 0; i < 80; i++) { Dungeon.update(1 / 60); Dungeon.draw(); peak = Math.max(peak, Dungeon.shakeAmp); }
@@ -621,6 +622,50 @@ const steps = [
      if (Game.scene !== Lobby || Pause.active) throw new Error("Yes did not quit to the lobby");
      Input.get = getIn;
      Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); }`],
+  ["walls shield melee, auto-aim, blasts and enemy bites (wraiths ignore walls)", `{
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }, { device: "kb2", look: "elf_f", cls: "ranger", ready: true }];
+     setScene(Dungeon); Dungeon.level = 0; Dungeon.nextLevel();
+     // Two rooms split by a 1-tile wall (x 80..96); floor y 16..48.
+     Room.load(["###########", "#....#....#", "#....#....#", "###########"]);
+     Dungeon.pickups = []; Dungeon.hostile = []; Dungeon.bombs = []; Dungeon.explosions = []; Dungeon.effects = []; Dungeon.attacks.length = 0;
+     const [h, h2] = Dungeon.heroes; h2.dead = true; h.hp = h.maxHp = 40; h.inv = 0; h.y = 40; h.res = 0;
+     const mk = (type, x) => { const e = new Enemy(type, x, 40); e.hp = e.maxHp = 50; e.update = () => {}; return e; };
+     const swing = () => { Dungeon.attacks.length = 0; Dungeon.attacks.push({ x: h.x - 10, y: h.y - 8, r: 16, dmg: 5, melee: true, ox: h.x, oy: h.y - 8 }); Dungeon.resolveHits(); };
+     // Melee across the wall (bodies 24 px apart, inside both the circle and the touching rule).
+     let e = mk("goblin", 76); Dungeon.enemies = [e]; h.x = 100; swing();
+     if (e.hp !== 50) throw new Error("melee hit an enemy through a wall");
+     e.x = 104; h.x = 120; e.update = () => {}; swing();
+     if (!(e.hp < 50)) throw new Error("melee did not hit in the open");
+     // Auto-aim ignores an enemy behind the wall (closer), picks the visible one.
+     const far = mk("goblin", 76), near = mk("goblin", 130); Dungeon.enemies = [far, near];
+     h.x = 100; h.aim = { x: 0, y: 1 }; h.autoAim(Dungeon);
+     if (!(h.aim.x > 0.9)) throw new Error("auto-aim turned toward an enemy behind a wall: " + JSON.stringify(h.aim));
+     Dungeon.enemies = [far]; h.aim = { x: 0, y: 1 }; h.autoAim(Dungeon);
+     if (h.aim.x !== 0 || h.aim.y !== 1) throw new Error("auto-aim targeted an enemy it cannot see");
+     // Blast on one side of the wall, target on the other / in the open.
+     const boom = (cx, tx) => { e = mk("goblin", tx); Dungeon.enemies = [e]; h.hp = 40; h.inv = 0; h.res = 0; h.x = tx; h.air = null; h.dead = false;
+       Dungeon.explosions.push(new Explosion(cx, 32, 3, { r: 34, hurtsHeroes: true, launch: true })); Dungeon.update(1 / 60); Dungeon.update(1 / 60);
+       return { enemy: e.hp < 50, hero: h.hp < 40, launched: !!e.air }; };
+     let r = boom(70, 100); if (r.enemy || r.hero || r.launched) throw new Error("blast went through a wall: " + JSON.stringify(r));
+     Dungeon.explosions = []; Dungeon.attacks.length = 0;
+     r = boom(112, 100); if (!r.enemy || !r.hero || !r.launched) throw new Error("blast in the open did not hurt/launch: " + JSON.stringify(r));
+     // Crates: one behind the wall survives, one in the open breaks.
+     Dungeon.enemies = []; Dungeon.explosions = []; h.x = 120; h.air = null;
+     const cr = Dungeon.makeBlocker("crate", 6, 1), cr2 = Dungeon.makeBlocker("crate", 3, 2);
+     Dungeon.explosions.push(new Explosion(70, 32, 1, { r: 34 })); Dungeon.update(1 / 60); Dungeon.update(1 / 60);
+     if (Room.blockerList("crate").includes(cr2)) throw new Error("a blast did not break a crate in the open");
+     if (!Room.blockerList("crate").includes(cr)) throw new Error("a blast broke a crate through a wall");
+     // Enemy bites need a clear line too (forced blocked, then clear).
+     const bite = blocked => { const g = new Enemy("goblin", 100, 40); g.attackCd = 0; Dungeon.enemies = [g]; h.hp = 40; h.res = 0; h.x = 106; h.y = 40; h.inv = 0; h.dead = false;
+       const los = Dungeon.lineOfSight; if (blocked) Dungeon.lineOfSight = () => false;
+       for (let i = 0; i < 30; i++) { g.x = 100; g.y = 40; Dungeon.update(1 / 60); }
+       Dungeon.lineOfSight = los; return h.hp < 40; };
+     if (bite(true)) throw new Error("a goblin bit a hero without a clear line");
+     if (!bite(false)) throw new Error("a goblin did not bite in the open");
+     // Wraiths phase: hit through the wall.
+     const w = mk("wraith", 76); w.floats = true; Dungeon.enemies = [w]; h.x = 100; swing();
+     if (!(w.hp < 50)) throw new Error("a wraith was shielded by a wall");
+     Dungeon.nextLevel(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

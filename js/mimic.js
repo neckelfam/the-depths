@@ -69,7 +69,7 @@ class Mimic extends Enemy {
       this.step(this.lungeDx * dt, this.lungeDy * dt);
       if (this.lungeT <= 0) {
         this.lungeT = 0;
-        if (Math.hypot(hero.x - this.x, hero.y - this.y) < 18) {
+        if (Math.hypot(hero.x - this.x, hero.y - this.y) < 18 && world.lineOfSight(this.x, this.y - 8, hero.x, hero.y - 8)) {
           hero.hurt(this.damage);
         }
       }
@@ -94,7 +94,7 @@ class Mimic extends Enemy {
       return;
     }
 
-    if (dist < 26 && this.attackCd <= 0) {
+    if (dist < 26 && this.attackCd <= 0 && world.lineOfSight(this.x, this.y - 8, hero.x, hero.y - 8)) {
       this.lungeT = 0.15;
       this.lungeDx = dx / dist * 160;
       this.lungeDy = dy / dist * 160;

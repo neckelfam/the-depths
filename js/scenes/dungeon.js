@@ -366,7 +366,7 @@ const Dungeon = {
         if (a.heroesOnly) continue;
         const inCircle = Math.hypot(bx - a.x, by - a.y) < a.r + 10 + big;
         const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
-        if (inCircle || touching) {
+        if ((inCircle || touching) && this.reaches(a, bx, by, e)) {
           this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic");
           if (a.melee) Sound.play("hit", e);
           Sound.play(this.hurtSound(e), e);
@@ -392,25 +392,41 @@ const Dungeon = {
     const reach = a.r + 10, B = GameData.barrel;
     const throwIt = ent => {
       const d = Math.hypot(ent.x - a.x, ent.y - 8 - a.y);
-      if (d < reach) Launch.start(ent, a.x, a.y, B.launchMin + (B.launchMax - B.launchMin) * (1 - d / reach));
+      if (d < reach && this.reaches(a, ent.x, ent.y - 8, ent)) Launch.start(ent, a.x, a.y, B.launchMin + (B.launchMax - B.launchMin) * (1 - d / reach));
     };
     for (const h of this.heroes) if (!h.dead && !h.fall) throwIt(h);
     for (const e of this.enemies) {
       if (e.removed || e.dying > 0 || e.fall) continue;
       if (e.floats) continue;                       // ghosts are not thrown
       if (!e.boss) throwIt(e);
-      else if (Math.hypot(e.x - a.x, e.y - 18 - a.y) < reach + 10) e.dizzy = Math.max(e.dizzy || 0, B.bossDizzy);
+      else if (Math.hypot(e.x - a.x, e.y - 18 - a.y) < reach + 10 && this.reaches(a, e.x, e.y - 8, e)) e.dizzy = Math.max(e.dizzy || 0, B.bossDizzy);
     }
   },
 
   // ---- World API for enemy code (see CONTRACT.md) ----
   // True if nothing solid (wall, column, closed door, crate) lies between the points.
-  lineOfSight(x1, y1, x2, y2) {
+  // `ignore` (optional blocker) is not counted: use it when the target IS a crate/chest/barrel.
+  lineOfSight(x1, y1, x2, y2, ignore) {
     const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4);
     for (let i = 1; i < steps; i++) {
-      if (Room.solidAt(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps)) return false;
+      const x = x1 + (x2 - x1) * i / steps, y = y1 + (y2 - y1) * i / steps;
+      if (ignore && Room.blockerAt(x, y) === ignore) continue;
+      if (Room.solidAt(x, y)) return false;
     }
     return true;
+  },
+  // Can the attack reach this body? Melee works from the hero's body; blasts from their center.
+  // Walls, columns, closed doors and crates/chests/barrels shield. Wraiths (floats) ignore walls.
+  reaches(a, tx, ty, target) {
+    if (target && target.floats) return true;
+    const sx = a.melee ? a.ox : a.x, sy = a.melee ? a.oy : a.y;
+    return this.lineOfSight(sx, sy, tx, ty, target && target.kind ? target : null);
+  },
+  // Where a projectile that just hit something should blast: the last free point before the wall.
+  blastSpot(p) {
+    let x = p.x, y = p.y; const l = Math.hypot(p.vx, p.vy) || 1;
+    for (let i = 0; i < 20 && Room.solidAt(x, y); i++) { x -= p.vx / l; y -= p.vy / l; }
+    return { x, y };
   },
   // kind: "fireball" (bursts, hurts heroes) or "ice" (freezes the hero it hits).
   enemyShot(kind, x, y, tx, ty) {
@@ -432,7 +448,7 @@ const Dungeon = {
   // Bombs fly, land, fizz and explode. A nearby explosion sets off a fizzing bomb early.
   updateBombs(dt) {
     for (const b of this.bombs) {
-      if (b.landed && this.attacks.some(a => a.explosion && !a.heroesOnly && Math.hypot(a.x - b.x, a.y - (b.y - 6)) < a.r + 6)) b.fuse = Math.min(b.fuse, 0.15);
+      if (b.landed && this.attacks.some(a => a.explosion && !a.heroesOnly && Math.hypot(a.x - b.x, a.y - (b.y - 6)) < a.r + 6 && this.reaches(a, b.x, b.y - 6, null))) b.fuse = Math.min(b.fuse, 0.15);
       b.update(dt, this);
     }
     this.bombs = this.bombs.filter(b => !b.removed);
@@ -465,7 +481,7 @@ const Dungeon = {
       if (!p.dead) continue;
       if (p.kind === "trapArrow") Sound.play("thunk", p);
       else if (p.kind === "ice") { Fx.ring(this, p.x, p.y + 4, 12, "#bfe6ff"); Sound.play("iceBreak", p); }
-      else { this.explosions.push(new Explosion(p.x, p.y, 0, { r: GameData.enemyFireball.blast, heroesOnly: true, heroDmg: p.heroDmg })); this.addShake("fireball"); }
+      else { const bs = this.blastSpot(p); this.explosions.push(new Explosion(bs.x, bs.y, 0, { r: GameData.enemyFireball.blast, heroesOnly: true, heroDmg: p.heroDmg })); this.addShake("fireball"); }
       const o = Room.blockerAt(p.x, p.y);
       if (o && (p.kind === "trapArrow" || o.kind === "barrel")) this.hitBlocker(o);
     }
@@ -583,7 +599,7 @@ const Dungeon = {
     this.updateBoss(dt);
     for (const a of this.attacks) {
       if (!a.hurtsHeroes) continue;
-      for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4) h.hurt(a.heroDmg || GameData.barrel.heroDamage);
+      for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4 && this.reaches(a, h.x, h.y - 8, h)) h.hurt(a.heroDmg || GameData.barrel.heroDamage);
       if (a.launch) this.launchFrom(a);
     }
     for (const e of this.enemies) {
@@ -604,7 +620,7 @@ const Dungeon = {
 
     // Crates and chests react to melee, explosions, and anything that flies into them.
     for (const o of Room.blockerList()) {
-      if (o.kind !== "brazier" && this.attacks.some(a => !a.heroesOnly && Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6)) this.hitBlocker(o);
+      if (o.kind !== "brazier" && this.attacks.some(a => !a.heroesOnly && Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6 && this.reaches(a, o.cx, o.cy, o))) this.hitBlocker(o);
     }
     for (const p of this.projectiles) {
       if (!p.dead) continue;
@@ -621,7 +637,7 @@ const Dungeon = {
 
     // Fireballs explode wherever they stop (wall, crate, or enemy).
     for (const p of this.projectiles) {
-      if (p.dead && p.kind === "bolt") { this.explosions.push(new Explosion(p.x, p.y, Math.max(1, Math.ceil(p.dmg / 2)))); this.addShake("fireball"); }
+      if (p.dead && p.kind === "bolt") { const bs = this.blastSpot(p); this.explosions.push(new Explosion(bs.x, bs.y, Math.max(1, Math.ceil(p.dmg / 2)))); this.addShake("fireball"); }
     }
     this.projectiles = this.projectiles.filter(p => !p.dead);
     this.explosions = this.explosions.filter(x => !x.removed);

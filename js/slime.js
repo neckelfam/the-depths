@@ -43,7 +43,7 @@ class Slime extends Enemy {
     const dy = hero.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
     const reach = 8 + 6 * this.scale;
-    if (dist < reach) {
+    if (dist < reach && world.lineOfSight(this.x, this.y - 8, hero.x, hero.y - 8)) {
       this.moving = false;
       if (this.attackCd <= 0) {
         hero.hurt(this.damage);
