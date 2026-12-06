@@ -47,6 +47,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/slime.js | qwen | `class Slime extends Enemy` — splitter slime chase/bite; the engine splits it (`Dungeon.splitSlime`) |
 | js/mimic.js | qwen | `class Mimic extends Enemy` — hops and bites; the engine disguises it as a chest (`makeBlocker("mimic")`, `wakeMimic`) and drops its loot |
 | js/bomber.js | qwen | `class Bomber extends Enemy` — powder goblin: keeps 90–140 px away, calls `world.throwBomb` every 3 s |
+| js/wraith.js | qwen | `class Wraith extends Enemy` — ignores walls, fades and reappears behind a hero every 5 s; the engine clips its drawing to light (`Dungeon.drawInLight`) and halves sword/arrow damage (`halfFrom`) |
 | js/levelgen.js | qwen | `LevelGen.generate(w, h, floor)` random rooms + corridors |
 | js/abilities.js | qwen | `Abilities[race]` = { name, cooldown, color, use(hero, world) } |
 | js/levels.js | data | Hand-made levels (level 10 = boss maze). Symbol legend in the file |

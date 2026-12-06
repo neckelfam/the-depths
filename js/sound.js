@@ -133,6 +133,8 @@ const Sound = (() => {
     mimicBite: o => { tone(420, 120, 0.06, 0.14, "square", 0, o); noise(0.05, 0.25, 3000, 800, "bandpass", 0.04, o); tone(160, 80, 0.07, 0.12, "square", 0.05, o); },
     bombLob: o => { noise(0.25, 0.22, 500, 2500, "bandpass", 0, o); tone(300, 700, 0.18, 0.06, "sine", 0, o); },
     bombFizz: o => { noise(1, 0.14, 7000, 3500, "highpass", 0, o); for (let i = 0; i < 10; i++) noise(0.03, 0.2, 4000, 2500, "bandpass", i * 0.1 + Math.random() * 0.05, o); },
+    wraithWhisper: o => { noise(0.9, 0.07, 2200, 900, "bandpass", 0, o); noise(0.7, 0.05, 1500, 700, "bandpass", 0.35, o); tone(560, 440, 0.9, 0.012, "sine", 0, o); },
+    wraithTeleport: o => { noise(0.45, 0.2, 3500, 300, "bandpass", 0, o); [1319, 1760, 2349].forEach((f, i) => tone(f, f * 0.5, 0.35, 0.04, "sine", i * 0.05, o)); },
     ready:    o => [659, 784, 1047].forEach((f, i) => tone(f, f, 0.1, 0.09, "square", i * 0.07, o))
   };
 

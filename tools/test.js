@@ -499,6 +499,47 @@ const steps = [
      for (let i = 0; i < 30; i++) { hh.x = 90; hh.y = 44; hh.dizzy = 0; hh.air = null; Dungeon.update(1 / 60); }
      if (!(gb.x > x0)) throw new Error("goblin did not back away from a close hero (x " + gb.x + ")");
      Dungeon.heroes[1].dead = false; Dungeon.draw(); }`],
+  ["wraith (W): drifts through walls, drawn only in light, half damage from sword/arrows, teleports behind a hero", `{
+     Levels[998] = { torches: "none", map: ["########################################", "#U.....#...............................#", "#......#...............................#", "#......#.....R.........................#", "########################################"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const e0 = Dungeon.spawnEnemy(0, 0, "wraith"); Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     if (!(e0 instanceof Wraith)) throw new Error("wraith is not a Wraith");
+     if (!spriteList().includes("wraith_idle_anim_f0") || !spriteList().includes("wraith_run_anim_f3")) throw new Error("wraith sprites not preloaded");
+     if (!GameData.floorEnemies.some(t => t.from === 6 && t.types.includes("wraith"))) throw new Error("wraith not from level 6");
+     const h = Dungeon.heroes[0], h2 = Dungeon.heroes[1]; h2.dead = true; h.hp = h.maxHp = 40; h.inv = 0; h.res = 0; h.face = 1;
+     // 1. Ignores walls.
+     const w = Dungeon.makeEnemy("wraith", 200, 44); w.hp = 999; Dungeon.enemies = [w]; let inWall = false;
+     for (let i = 0; i < 200; i++) { h.x = 40; h.y = 44; Dungeon.update(1 / 60); if (Room.boxBlocked(w.x, w.y, 10, 6)) inWall = true; }
+     if (!inWall) throw new Error("wraith never passed through the wall (x " + w.x + ")");
+     if (!(w.x < 100)) throw new Error("wraith did not drift toward the hero (x " + w.x + ")");
+     // 2. Visible only in light: hero light, a fireball's glow; hidden elsewhere. Drawn 60% see-through.
+     const seen = () => { const calls = []; const sd = Sprites.draw; Sprites.draw = (c, n, x, y, o) => { if (n.startsWith("wraith_")) calls.push(o); return sd(c, n, x, y, o); };
+       try { Dungeon.draw(); } finally { Sprites.draw = sd; } return calls; };
+     const v = Dungeon.makeEnemy("wraith", 300, 44); v.update = () => {}; v.hp = 999; Dungeon.enemies = [v]; h.x = 40; h.y = 44; Dungeon.hostile = [];
+     if (seen().length) throw new Error("wraith drawn far from every light");
+     Dungeon.hostile = [new HostileShot("fireball", 300, 40, 1, 0, { speed: 0.01, life: 5, heroDmg: 2 })];
+     const lit = seen(); if (!lit.length) throw new Error("wraith not drawn in a fireball's glow");
+     if (Math.abs(lit[0].alpha - 0.6) > 0.01) throw new Error("wraith alpha " + lit[0].alpha + ", expected 0.6");
+     Dungeon.hostile = []; v.x = 60; v.y = 44; if (!seen().length) throw new Error("wraith not drawn in the hero's light");
+     // 3. Damage types: sword and arrows half, magic and explosions full.
+     const dmg = type => { const t = Dungeon.makeEnemy("wraith", 100, 44); t.hp = 20; Dungeon.hurtEnemy(t, 4, t.x - 5, t.y - 8, type); return 20 - t.hp; };
+     if (dmg("melee") !== 2 || dmg("arrow") !== 2 || dmg("magic") !== 4 || dmg("explosion") !== 4) throw new Error("damage melee/arrow/magic/explosion: " + [dmg("melee"), dmg("arrow"), dmg("magic"), dmg("explosion")]);
+     const g = new Enemy("goblin", 100, 44); g.hp = 20; Dungeon.hurtEnemy(g, 4, 95, 36, "melee"); if (g.hp !== 16) throw new Error("goblins should take full sword damage");
+     // 4. Not dropped by trap doors; stays on the map.
+     const d = Traps.list().find(t => t.kind === "door"); if (!d) throw new Error("no trap door in the wraith test map");
+     const f = Dungeon.makeEnemy("wraith", d.x, d.y + 4); f.update = () => {}; f.hp = 999; Dungeon.enemies = [f];
+     for (let i = 0; i < 30; i++) Dungeon.update(1 / 60); if (f.fall || f.removed) throw new Error("wraith fell through a trap door");
+     f.x = -50; f.y = 9999; Dungeon.update(1 / 60); if (!(f.x >= 8) || !(f.y <= Room.height() * 16)) throw new Error("wraith left the map: " + f.x + "," + f.y);
+     // 5. Every 5 s: fade, reappear behind the hero (hero faces right: wraith on his left), warn 0.5 s, strike.
+     const t = Dungeon.makeEnemy("wraith", 200, 44); t.speed = 0; t.hp = 999; Dungeon.enemies = [t]; Dungeon.hostile = [];
+     let fadeAt = -1, warnAt = -1, hitAt = -1; h.hp = 40; h.inv = 0;
+     for (let i = 0; i < 480 && hitAt < 0; i++) { h.x = 90; h.y = 44; h.face = 1; h.res = 0; Dungeon.update(1 / 60);
+       if (t.state === "fade" && fadeAt < 0) fadeAt = i; if (t.state === "warn" && warnAt < 0) { warnAt = i; Dungeon.draw(); } if (h.hp < 40) hitAt = i; }
+     if (Math.abs(fadeAt - 300) > 4) throw new Error("faded out at frame " + fadeAt + ", expected ~300 (5 s)");
+     if (warnAt < 0 || !(Math.abs(t.x - 72) < 1 && t.y === 44)) throw new Error("did not reappear behind the hero: " + t.x + "," + t.y);
+     if (Math.abs((hitAt - warnAt) - 30) > 4) throw new Error("struck " + (hitAt - warnAt) + " frames after the warning, expected ~30 (0.5 s)");
+     if (h.hp !== 38) throw new Error("wraith strike did " + (40 - h.hp) + " damage, expected 2");
+     h2.dead = false; Dungeon.draw(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

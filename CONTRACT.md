@@ -41,6 +41,12 @@ Enemy                           in world.enemies (class written in js/enemies.js
   class Mimic extends Enemy     (js/mimic.js) created by the engine when a fake
                                 treasure chest wakes up. The engine drops its loot.
   class Bomber extends Enemy    (js/bomber.js) powder goblin: keeps its distance, lobs bombs.
+  class Wraith extends Enemy    (js/wraith.js) ghost. It ignores walls: it does NOT call
+                                Room.boxBlocked when moving (the engine keeps it on the map,
+                                draws it only where light reaches, halves sword/arrow damage).
+                                You draw it semi-transparent: alpha GameData.wraith.alpha.
+                                Uses hero.face (-1 or 1) to appear "behind" a hero.
+  GameData.wraith              -> { teleport: 5, fade: 0.4, warn: 0.5, alpha: 0.6 }
 
 Sound                           (js/sound.js)
   Sound.play(name, pos)         pos is any object with x, y. Example: Sound.play("windup", this)

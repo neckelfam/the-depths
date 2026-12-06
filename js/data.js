@@ -52,6 +52,9 @@ const GameData = {
   // Powder goblin bombs: seconds between lobs, fizz time after landing, flight speed (px/s),
   // arc height (px). The blast is the barrel's (GameData.barrel).
   bomb: { cooldown: 3, fuse: 1, speed: 140, arc: 30 },
+  // Wraith: seconds between teleports, fade-out time, warning flicker before the strike,
+  // draw opacity (60% see-through).
+  wraith: { teleport: 5, fade: 0.4, warn: 0.5, alpha: 0.6 },
   healthCrateChance: 1 / 11,           // 1 health crate for every 10 gold crates
 
   // Enemy types. sprite = DT2 frame prefix. speed in px/sec, sight in px.
@@ -72,6 +75,9 @@ const GameData = {
     splitter_slime: { sprite: "splitter_slime", hp: 10, speed: 34, damage: 3, sight: 160, ai: "slime" },
     // Keeps 90-140 px away and lobs a bomb every 3 s over walls (class Bomber, js/bomber.js; engine: js/bomb.js).
     powder_goblin: { sprite: "powder_goblin", hp: 5, speed: 42, damage: 1, sight: 190, ai: "bomber" },
+    // Drifts through walls (floats), drawn only inside light (lightOnly), teleports behind a hero.
+    // halfFrom: damage types that only do half (sword = melee, arrows); magic and explosions are full.
+    wraith:      { sprite: "wraith",      hp: 9, speed: 40, damage: 2, sight: 200, ai: "wraith", floats: true, lightOnly: true, halfFrom: ["melee", "arrow"] },
     // Hides as a treasure chest (engine) until a hero comes close; then hops and bites.
     mimic:       { sprite: "mimic",       hp: 14, speed: 50, damage: 2, sight: 170, ai: "mimic" },
     // Bosses (only placed by hand-made levels with "X"). hp grows +50% per extra player.
@@ -86,7 +92,8 @@ const GameData = {
     { from: 2, types: ["skelet", "wogol", "orc_shaman", "splitter_slime"] },
     { from: 3, types: ["orc_warrior", "masked_orc", "chort"] },
     { from: 4, types: ["powder_goblin"] },
-    { from: 5, types: ["frost_caster"] }
+    { from: 5, types: ["frost_caster"] },
+    { from: 6, types: ["wraith"] }
   ],
 
   // Enemy spawns for the test room, in tile coordinates.

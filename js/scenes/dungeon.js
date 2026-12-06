@@ -221,7 +221,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOIMG".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIMGW".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -251,6 +251,7 @@ const Dungeon = {
         if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
         if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
         if (m.ch === "G") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "powder_goblin"));
+        if (m.ch === "W") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "wraith"));
         if (m.ch === "I") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "frost_caster"));
         if (m.ch === "X") {
           const type = L.boss || "big_demon", e = new Enemy(type, m.x * 16 + 8, m.y * 16 + 14);
@@ -389,6 +390,7 @@ const Dungeon = {
     for (const h of this.heroes) if (!h.dead && !h.fall) throwIt(h);
     for (const e of this.enemies) {
       if (e.removed || e.dying > 0 || e.fall) continue;
+      if (e.floats) continue;                       // ghosts are not thrown
       if (!e.boss) throwIt(e);
       else if (Math.hypot(e.x - a.x, e.y - 18 - a.y) < reach + 10) e.dizzy = Math.max(e.dizzy || 0, B.bossDizzy);
     }
@@ -533,6 +535,8 @@ const Dungeon = {
     const cls = classes[GameData.enemies[type].ai] || Enemy;
     const e = new cls(type, x, y);
     e.type = type; e.fullHp = e.hp;
+    const G = GameData.enemies[type];
+    e.floats = !!G.floats; e.lightOnly = !!G.lightOnly;     // wraith: ignores walls and traps, drawn only in light
     return e;
   },
 
@@ -580,6 +584,10 @@ const Dungeon = {
       if (e.fall) continue;                       // dropping through a trap door
       if (e.dizzy > 0) { e.dizzy = Math.max(0, e.dizzy - dt); e.stun = Math.max(e.stun || 0, e.dizzy); }
       e.update(dt, this);
+      if (e.floats) {                             // drifting through walls: stay on the map
+        e.x = Math.max(8, Math.min(Room.width() * 16 - 8, e.x));
+        e.y = Math.max(20, Math.min(Room.height() * 16 - 4, e.y));
+      }
     }
     for (const e of this.enemies.slice()) if (e.dying > 0 && !e.died) { e.died = true; this.enemyDied(e); }
     for (const fx of this.effects) fx.update(dt);
@@ -686,7 +694,9 @@ const Dungeon = {
     Room.drawWalls(ctx, this.time);
     const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.bombs, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects]
       .sort((a, b) => a.y - b.y);
+    const lit = ents.some(e => e.lightOnly) ? this.lightCircles() : null;
     for (const e of ents) {
+      if (e.lightOnly) { this.drawInLight(e, lit); continue; }
       if (e.fall && !(e instanceof Hero)) {        // enemy dropping into a trap door: shrink
         const s = Math.max(0.05, 1 - e.fall.t / GameData.traps.enemyFallTime);
         ctx.save(); ctx.translate(e.x, e.y); ctx.scale(s, s); ctx.translate(-e.x, -e.y); e.draw(ctx); ctx.restore();
@@ -703,6 +713,31 @@ const Dungeon = {
     Lighting.drawFog(ctx, Math.round(this.camX), Math.round(this.camY), W, H);
     this.drawHud();
     if (this.shop) Shop.draw(this);
+  },
+
+  // Where light reaches (hero light, torches, braziers, fireball / bolt glow, explosions):
+  // circles {x, y, r} slightly inside the real light so the edge of the glow shows nothing.
+  lightCircles() {
+    const c = [];
+    for (const h of this.heroes) if (!h.dead) c.push({ x: h.x, y: h.y - 10, r: 70 });
+    for (const p of this.projectiles) if (p.kind === "bolt") c.push({ x: p.x, y: p.y, r: 52 });
+    for (const p of this.hostile) if (p.kind === "fireball" || p.kind === "ice") c.push({ x: p.x, y: p.y, r: 50 });
+    for (const x of this.explosions) c.push({ x: x.x, y: x.y, r: (x.r * 2.5 + 20) * Math.max(0.3, x.power) });
+    for (const b of this.bombs) if (b.landed) c.push({ x: b.x, y: b.y - 6, r: 24 });
+    for (const t of Room.torches()) if (Lighting.isExplored(t.c, t.r + 1)) c.push({ x: t.x, y: t.y, r: 62 });
+    for (const b of Room.blockerList("brazier")) if (Lighting.isExplored(b.c, b.r)) c.push({ x: b.x, y: b.y - 14, r: 66 });
+    return c;
+  },
+  // Draw an entity only inside the light circles (completely hidden elsewhere).
+  drawInLight(e, circles) {
+    const near = circles.filter(c => Math.hypot(c.x - e.x, c.y - (e.y - 10)) < c.r + 16);
+    if (!near.length) return;
+    ctx.save();
+    ctx.beginPath();
+    for (const c of near) { ctx.moveTo(c.x + c.r, c.y); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); }
+    ctx.clip();
+    e.draw(ctx);
+    ctx.restore();
   },
 
   drawLights() {
