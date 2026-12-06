@@ -1,6 +1,6 @@
 # The Depths
 
-A NeckelFam Games production.
+A game me and the family made for fun. Plenty still to fix and add. 
 
 A 4-player local co-op dungeon crawler that runs in the browser. Fight down
 through 100 levels of randomly generated dungeons, with hand-made boss levels
