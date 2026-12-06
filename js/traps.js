@@ -76,6 +76,24 @@ const Traps = (() => {
     Sound.play("click", p);
   }
 
+  // Free floor next to the nearest living teammate: not in a wall, crate or closed
+  // door, not on a trap, and not behind a wall from the teammate.
+  function respawnSpot(h, world) {
+    const mates = world.heroes.filter(o => o !== h && !o.dead && !o.fall);
+    if (!mates.length) return world.startPos || { x: h.x, y: h.y };
+    const m = mates.reduce((a, b) => Math.hypot(a.x - h.x, a.y - h.y) <= Math.hypot(b.x - h.x, b.y - h.y) ? a : b);
+    for (const dist of [14, 20, 28]) {
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, x = m.x + Math.cos(a) * dist, y = m.y + Math.sin(a) * dist;
+        const [c, r] = tileOf({ x, y });
+        if (Room.boxBlocked(x, y, 10, 6) || "RY".includes(Room.tileAt(c, r))) continue;
+        if (world.lineOfSight && !world.lineOfSight(m.x, m.y - 3, x, y - 3)) continue;
+        return { x, y };
+      }
+    }
+    return { x: m.x, y: m.y };
+  }
+
   function update(dt, world) {
     const G = GameData.traps;
     for (const p of list) if (p.kind === "plate") updatePlate(p, dt, world);
@@ -103,7 +121,8 @@ const Traps = (() => {
     }
 
     // Falling heroes: after a moment they lose half their health (never the last
-    // point) and climb back out at the start ladder, blinking and invulnerable.
+    // point) and climb back out next to the nearest living teammate (or at the
+    // start ladder when nobody else is alive), blinking and invulnerable.
     for (const h of world.heroes) {
       if (!h.fall) continue;
       h.fall.t += dt;
@@ -112,7 +131,7 @@ const Traps = (() => {
       h.hp = Math.max(1, h.hp - Math.ceil(h.hp / 2));
       Sound.play("heroHurt", h);
       if (typeof Input !== "undefined") Input.rumble(h.p.device, 0.7, 200);
-      const s = world.startPos || { x: h.x, y: h.y };
+      const s = respawnSpot(h, world);
       h.x = s.x; h.y = s.y;
       h.inv = h.blink = G.blinkTime;
     }

@@ -30,7 +30,8 @@ const GameData = {
   maxLevel: 100,
   barrel: { count: [3, 5], blast: 34, damage: 6, heroDamage: 2,   // damage grows +1 per level
             launchMin: 16, launchMax: 72, bossDizzy: 0.5 },            // throw distance (px) by closeness
-  // Floor traps per random level ([min, max]). Trap doors drop heroes back to the start.
+  // Floor traps per random level ([min, max]). Trap doors drop a hero next to the
+  // nearest living teammate (solo: back to the start ladder).
   // Arrow plates: heroes take arrowHeroDamage (2 = 1 heart); enemies arrowDamage + level.
   // Enemy fireballs (orc_shaman): px/sec, blast radius, damage to heroes (2 = 1 heart).
   enemyFireball: { speed: 70, life: 5, blast: 14, heroDmg: 2 },

@@ -110,7 +110,7 @@ const steps = [
      Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
      const h = Dungeon.heroes[0], d = Traps.list().find(t => t.kind === "door");
      if (!d) throw new Error("R did not make a trap door");
-     Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.heroes[1].x = 40; Dungeon.heroes[1].y = 76;
+     Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.heroes[1].dead = true;
      h.hp = h.maxHp = 8; h.inv = 0; h.x = d.x; h.y = d.y + 4; Dungeon.update(1 / 60);
      if (!h.fall || !(d.t >= 0)) throw new Error("hero did not fall in");
      Dungeon.draw();
@@ -130,7 +130,18 @@ const steps = [
      for (let i = 0; i < 5; i++) Dungeon.update(1 / 60);
      if (!e.fall) throw new Error("enemy did not fall in"); Dungeon.draw();
      for (let i = 0; i < 60; i++) Dungeon.update(1 / 60);
-     if (Dungeon.enemies.includes(e)) throw new Error("fallen enemy was not removed"); }`],
+     if (Dungeon.enemies.includes(e)) throw new Error("fallen enemy was not removed");
+     // With a living teammate: reappear next to the nearest one, on free floor.
+     const m = Dungeon.heroes[1]; m.dead = false; m.hp = 4; m.x = 136; m.y = 60;
+     Room.addBlocker(9, 3, "crate", { draw() {} });
+     h.hp = 8; h.inv = 0; h.blink = 0; h.x = d.x; h.y = d.y + 4;
+     for (let i = 0; i < 70; i++) { m.x = 136; m.y = 60; Dungeon.update(1 / 60); }
+     if (h.fall) throw new Error("still falling");
+     const away = Math.hypot(h.x - m.x, h.y - m.y);
+     if (away > 30) throw new Error("reappeared " + Math.round(away) + " px from the teammate");
+     if (Room.boxBlocked(h.x, h.y, 10, 6)) throw new Error("reappeared inside a wall or crate");
+     const [tc, tr] = Traps.tileOf(h); if ("RY".includes(Room.tileAt(tc, tr))) throw new Error("reappeared on a trap");
+     if (h.hp !== 4 || !(h.blink > 0) || !(h.inv > 0)) throw new Error("hp/blink wrong after teammate respawn"); }`],
   ["random levels get 2-4 trap doors in safe spots", `for (let n = 0; n < 25; n++) {
      Dungeon.level = n % 9; Dungeon.nextLevel();
      const doors = Traps.list().filter(t => t.kind === "door");
