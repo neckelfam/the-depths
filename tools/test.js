@@ -570,6 +570,57 @@ const steps = [
        if (!blits) throw new Error("lobby drew no logo");
      } finally { delete ctx.fillText; delete ctx.drawImage; }
      setScene(Dungeon); Dungeon.draw(); }`],
+  ["pause menu: freezes the game, navigates, auto-pauses, quits", `{
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon);
+     const getIn = Input.get, sMute = Sound.isMuted();
+     const h = Dungeon.heroes[0], dev = h.p.device, base = { x: 0, y: 0 };
+     let pad = null;   // what the first player's device reports
+     const press = o => { pad = Object.assign({}, base, o); Dungeon.update(1 / 60); pad = null; Dungeon.update(1 / 60); };
+     Input.get = d => d === dev ? (pad || base) : base;
+     const e = Dungeon.enemies[0]; e.x = h.x + 60; e.y = h.y;
+     press({ pausePressed: true });
+     if (!Pause.active) throw new Error("pause button did not pause");
+     const snap = () => JSON.stringify([Dungeon.time, h.x, h.y, e.x, e.y, h.cd, h.reloading, Dungeon.battleTimer]);
+     const before = snap(); h.res = 0;
+     Input.get = d => d === dev ? Object.assign({}, base, { x: 1, attack: true }) : base;
+     for (let i = 0; i < 120; i++) { Dungeon.update(1 / 60); Dungeon.draw(); }
+     if (snap() !== before) throw new Error("the game moved while paused");
+     Input.get = d => d === dev ? (pad || base) : base;
+     press({ skillPressed: true });
+     if (Pause.active) throw new Error("back button did not resume");
+     press({ pausePressed: true }); press({ pausePressed: true });
+     if (Pause.active) throw new Error("pause button did not toggle off");
+     // Menu navigation: Resume, Controls, Sound, Quit.
+     press({ pausePressed: true }); press({ downPressed: true });
+     if (Pause.sel !== 1) throw new Error("down did not move the selection");
+     press({ attackPressed: true }); if (Pause.screen !== "controls") throw new Error("Controls screen did not open");
+     Dungeon.draw(); press({ skillPressed: true }); if (Pause.screen !== "menu") throw new Error("back did not leave Controls");
+     press({ downPressed: true }); press({ attackPressed: true });
+     if (Sound.isMuted() === sMute) throw new Error("Sound item did not toggle"); Sound.toggleMute();
+     press({ upPressed: true }); press({ upPressed: true }); press({ attackPressed: true });
+     if (Pause.active) throw new Error("Resume item did not resume");
+     // Auto-pause: tab loses focus.
+     Pause.auto = true; Dungeon.update(1 / 60); if (!Pause.active) throw new Error("losing focus did not pause");
+     press({ pausePressed: true }); if (Pause.active) throw new Error("could not resume after auto-pause");
+     // Auto-pause: a controller in use disconnects.
+     Game.players[0].device = "pad0"; Input.get = d => d === "pad0" ? null : base;
+     Dungeon.update(1 / 60); Dungeon.draw();
+     if (!Pause.active || Pause.reason !== "disconnect") throw new Error("a disconnected controller did not pause");
+     const texts = []; ctx.fillText = s => texts.push(String(s)); Dungeon.draw(); delete ctx.fillText;
+     if (!texts.some(s => /Controller disconnected/.test(s) && /press A/.test(s))) throw new Error("disconnect message missing");
+     Input.get = d => d === "pad0" ? { x: 0, y: 0 } : base; Dungeon.update(1 / 60);
+     if (!Pause.active) throw new Error("reconnecting alone must not resume");
+     Input.get = d => d === "pad0" ? { x: 0, y: 0, attackPressed: true } : base; Dungeon.update(1 / 60);
+     if (Pause.active) throw new Error("pressing A after reconnect did not resume");
+     Game.players[0].device = dev; Input.get = d => d === dev ? (pad || base) : base;
+     // Quit to lobby asks to confirm; No keeps playing, Yes leaves.
+     press({ pausePressed: true }); press({ upPressed: true }); press({ attackPressed: true });
+     if (Pause.screen !== "confirm") throw new Error("Quit did not ask to confirm");
+     Dungeon.draw(); press({ attackPressed: true }); if (!Pause.active || Pause.screen !== "menu") throw new Error("No did not cancel");
+     press({ attackPressed: true }); press({ downPressed: true }); press({ attackPressed: true });
+     if (Game.scene !== Lobby || Pause.active) throw new Error("Yes did not quit to the lobby");
+     Input.get = getIn;
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

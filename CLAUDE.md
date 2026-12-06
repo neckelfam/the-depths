@@ -57,6 +57,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/scenes/splash.js | engine | Studio card and credits |
 | js/scenes/lobby.js | engine | Join, pick look + class |
 | js/scenes/shop.js | engine | Shop between levels (overlay on the dungeon) |
+| js/scenes/pause.js | engine | Pause menu overlay (Esc/P/Menu), auto-pause on blur or controller disconnect; `Pause.update` freezes `Dungeon.update` |
 | js/scenes/dungeon.js | engine | Level setup, game update, hit resolution, bosses, blockers, HUD |
 | tools/remix.py | engine | Makes the new enemy frames in chars/ from CC0 dt2/dtx frames (stdlib only, uses tools/pngio.py) |
 | js/main.js | engine | Sprite preload, game loop, crash screen |

@@ -39,11 +39,16 @@ Up to 4 players: two keyboard players plus Xbox-layout controllers (max 4 player
 | Aim | (movement direction) | (movement direction) | Right stick |
 | Attack / join / confirm | Space | Enter | A or RT |
 | Ability / back | Q | Right Shift | B or RB |
-| Reload (Ranger arrows) | E | \ (backslash) | X or Start |
+| Reload (Ranger arrows) | E | \ (backslash) | X |
+| Pause | Esc or P | Esc or P | Menu (Start) |
 | Mute | M | M | — |
 
 **Lobby:** press attack to join. Left/right changes your look, up/down changes your
 class, and attack readies you. Ability un-readies you, or leaves if you're not ready.
+**Pause:** any player can pause. The menu has Resume, Controls, Sound on/off and Quit to
+lobby (asks to confirm). Up/down and attack navigate; the ability/back button resumes. The
+game also pauses when the browser tab loses focus or a controller in use disconnects
+(reconnect it and press A).
 **Shop:** up/down to choose, attack to buy.
 
 ## Testing

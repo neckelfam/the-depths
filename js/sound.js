@@ -200,7 +200,13 @@ const Sound = (() => {
     if (tracks || !pack || typeof Audio === "undefined") return;
     const mk = f => { const a = new Audio(pack.dir + f.split("/").map(encodeURIComponent).join("/")); a.loop = true; a.volume = 0; return a; };
     tracks = { explore: mk(pack.music.explore), battle: mk(pack.music.battle) };
-    for (const k in tracks) tracks[k].play().catch(() => {});
+    if (!paused) for (const k in tracks) tracks[k].play().catch(() => {});
+  }
+  // Pause menu: stop the music where it is (and the crossfade with it), resume later.
+  let paused = false;
+  function pause(on) {
+    paused = on;
+    if (tracks) for (const k in tracks) { if (on) tracks[k].pause(); else tracks[k].play().catch(() => {}); }
   }
   function music(state) { want = state; }
   function update(dt) {
@@ -212,9 +218,10 @@ const Sound = (() => {
   }
 
   function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; }
+  const isMuted = () => muted;
 
   // Credit line for the splash screen (empty until the pack is known).
   const credit = () => pack ? pack.credit : "";
 
-  return { play, listen, music, update, credit };
+  return { play, listen, music, update, credit, pause, toggleMute, isMuted };
 })();

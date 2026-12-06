@@ -23,6 +23,7 @@ const Dungeon = {
     this.level = this.startLevel() - 1;
     this.heroes = Game.players.map((p, i) => new Hero(i, p, 0, 0));
     this.shop = null;
+    Pause.reset();
     this.nextLevel();
   },
 
@@ -561,6 +562,7 @@ const Dungeon = {
   },
 
   update(dt) {
+    if (Pause.update(this)) return;   // paused: nothing moves, no timer runs
     this.banner = Math.max(0, this.banner - dt);
     if (this.over > 0) { this.over -= dt; if (this.over <= 0) setScene(Lobby); return; }
     if (this.shop) { Shop.update(this); return; }
@@ -682,13 +684,14 @@ const Dungeon = {
 
   draw() {
     // Shake moves the whole frame; fill first so the edges never show stale pixels.
-    const amp = this.shakeAmp || 0;
+    const amp = Pause.active ? 0 : this.shakeAmp || 0;
     const sx = amp > 0 ? Math.round((Math.random() * 2 - 1) * amp) : 0, sy = amp > 0 ? Math.round((Math.random() * 2 - 1) * amp) : 0;
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.translate(sx, sy);
     this.drawFrame();
     ctx.restore();
+    if (Pause.active) Pause.draw();
   },
 
   drawFrame() {

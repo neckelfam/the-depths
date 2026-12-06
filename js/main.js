@@ -23,7 +23,7 @@ function frame(now) {
   try {
     Input.update();
     Game.scene.update(dt);
-    Sound.update(dt);
+    Sound.update(Pause.active ? 0 : dt);   // music crossfade freezes while paused
     ctx.imageSmoothingEnabled = false;
     Game.scene.draw();
   } catch (e) {

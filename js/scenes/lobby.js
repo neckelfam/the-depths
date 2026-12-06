@@ -136,6 +136,7 @@ const Lobby = {
     if (ready) text("Descending in " + Math.ceil(this.countdown) + "...", W / 2, 253, "#ffd23f", 10);
     else if (Game.players.length) text("Everyone press attack when ready", W / 2, 253, "#8c7d94", 7);
     else text("100 levels down. How far can you go?", W / 2, 253, "#8c7d94", 7);
-    text("Left/Right: hero    Up/Down: class    Attack: ready    Q / RShift / B: back    M: mute", W / 2, 266, "#5a4d63", 6);
+    text("Left/Right: hero    Up/Down: class    Attack: ready    Q / RShift / B: back    M: mute", W / 2, 260, "#5a4d63", 6);
+    text("In game: Esc / P / Menu button: pause    Reload: E / \\ / X", W / 2, 268, "#5a4d63", 6);
   }
 };
