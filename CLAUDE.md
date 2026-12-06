@@ -43,6 +43,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input), Projectile, HostileShot (trap arrows, enemy fireballs) |
 | js/enemies.js | qwen | `class Enemy` — movement and reactions only |
 | js/caster.js | qwen | `class Caster extends Enemy` — ranged caster AI; `shot` in GameData picks fireball (orc_shaman) or ice (frost_caster) |
+| js/slime.js | qwen | `class Slime extends Enemy` — splitter slime chase/bite; the engine splits it (`Dungeon.splitSlime`) |
 | js/levelgen.js | qwen | `LevelGen.generate(w, h, floor)` random rooms + corridors |
 | js/abilities.js | qwen | `Abilities[race]` = { name, cooldown, color, use(hero, world) } |
 | js/levels.js | data | Hand-made levels (level 10 = boss maze). Symbol legend in the file |
@@ -51,6 +52,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/scenes/lobby.js | engine | Join, pick look + class |
 | js/scenes/shop.js | engine | Shop between levels (overlay on the dungeon) |
 | js/scenes/dungeon.js | engine | Level setup, game update, hit resolution, bosses, blockers, HUD |
+| tools/remix.py | engine | Makes the new enemy frames in chars/ from CC0 dt2/dtx frames (stdlib only, uses tools/pngio.py) |
 | js/main.js | engine | Sprite preload, game loop, crash screen |
 
 `CONTRACT.md` documents the API the qwen-owned files must use. Keep it accurate
@@ -97,6 +99,8 @@ python3 build.py fix <file> '<problem>'     # single quotes in bash (the ! chara
   When audio/ exists on the server the game uses it; otherwise it uses sounds/.
 - sounds/ — CC0 fallback set that IS committed: Kenney RPG Audio + Impact Sounds,
   OpenGameArt music by yd and MintoDog. Sources in `sounds/CREDITS.md`.
+- chars/ — new enemy frames remixed from dt2/dtx by `python3 tools/remix.py` (CC0 derivatives).
+  Sprites whose names start with a prefix in `CHARS` (sprites.js) load from chars/.
 - The side-door sprite in the Extended sheet is front-facing, so side doors are
   drawn in code (`drawSideDoor` in room.js). Barrels are also drawn in code.
 

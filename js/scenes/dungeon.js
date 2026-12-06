@@ -338,9 +338,9 @@ const Dungeon = {
         const inCircle = Math.hypot(bx - a.x, by - a.y) < a.r + 10 + big;
         const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
         if (inCircle || touching) {
-          this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y);
+          this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic");
           if (a.melee) Sound.play("hit", e);
-          Sound.play(e.dying > 0 ? "enemyDie" : "enemyHurt", e);
+          Sound.play(this.hurtSound(e), e);
         }
         if (e.dying > 0) break;
       }
@@ -349,12 +349,13 @@ const Dungeon = {
         if (Math.hypot(bx - p.x, by - p.y) < 12 + big) {
           p.dead = true;
           const l = Math.hypot(p.vx, p.vy) || 1;
-          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10);
-          Sound.play(e.dying > 0 ? "enemyDie" : "enemyHurt", e);
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, p.kind === "arrow" ? "arrow" : "magic");
+          Sound.play(this.hurtSound(e), e);
         }
       }
     }
   },
+  hurtSound(e) { return GameData.enemies[e.type] && GameData.enemies[e.type].ai === "slime" ? "slimeSquish" : e.dying > 0 ? "enemyDie" : "enemyHurt"; },
 
   // Barrel blast: throw heroes and enemies away from the center. Closer = farther.
   // Bosses are not thrown, only dizzy for a moment.
@@ -414,8 +415,8 @@ const Dungeon = {
         if (e) {
           p.dead = true;
           const l = Math.hypot(p.vx, p.vy) || 1;
-          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10);
-          Sound.play(e.dying > 0 ? "enemyDie" : "enemyHurt", e);
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "arrow");
+          Sound.play(this.hurtSound(e), e);
         }
       }
       if (!p.dead) continue;
@@ -428,11 +429,38 @@ const Dungeon = {
     this.hostile = this.hostile.filter(p => !p.dead);
   },
 
-  // Bosses ignore knockback and stun.
-  hurtEnemy(e, dmg, fx, fy) {
-    const x = e.x, y = e.y;
+  // Bosses ignore knockback and stun. type: "melee" | "arrow" | "magic" | "explosion".
+  // Enemies with halfFrom in GameData take half damage from those types (wraith).
+  // Explosions kill a splitter slime outright, and it does not split.
+  hurtEnemy(e, dmg, fx, fy, type = "melee") {
+    const x = e.x, y = e.y, G = GameData.enemies[e.type] || {};
+    if (G.halfFrom && G.halfFrom.includes(type)) dmg *= 0.5;
+    e.lastHit = type;
+    if (G.ai === "slime" && type === "explosion") dmg = Math.max(dmg, e.hp);
     e.hurt(dmg, fx, fy);
     if (e.boss) { e.x = x; e.y = y; e.stun = 0; }
+  },
+
+  // Runs once when an enemy starts dying (not when it falls through a trap door).
+  enemyDied(e) {
+    const G = GameData.enemies[e.type] || {};
+    if (G.ai === "slime" && e.size < GameData.slime.scale.length - 1 && e.lastHit !== "explosion") this.splitSlime(e);
+  },
+
+  // A splitter slime breaks into two of the next size: half the HP, faster, weaker.
+  splitSlime(e) {
+    const S = GameData.slime, size = e.size + 1;
+    for (const dx of [-7, 7]) {
+      const c = this.makeEnemy(e.type, e.x, e.y);
+      if (!Room.boxBlocked(e.x + dx, e.y, 10, 6)) c.x += dx;
+      c.size = size; c.scale = S.scale[size]; c.damage = S.damage[size];
+      c.speed = e.speed * S.speedMul;
+      c.hp = c.fullHp = Math.max(1, Math.round(e.fullHp * S.hpMul));
+      c.stun = 0.3; c.face = dx < 0 ? -1 : 1;
+      this.enemies.push(c);
+    }
+    Fx.ring(this, e.x, e.y, 14 * e.scale, "#c8f53c");
+    Sound.play("slimeSplit", e);
   },
 
   // The boss calls in two minions every few seconds while it is fighting.
@@ -453,16 +481,24 @@ const Dungeon = {
   },
 
   // Enemy of a given type: casters get their own class (js/caster.js).
+  // ai in GameData picks the class; each class is in its own file.
   makeEnemy(type, x, y) {
-    if (GameData.enemies[type].ai === "caster" && typeof Caster !== "undefined") return new Caster(type, x, y);
-    return new Enemy(type, x, y);
+    const classes = {
+      caster: typeof Caster !== "undefined" && Caster, slime: typeof Slime !== "undefined" && Slime,
+      mimic: typeof Mimic !== "undefined" && Mimic, bomber: typeof Bomber !== "undefined" && Bomber,
+      wraith: typeof Wraith !== "undefined" && Wraith
+    };
+    const cls = classes[GameData.enemies[type].ai] || Enemy;
+    const e = new cls(type, x, y);
+    e.type = type; e.fullHp = e.hp;
+    return e;
   },
 
   // A random enemy for this floor (or the given type), with HP scaled up 15% per level.
   spawnEnemy(x, y, type) {
     const pool = this.enemyPool();
     const e = this.makeEnemy(type || pool[Math.floor(Math.random() * pool.length)], x, y);
-    e.hp = Math.round(e.hp * (1 + 0.15 * (this.level - 1)));
+    e.hp = e.fullHp = Math.round(e.hp * (1 + 0.15 * (this.level - 1)));
     return e;
   },
 
@@ -503,6 +539,7 @@ const Dungeon = {
       if (e.dizzy > 0) { e.dizzy = Math.max(0, e.dizzy - dt); e.stun = Math.max(e.stun || 0, e.dizzy); }
       e.update(dt, this);
     }
+    for (const e of this.enemies.slice()) if (e.dying > 0 && !e.died) { e.died = true; this.enemyDied(e); }
     for (const fx of this.effects) fx.update(dt);
     for (const pk of this.pickups) pk.update(dt, this);
     Room.updateDoors(this.heroes);

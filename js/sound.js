@@ -124,6 +124,9 @@ const Sound = (() => {
     deny:     o => tone(160, 120, 0.18, 0.12, "square", 0, o),
     join:     o => { tone(523, 523, 0.08, 0.1, "square", 0, o); tone(784, 784, 0.12, 0.1, "square", 0.08, o); },
     tick:     o => tone(1200, 1200, 0.03, 0.06, "square", 0, o),
+    // New enemies (synth in both sets unless a pack maps a sample).
+    slimeSquish: o => { tone(260, 90, 0.16, 0.14, "sine", 0, o); noise(0.14, 0.12, 700, 200, "lowpass", 0, o); },
+    slimeSplit: o => { noise(0.25, 0.2, 900, 150, "lowpass", 0, o); tone(180, 420, 0.12, 0.12, "sine", 0.02, o); tone(220, 520, 0.12, 0.12, "sine", 0.1, o); },
     ready:    o => [659, 784, 1047].forEach((f, i) => tone(f, f, 0.1, 0.09, "square", i * 0.07, o))
   };
 

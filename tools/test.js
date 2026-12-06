@@ -18,7 +18,8 @@ const env = {
   document: { getElementById: canvas, createElement: canvas },
   Image: function () { this.complete = true; this.naturalWidth = 16; this.naturalHeight = 16; }
 };
-env.__frames = fs.readdirSync(path.join(ROOT, "dt2/0x72_DungeonTilesetII_v1.7/frames")).map(f => f.replace(/\.png$/, ""));
+env.__frames = fs.readdirSync(path.join(ROOT, "dt2/0x72_DungeonTilesetII_v1.7/frames")).map(f => f.replace(/\.png$/, ""))
+  .concat(fs.readdirSync(path.join(ROOT, "chars")).map(f => f.replace(/\.png$/, "")));
 vm.createContext(env);
 
 function run(label, code, file) {
@@ -374,6 +375,38 @@ const steps = [
      Lighting.reveal(Dungeon.camX + W / 2, Dungeon.camY + H / 2, 400);
      if (n() >= before) throw new Error("revealing did not shrink the unexplored area");
      Dungeon.draw(); }`],
+  ["splitter slime: splits 1.5x -> 2 x 1x -> 2 x 0.6x, counted as enemies; explosions don't split", `{
+     Levels[998] = { map: ["####################", "#U.................#", "#..................#", "#..................#", "#..................#", "####################"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     if (!spriteList().includes("splitter_slime_anim_f0")) throw new Error("slime sprite not preloaded");
+     if (!__frames.includes("splitter_slime_anim_f3")) throw new Error("chars/splitter_slime_anim_f3.png missing");
+     if (!GameData.floorEnemies.some(t => t.from === 2 && t.types.includes("splitter_slime"))) throw new Error("slime not from level 2");
+     Dungeon.heroes.forEach(h => { h.x = 40; h.y = 30; });
+     const s = Dungeon.spawnEnemy(200, 60, "splitter_slime"); Dungeon.enemies = [s]; Dungeon.startEnemies = 1;
+     if (!(s instanceof Slime) || s.size !== 0 || s.scale !== 1.5) throw new Error("big slime wrong: " + s.size + " " + s.scale);
+     const kill = e => { Dungeon.hurtEnemy(e, e.hp, e.x - 5, e.y - 8, "melee"); };
+     kill(s); Dungeon.update(1 / 60);
+     let kids = Dungeon.enemies.filter(e => !(e.dying > 0));
+     if (kids.length !== 2 || kids.some(k => k.size !== 1 || k.scale !== 1)) throw new Error("big slime made " + kids.length + " children " + JSON.stringify(Dungeon.enemies.map(e => [e.type, e.size, e.hp, e.dying, e.x, e.y])));
+     const k = kids[0], S = GameData.slime;
+     if (k.fullHp !== Math.round(s.fullHp / 2) || !(k.speed > s.speed * 1.2) || !(k.damage < s.damage)) throw new Error("child hp/speed/damage wrong");
+     Dungeon.draw();
+     kids.forEach(kill); Dungeon.update(1 / 60);
+     const small = Dungeon.enemies.filter(e => !(e.dying > 0));
+     if (small.length !== 4 || small.some(k => k.size !== 2 || k.scale !== 0.6)) throw new Error("medium slimes made " + small.length);
+     for (let i = 0; i < 30; i++) Dungeon.update(1 / 60);
+     if (Dungeon.enemies.length !== 4) throw new Error("enemies left " + Dungeon.enemies.length + ", expected 4");
+     small.forEach(kill); for (let i = 0; i < 30; i++) Dungeon.update(1 / 60);
+     if (Dungeon.enemies.some(e => !(e.dying > 0))) throw new Error("small slimes split");
+     const b = Dungeon.spawnEnemy(200, 60, "splitter_slime"), b2 = Dungeon.spawnEnemy(150, 60, "splitter_slime");
+     b.hp = b2.hp = 9999; Dungeon.enemies = [b, b2];
+     Dungeon.explosions.push(new Explosion(200, 52, 1)); Dungeon.update(1 / 60);
+     if (!(b.dying > 0)) throw new Error("explosion did not kill the slime outright");
+     for (let i = 0; i < 30; i++) Dungeon.update(1 / 60);
+     if (Dungeon.enemies.length !== 1 || Dungeon.enemies[0] !== b2) throw new Error("explosion kill split the slime");
+     const h = Dungeon.heroes[0]; h.hp = h.maxHp = 20; h.inv = 0; h.res = 0; b2.x = 150; h.x = 120; h.y = 60;
+     for (let i = 0; i < 120 && h.hp === 20; i++) { h.x = 120; h.y = 60; Dungeon.update(1 / 60); }
+     if (h.hp === 20) throw new Error("slime never bit the hero"); Dungeon.draw(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

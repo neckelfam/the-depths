@@ -13,6 +13,8 @@ loaded with a <script> tag and uses these globals. Do not redefine them.
 GameData                        (js/data.js)
   GameData.enemies[type]        -> { sprite, hp, speed, damage, sight, ai, shot }
                                    shot (casters only): "fireball" or "ice"; missing means "fireball"
+  GameData.slime                -> { scale: [1.5, 1, 0.6], damage: [3, 2, 1], ... }
+                                   splitter slime sizes 0 (big), 1 (medium), 2 (small)
 
 Sprites                         (js/sprites.js)
   Sprites.frameName(key, anim, i)   anim = "idle" | "run" | "hit"; returns a frame name
@@ -33,6 +35,9 @@ Enemy                           in world.enemies (class written in js/enemies.js
   enemy.hurt(dmg, fromX, fromY) called by the engine when the enemy is hit
   enemy.slow(seconds)           slows the enemy
   class Caster extends Enemy    (js/caster.js) ranged enemy; inherits hurt, slow, draw
+  class Slime extends Enemy     (js/slime.js) splitter slime. enemy.size (0, 1, 2) and
+                                enemy.scale (draw scale) are set by the engine when it
+                                splits; the engine does the splitting, not the slime.
 
 Sound                           (js/sound.js)
   Sound.play(name, pos)         pos is any object with x, y. Example: Sound.play("windup", this)
