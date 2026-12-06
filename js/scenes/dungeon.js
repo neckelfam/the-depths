@@ -590,7 +590,7 @@ const Dungeon = {
     // Shake moves the whole frame; fill first so the edges never show stale pixels.
     const amp = this.shakeAmp || 0;
     const sx = amp > 0 ? Math.round((Math.random() * 2 - 1) * amp) : 0, sy = amp > 0 ? Math.round((Math.random() * 2 - 1) * amp) : 0;
-    ctx.fillStyle = "#050817"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.translate(sx, sy);
     this.drawFrame();
@@ -617,11 +617,11 @@ const Dungeon = {
       if (e.dizzy > 0 && !e.dead && !(e.dying > 0)) Launch.drawDizzy(ctx, e, this.time, e.boss ? 40 : e instanceof Hero ? 27 : 21);
     }
     ctx.restore();
-    // Unexplored floor, walls and anything on them show the void until seen.
-    const cx = Math.round(this.camX), cy = Math.round(this.camY);
-    ctx.save(); ctx.beginPath();
-    if (Lighting.unexploredPath(ctx, cx, cy, W, H)) { ctx.clip(); Void.draw(ctx, this.camX, this.camY, this.time, W, H); }
-    ctx.restore();
+    // Fog of war: everything unexplored (floor, walls, the void, and anything
+    // there) is the same plain black, so no outline of the map shows. Revealing
+    // uncovers every tile in the radius, void included.
+    ctx.beginPath();
+    if (Lighting.unexploredPath(ctx, Math.round(this.camX), Math.round(this.camY), W, H)) { ctx.fillStyle = "#000"; ctx.fill(); }
     this.drawLights();
     this.drawHud();
     if (this.shop) Shop.draw(this);

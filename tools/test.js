@@ -344,13 +344,24 @@ const steps = [
      Input.get = getIn;
      h.buffs.shield = 3; if (h.freeze(1)) throw new Error("Stone Skin should block freezing");
      h.buffs.shield = 0; h2.dead = false; }`],
-  ["unexplored tiles show the void until seen", `{
+  ["fog of war: unexplored floor, walls and void are black until revealed", `{
      Dungeon.level = 0; Dungeon.nextLevel(); Dungeon.update(1 / 60); Dungeon.draw();
      const n = path => { let k = 0; Lighting.unexploredPath({ rect() { k++; } }, Math.round(Dungeon.camX), Math.round(Dungeon.camY), W, H); return k; };
      const before = n();
      if (!before) throw new Error("no unexplored tiles on screen at the start");
      const h = Dungeon.heroes[0];
      if (!Lighting.isExplored(Math.floor(h.x / 16), Math.floor((h.y - 8) / 16))) throw new Error("tile under the hero not explored");
+     // The reveal radius uncovers void (rock) tiles too, not just floor and walls.
+     let rockSeen = false;
+     for (let r = 0; r < Room.height(); r++) for (let c = 0; c < Room.width(); c++)
+       if (Room.tileAt(c, r) === "#" && Lighting.isExplored(c, r) && Math.hypot(c * 16 + 8 - h.x, r * 16 + 8 - h.y + 8) > 20) rockSeen = true;
+     if (!rockSeen) throw new Error("reveal did not uncover nearby rock / void tiles");
+     // Off the map (beyond the grid) counts as unexplored: black.
+     if (Lighting.isExplored(-1, 0) || Lighting.isExplored(0, Room.height())) throw new Error("off-map area should stay black");
+     // The fog is drawn as plain black over everything.
+     const fills = []; ctx.fill = function () { fills.push(this.fillStyle); };
+     try { Dungeon.drawFrame(); } finally { ctx.fill = () => {}; }
+     if (!fills.includes("#000")) throw new Error("unexplored area not filled black");
      Lighting.reveal(Dungeon.camX + W / 2, Dungeon.camY + H / 2, 400);
      if (n() >= before) throw new Error("revealing did not shrink the unexplored area");
      Dungeon.draw(); }`],

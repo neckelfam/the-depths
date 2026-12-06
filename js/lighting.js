@@ -1,5 +1,5 @@
 // Darkness and fog of war.
-// Unexplored tiles show the starry void (the dungeon draws it over them, see
+// Unexplored tiles (void included) are plain black (the dungeon fills
 // unexploredPath). Explored tiles stay dimly visible.
 // Light sources cut holes in the darkness; fire lights add a warm glow.
 // The darkness only covers what the level draws (floor, walls, doors, torches):
@@ -62,7 +62,7 @@ const Lighting = (() => {
     lctx.globalCompositeOperation = "source-over";
     lctx.clearRect(0, 0, W, H);
 
-    // Base darkness (unexplored tiles are cut out below: they show the void).
+    // Base darkness (unexplored tiles are cut out below: the dungeon blacks them out).
     lctx.fillStyle = "rgba(6, 3, 10, 0.86)";
     lctx.fillRect(0, 0, W, H);
 
