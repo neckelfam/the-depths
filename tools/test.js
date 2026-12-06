@@ -18,6 +18,7 @@ const env = {
   document: { getElementById: canvas, createElement: canvas },
   Image: function () { this.complete = true; this.naturalWidth = 16; this.naturalHeight = 16; }
 };
+env.__frames = fs.readdirSync(path.join(ROOT, "dt2/0x72_DungeonTilesetII_v1.7/frames")).map(f => f.replace(/\.png$/, ""));
 vm.createContext(env);
 
 function run(label, code, file) {
@@ -45,6 +46,7 @@ for (const s of scripts) {
 }
 
 const steps = [
+  ["sprite preload list", `this.main_sprites = spriteList();`],
   ["LevelGen.generate", `if (typeof LevelGen !== "undefined") { const l = LevelGen.generate(48, 32, 1);
      if (!l || !l.rows || !l.start) throw new Error("generate() returned " + JSON.stringify(Object.keys(l || {})));
      if (l.rows.some(r => r.length !== l.rows[0].length)) throw new Error("rows have different lengths"); }`],
@@ -203,6 +205,36 @@ const steps = [
      const c2 = Dungeon.enemies[0]; Dungeon.heroes[0].x = 40; Dungeon.heroes[0].y = 60;
      for (let i = 0; i < 300; i++) { Dungeon.heroes[0].x = 40; Dungeon.update(1 / 60); if (Dungeon.hostile.length) throw new Error("shot through a wall"); }
      Dungeon.heroes[1].dead = false; }`],
+  ["walls: faces only above floor, edges on sides, nothing on deep rock", `{
+     const map = ["################", "#..............#", "#..............#", "#####.#######..#", "#..............#",
+                  "#....##....#...#", "#....##...#....#", "#..............#", "######..########", "#....#..#......#",
+                  "#....#.........#", "################", "################", "################"];
+     Room.load(map, { torches: "none" });
+     const rock = (c, r) => !map[r] || map[r][c] === undefined || map[r][c] === "#";
+     const near = (c, r) => [-1, 0, 1].some(dy => [-1, 0, 1].some(dx => !rock(c + dx, r + dy)));
+     const files = new Set(__frames);
+     for (const p of Room.wallPieces()) {
+       if (!files.has(p.n)) throw new Error("no frame file " + p.n);
+       if (!main_sprites.includes(p.n)) throw new Error(p.n + " is not preloaded in main.js");
+       const c = Math.floor((p.x + 8) / 16), r = Math.floor((p.y + 8) / 16);
+       if (p.n.startsWith("wall_mid") || p.n === "wall_edge_left" || p.n === "wall_edge_right") {
+         if (!rock(c, r) || rock(c, r + 1)) throw new Error(p.n + " (brick face) at " + c + "," + r + " without floor below");
+       }
+       if (!near(c, r) && !near(c, r + 1)) throw new Error(p.n + " on deep rock at " + c + "," + r);
+     }
+     for (let r = 0; r < map.length; r++) for (let c = 0; c < 16; c++) {
+       const isFace = rock(c, r) && !rock(c, r + 1);
+       const has = Room.wallPieces().some(p => p.x === c * 16 && p.y === r * 16 && /^wall_(mid|edge_left|edge_right)$/.test(p.n));
+       if (isFace !== has) throw new Error("face at " + c + "," + r + ": expected " + isFace);
+       // Side rims face floor (or continue up beside a brick face at an inner corner).
+       const faceOrFloor = (x, y) => !rock(x, y) || !rock(x, y + 1);
+       for (const p of Room.wallPieces().filter(p => p.x === c * 16 && p.y === r * 16 && /outer_mid/.test(p.n))) {
+         const dx = p.n === "wall_outer_mid_right" ? -1 : 1;
+         if (!faceOrFloor(c + dx, r)) throw new Error(p.n + " at " + c + "," + r + " faces rock");
+       }
+     }
+     if (Room.wallPieces().some(p => p.y >= 12 * 16)) throw new Error("pieces drawn on the solid rock rows at the bottom");
+     Room.load(GameData.testRoom); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

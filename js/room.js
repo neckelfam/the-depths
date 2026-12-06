@@ -25,6 +25,7 @@ const Room = (() => {
         torches.push({ c, r, x: c * T + 8, y: r * T + 3, seed: Math.floor(Math.random() * 8) });
       }
     }));
+    buildWalls();
   }
 
   function cell(c, r) { return grid[r] ? grid[r][c] : undefined; }
@@ -124,11 +125,76 @@ const Room = (() => {
     }));
   }
 
+  // ---- Wall pieces (DungeonTileset II edge set) ----
+  // Only rock that touches floor is drawn; deep rock stays transparent (the void
+  // shows through). Rims are 5 px strips along the rock's side; a lip (bottom 4 px
+  // of the *_top_* frames) caps each brick face from above.
+  //   face:  rock with floor below       -> wall_mid / wall_edge_left / wall_edge_right
+  //   lip:   tile above a face           -> wall_top_mid, ends wall_top_left/right,
+  //                                         rim corners wall_edge_bottom_left/right
+  //   rims:  rock with floor left/right  -> wall_outer_mid_right / wall_outer_mid_left
+  //   inner top corners: rim continues beside the face, capped by wall_outer_top_*
+  //   bottom edge: rock with floor above gets a lip along its top edge (no face),
+  //                inner bottom corners use the corner rows of wall_edge_bottom_*
+  let pieces = [];
+  function buildWalls() {
+    pieces = [];
+    const rock = (c, r) => cell(c, r) === undefined || cell(c, r) === "#";
+    const flr = (c, r) => !rock(c, r);
+    const face = (c, r) => rock(c, r) && flr(c, r + 1);
+    const add = (n, c, r, dx = 0, dy = 0, clip = null) => pieces.push({ n, x: c * T + dx, y: r * T + dy, clip });
+    // Right rim continues up beside a face to its right (room's top-left inner corner), and mirrored.
+    const contR = (c, r) => rock(c, r) && rock(c, r + 1) && !flr(c + 1, r) && face(c + 1, r) && flr(c + 1, r + 1);
+    const contL = (c, r) => rock(c, r) && rock(c, r + 1) && !flr(c - 1, r) && face(c - 1, r) && flr(c - 1, r + 1);
+    for (let r = -1; r <= grid.length; r++) {
+      for (let c = -1; c <= (grid[0] || []).length; c++) {
+        const L = flr(c - 1, r), R = flr(c + 1, r);
+        if (rock(c, r)) {
+          if (face(c, r)) {
+            add(L ? "wall_edge_left" : R ? "wall_edge_right" : "wall_mid", c, r);
+            if (L && R) add("wall_outer_mid_left", c, r);
+          } else if (face(c, r + 1)) {
+            // Lip over the face below, joined to any rim on this tile's sides.
+            const rl = L || contL(c, r), rr = R || contR(c, r);
+            if (rl) add(flr(c - 1, r + 1) || contL(c, r) ? "wall_edge_bottom_left" : "wall_edge_tshape_bottom_left", c, r);
+            if (rr) add(flr(c + 1, r + 1) || contR(c, r) ? "wall_edge_bottom_right" : "wall_edge_tshape_bottom_right", c, r);
+            if (!rl && !rr) {
+              const endL = flr(c - 1, r + 1), endR = flr(c + 1, r + 1);
+              if (endL) add("wall_top_left", c, r);
+              if (endR) add("wall_top_right", c, r);
+              if (!endL && !endR) add("wall_top_mid", c, r);
+            }
+          } else {
+            if (L) add("wall_outer_mid_right", c, r);
+            if (R) add("wall_outer_mid_left", c, r);
+            if (contR(c, r)) { add("wall_outer_mid_left", c, r); if (rock(c, r - 1)) add("wall_outer_top_left", c, r - 1); }
+            if (contL(c, r)) { add("wall_outer_mid_right", c, r); if (rock(c, r - 1)) add("wall_outer_top_right", c, r - 1); }
+          }
+          // Bottom edge of a room: lip along the top of rock that has floor above.
+          if (flr(c, r - 1)) {
+            if (L) add("wall_top_left", c, r, 0, -12);
+            if (R) add("wall_top_right", c, r, 0, -12);
+            if (!L && !R) add("wall_top_mid", c, r, 0, -12);
+          }
+          // Inner bottom corners: the side rim above turns into that lip.
+          if (rock(c, r - 1) && rock(c + 1, r) && flr(c + 1, r - 1))
+            add("wall_edge_bottom_left", c, r, 11, -12, [c * T + 11, r * T, 5, 4]);
+          if (rock(c, r - 1) && rock(c - 1, r) && flr(c - 1, r - 1))
+            add("wall_edge_bottom_right", c, r, -11, -12, [c * T, r * T, 5, 4]);
+        } else if (face(c, r + 1)) {
+          add("wall_top_mid", c, r);   // 1-tall wall: lip drawn over the floor above it
+        }
+      }
+    }
+  }
+  function wallPieces() { return pieces; }
+
   function drawWalls(ctx, time) {
-    grid.forEach((row, r) => row.forEach((ch, c) => {
-      if (ch !== "#") return;
-      Sprites.draw(ctx, open(c, r + 1) ? "wall_mid" : "wall_top_mid", c * T, r * T, { ax: 0, ay: 0 });
-    }));
+    for (const p of pieces) {
+      if (p.clip) { ctx.save(); ctx.beginPath(); ctx.rect(p.clip[0], p.clip[1], p.clip[2], p.clip[3]); ctx.clip(); }
+      Sprites.draw(ctx, p.n, p.x, p.y, { ax: 0, ay: 0 });
+      if (p.clip) ctx.restore();
+    }
     for (const t of torches) {
       Sprites.draw(ctx, "torch_f" + ((Math.floor(time * 10) + t.seed) % 8), t.c * T, t.r * T - 9, { ax: 0, ay: 0 });
     }
@@ -137,7 +203,7 @@ const Room = (() => {
 
   return {
     load, solidAt, boxBlocked, drawFloor, drawWalls,
-    tileAt: (c, r) => cell(c, r),
+    tileAt: (c, r) => cell(c, r), wallPieces,
     width: () => (grid[0] || []).length, height: () => grid.length,
     props: () => props.concat(blockerList()), torches: () => torches,
     addBlocker, blockerAt, removeBlocker, blockerList,
