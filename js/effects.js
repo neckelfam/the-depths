@@ -1,9 +1,12 @@
 // Explosion: splash damage on its first frame, then a burst of embers.
-// Options: r (blast radius, default 20), hurtsHeroes (barrels hurt everyone).
+// Options: r (blast radius, default 20), hurtsHeroes (barrels hurt everyone),
+//   launch (barrels throw everyone caught in the blast), heroDmg (damage to heroes),
+//   heroesOnly (enemy fireballs: hurts heroes, not enemies or crates).
 class Explosion {
   constructor(x, y, dmg, opts = {}) {
     this.x = x; this.y = y; this.dmg = dmg;
-    this.r = opts.r || 20; this.hurtsHeroes = !!opts.hurtsHeroes;
+    this.r = opts.r || 20; this.hurtsHeroes = !!opts.hurtsHeroes || !!opts.heroesOnly;
+    this.opts = opts;
     Sound.play(this.r > 24 ? "boomBig" : "boom", this);
     this.t = 0; this.dur = 0.4; this.hit = false; this.removed = false;
     this.parts = Array.from({ length: Math.round(this.r * 0.8) }, () => {
@@ -14,7 +17,8 @@ class Explosion {
 
   update(dt, world) {
     if (!this.hit) {
-      world.attacks.push({ x: this.x, y: this.y, r: this.r, dmg: this.dmg, hurtsHeroes: this.hurtsHeroes });
+      world.attacks.push({ x: this.x, y: this.y, r: this.r, dmg: this.dmg, hurtsHeroes: this.hurtsHeroes,
+                           launch: !!this.opts.launch, heroesOnly: !!this.opts.heroesOnly, heroDmg: this.opts.heroDmg });
       this.hit = true;
     }
     this.t += dt;
@@ -54,4 +58,48 @@ class Ring {
 }
 const Fx = {
   ring(world, x, y, r, color) { if (world.effects) world.effects.push(new Ring(x, y, r, color || "#fff")); }
+};
+
+// Barrel launches: the engine throws heroes and enemies through the air.
+// ent.air = { vx, vy, t, dur, peak } while flying; ent.z = height above the floor.
+// On landing the entity is dizzy (ent.dizzy seconds): no moving or attacking.
+const Launch = {
+  DIZZY: 1,
+  // Throw ent away from (fx, fy) by dist pixels.
+  start(ent, fx, fy, dist) {
+    let dx = ent.x - fx, dy = ent.y - 8 - fy, l = Math.hypot(dx, dy);
+    if (l < 1) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); l = 1; }
+    const dur = 0.35 + dist / 220;
+    ent.air = { vx: dx / l * dist / dur, vy: dy / l * dist / dur, t: 0, dur, peak: 8 + dist * 0.35 };
+    ent.z = 0; ent.dizzy = 0;
+    Sound.play("launch", ent);
+  },
+  // Move a flying entity. Each axis stops at walls. Returns true while airborne.
+  update(ent, dt) {
+    const a = ent.air;
+    if (!a) return false;
+    a.t += dt;
+    const nx = ent.x + a.vx * dt;
+    if (Room.boxBlocked(nx, ent.y, 10, 6)) a.vx = 0; else ent.x = nx;
+    const ny = ent.y + a.vy * dt;
+    if (Room.boxBlocked(ent.x, ny, 10, 6)) a.vy = 0; else ent.y = ny;
+    const k = Math.min(1, a.t / a.dur);
+    ent.z = 4 * a.peak * k * (1 - k);
+    if (k >= 1) { ent.air = null; ent.z = 0; ent.dizzy = this.DIZZY; Sound.play("land", ent); }
+    return !!ent.air;
+  },
+  // Shadow on the floor under a flying entity.
+  drawShadow(ctx, ent) {
+    const s = Math.max(0.4, 1 - (ent.z || 0) / 40);
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath(); ctx.ellipse(ent.x, ent.y, 6 * s, 2.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  },
+  // Stars circling over a dizzy entity's head. top: height of the head above the feet.
+  drawDizzy(ctx, ent, time, top = 24) {
+    for (let i = 0; i < 3; i++) {
+      const a = time * 6 + i * Math.PI * 2 / 3, x = ent.x + Math.cos(a) * 7, y = ent.y - top - (ent.z || 0) + Math.sin(a) * 2.5;
+      ctx.fillStyle = Math.sin(a) > 0 ? "#ffe08a" : "#c9a640";
+      ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1); ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3);
+    }
+  }
 };

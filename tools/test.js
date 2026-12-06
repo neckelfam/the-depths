@@ -82,6 +82,28 @@ const steps = [
   ["boss level without a boss falls back to exit: any", `{ Levels[999] = { exit: "boss", map: ["#####", "#U.E#", "#####"] };
      Dungeon.level = 998; Dungeon.nextLevel(); delete Levels[999];
      if (Dungeon.exitMode !== "any") throw new Error("exitMode " + Dungeon.exitMode); }`],
+  ["barrel blast launches heroes and enemies, then they are dizzy", `{ Dungeon.level = 0; Dungeon.nextLevel();
+     Room.load(["##########", "#........#", "#........#", "#........#", "#........#", "##########"]);
+     Dungeon.pickups = []; Dungeon.explosions = []; Dungeon.projectiles = [];
+     const h = Dungeon.heroes[0], h2 = Dungeon.heroes[1]; h.inv = 0; h.hp = h.maxHp = 20; h2.x = 136; h2.y = 76;
+     h.x = 56; h.y = 60; const bar = Dungeon.makeBlocker("barrel", 4, 3);
+     const e = new Enemy("goblin", 88, 60); e.hp = 999; const b = new Enemy("ogre", 72, 88); b.boss = true; b.hp = 9999;
+     Dungeon.enemies = [e, b]; Dungeon.hitBlocker(bar);
+     for (let i = 0; i < 20; i++) Dungeon.update(1 / 60);
+     if (!h.air || !e.air) throw new Error("not launched (hero " + !!h.air + ", enemy " + !!e.air + ")");
+     if (b.air || !(b.dizzy > 0)) throw new Error("boss should be dizzy, not launched");
+     if (!(h.x < 56) || !(e.x > 88)) throw new Error("thrown the wrong way: hero x " + h.x + ", enemy x " + e.x);
+     Dungeon.draw();
+     for (let i = 0; i < 60 && (h.air || e.air); i++) Dungeon.update(1 / 60);
+     if (h.air || e.air) throw new Error("still flying after 1 second");
+     if (!(h.dizzy > 0) || !(e.stun > 0)) throw new Error("not dizzy after landing");
+     if (Room.boxBlocked(h.x, h.y, 10, 6) || Room.boxBlocked(e.x, e.y, 10, 6)) throw new Error("landed inside a wall");
+     const ex = e.x; Dungeon.draw(); for (let i = 0; i < 20; i++) Dungeon.update(1 / 60);
+     if (e.x !== ex) throw new Error("dizzy enemy moved");
+     for (let i = 0; i < 60; i++) Dungeon.update(1 / 60);
+     if (h.dizzy > 0 || e.dizzy > 0) throw new Error("dizzy longer than 1 second");
+     Dungeon.explosions.push(new Explosion(e.x, e.y - 8, 0)); Dungeon.update(1 / 60);
+     if (e.air) throw new Error("fireball explosion launched an enemy"); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

@@ -28,7 +28,8 @@ const GameData = {
   },
 
   maxLevel: 100,
-  barrel: { count: [3, 5], blast: 34, damage: 6, heroDamage: 2 },  // damage grows +1 per level
+  barrel: { count: [3, 5], blast: 34, damage: 6, heroDamage: 2,   // damage grows +1 per level
+            launchMin: 16, launchMax: 72, bossDizzy: 0.5 },            // throw distance (px) by closeness
   healthCrateChance: 1 / 11,           // 1 health crate for every 10 gold crates
 
   // Enemy types. sprite = DT2 frame prefix. speed in px/sec, sight in px.

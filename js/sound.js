@@ -35,7 +35,9 @@ const Sound = (() => {
       ab_knight: [n("08_human_charge_", 2), 0.6],
       ab_elf:    [n("15_human_dash_", 2), 0.6],
       ab_lizard: [["18_orc_charge.wav"], 0.6],
-      ab_dwarf:  [n("13_human_jump_land_", 2), 0.6]
+      ab_dwarf:  [n("13_human_jump_land_", 2), 0.6],
+      launch:    [n("12_human_jump_", 3), 0.55],
+      land:      [n("13_human_jump_land_", 2), 0.6]
     }
   };
   const rpg = (b, c, s = 1) => n("rpg/" + b, c, "ogg", s), imp = (b, c) => n("impact/" + b + "_", c, "ogg", 0, 3);
@@ -59,7 +61,9 @@ const Sound = (() => {
       ab_knight: [imp("impactBell_heavy", 5), 0.45],              // Rally: a bell toll
       ab_elf:    [rpg("cloth", 4), 0.6],                           // Haste: quick swish
       ab_lizard: [imp("impactGlass_heavy", 5), 0.45],             // Chill Roar / boss summon: ice shatter
-      ab_dwarf:  [imp("impactMining", 5), 0.6]                     // Stone Skin: stone strike
+      ab_dwarf:  [imp("impactMining", 5), 0.6],                    // Stone Skin: stone strike
+      launch:    [rpg("cloth", 4), 0.6],                           // thrown by a barrel: swish
+      land:      [imp("impactSoft_heavy", 5), 0.45]                // thud on landing
     }
   };
   let pack = null;   // chosen on first init

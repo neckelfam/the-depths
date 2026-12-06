@@ -40,7 +40,7 @@ class Hero {
     this.hp = Math.max(0, this.hp - dmg);
     this.inv = 1.0;
     this.sinceHit = 0;
-    if (this.hp <= 0) { this.dead = true; Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
+    if (this.hp <= 0) { this.dead = true; this.air = null; this.z = 0; this.dizzy = 0; Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
     else { Sound.play(dmg > 0 ? "heroHurt" : "block", this); Input.rumble(this.p.device, dmg > 0 ? 0.7 : 0.3, 160); }
   }
 
@@ -55,7 +55,10 @@ class Hero {
   update(dt, world) {
     this.inv = Math.max(0, this.inv - dt);
     if (this.dead) return;
-    const inp = Input.get(this.p.device) || { x: 0, y: 0 };
+    // Launched by a barrel, dizzy after landing, or falling through a trap door: no control.
+    this.dizzy = Math.max(0, (this.dizzy || 0) - dt);
+    const busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall;
+    const inp = busy ? { x: 0, y: 0 } : Input.get(this.p.device) || { x: 0, y: 0 };
     let dx = inp.x, dy = inp.y;
     const len = Math.hypot(dx, dy);
     if (len > 1) { dx /= len; dy /= len; }

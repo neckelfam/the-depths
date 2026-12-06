@@ -233,7 +233,7 @@ const Dungeon = {
       o.fuse -= dt;
       if (o.fuse <= 0) {
         Room.removeBlocker(o);
-        this.explosions.push(new Explosion(o.x, o.y - 6, B.damage + this.level, { r: B.blast, hurtsHeroes: true }));
+        this.explosions.push(new Explosion(o.x, o.y - 6, B.damage + this.level, { r: B.blast, hurtsHeroes: true, launch: true }));
       }
     }
   },
@@ -257,6 +257,7 @@ const Dungeon = {
       if (typeof e.hurt !== "function" || e.removed || e.dying > 0) continue;
       const big = e.boss ? 10 : 0, bx = e.x, by = e.y - 8 - big;
       for (const a of this.attacks) {
+        if (a.heroesOnly) continue;
         const inCircle = Math.hypot(bx - a.x, by - a.y) < a.r + 10 + big;
         const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
         if (inCircle || touching) {
@@ -275,6 +276,22 @@ const Dungeon = {
           Sound.play(e.dying > 0 ? "enemyDie" : "enemyHurt", e);
         }
       }
+    }
+  },
+
+  // Barrel blast: throw heroes and enemies away from the center. Closer = farther.
+  // Bosses are not thrown, only dizzy for a moment.
+  launchFrom(a) {
+    const reach = a.r + 10, B = GameData.barrel;
+    const throwIt = ent => {
+      const d = Math.hypot(ent.x - a.x, ent.y - 8 - a.y);
+      if (d < reach) Launch.start(ent, a.x, a.y, B.launchMin + (B.launchMax - B.launchMin) * (1 - d / reach));
+    };
+    for (const h of this.heroes) if (!h.dead && !h.fall) throwIt(h);
+    for (const e of this.enemies) {
+      if (e.removed || e.dying > 0 || e.fall) continue;
+      if (!e.boss) throwIt(e);
+      else if (Math.hypot(e.x - a.x, e.y - 18 - a.y) < reach + 10) e.dizzy = Math.max(e.dizzy || 0, B.bossDizzy);
     }
   },
 
@@ -334,9 +351,15 @@ const Dungeon = {
     this.updateBoss(dt);
     for (const a of this.attacks) {
       if (!a.hurtsHeroes) continue;
-      for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4) h.hurt(GameData.barrel.heroDamage);
+      for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4) h.hurt(a.heroDmg || GameData.barrel.heroDamage);
+      if (a.launch) this.launchFrom(a);
     }
-    for (const e of this.enemies) e.update(dt, this);
+    for (const e of this.enemies) {
+      // Launched enemies fly under engine control; dizzy ones stay stunned.
+      if (e.air) { Launch.update(e, dt); continue; }
+      if (e.dizzy > 0) { e.dizzy = Math.max(0, e.dizzy - dt); e.stun = Math.max(e.stun || 0, e.dizzy); }
+      e.update(dt, this);
+    }
     for (const fx of this.effects) fx.update(dt);
     for (const pk of this.pickups) pk.update(dt, this);
     Room.updateDoors(this.heroes);
@@ -420,7 +443,13 @@ const Dungeon = {
     Room.drawWalls(ctx, this.time);
     const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.projectiles, ...this.explosions, ...this.effects]
       .sort((a, b) => a.y - b.y);
-    for (const e of ents) e.draw(ctx);
+    for (const e of ents) {
+      if (e.z > 0) {
+        Launch.drawShadow(ctx, e);
+        ctx.save(); ctx.translate(0, -Math.round(e.z)); e.draw(ctx); ctx.restore();
+      } else e.draw(ctx);
+      if (e.dizzy > 0 && !e.dead && !(e.dying > 0)) Launch.drawDizzy(ctx, e, this.time, e.boss ? 40 : e instanceof Hero ? 27 : 21);
+    }
     ctx.restore();
     this.drawLights();
     this.drawHud();
