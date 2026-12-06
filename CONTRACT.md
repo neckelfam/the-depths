@@ -38,6 +38,8 @@ Enemy                           in world.enemies (class written in js/enemies.js
   class Slime extends Enemy     (js/slime.js) splitter slime. enemy.size (0, 1, 2) and
                                 enemy.scale (draw scale) are set by the engine when it
                                 splits; the engine does the splitting, not the slime.
+  class Mimic extends Enemy     (js/mimic.js) created by the engine when a fake
+                                treasure chest wakes up. The engine drops its loot.
 
 Sound                           (js/sound.js)
   Sound.play(name, pos)         pos is any object with x, y. Example: Sound.play("windup", this)

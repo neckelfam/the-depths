@@ -46,6 +46,9 @@ const GameData = {
   // Splitter slime sizes 0 (big) -> 1 (medium) -> 2 (small): draw scale and bite damage.
   // Each split: hpMul of the parent's full HP, speedMul times the parent's speed.
   slime: { scale: [1.5, 1, 0.6], damage: [3, 2, 1], hpMul: 0.5, speedMul: 1.25 },
+  // Mimics: from level `from`, each treasure chest is a mimic with this chance. It wakes
+  // when a hero is within `wake` px (snap + shake px). Loot: gold bag + `coins` coins.
+  mimic: { from: 3, chance: 0.25, wake: 28, shake: 2, coins: 5 },
   healthCrateChance: 1 / 11,           // 1 health crate for every 10 gold crates
 
   // Enemy types. sprite = DT2 frame prefix. speed in px/sec, sight in px.
@@ -64,6 +67,8 @@ const GameData = {
     frost_caster: { sprite: "necromancer_frost", hp: 6, speed: 34, damage: 1, sight: 170, ai: "caster", shot: "ice" },
     // Splits into 2 smaller slimes on death (engine: Dungeon.splitSlime). Sizes in GameData.slime.
     splitter_slime: { sprite: "splitter_slime", hp: 10, speed: 34, damage: 3, sight: 160, ai: "slime" },
+    // Hides as a treasure chest (engine) until a hero comes close; then hops and bites.
+    mimic:       { sprite: "mimic",       hp: 14, speed: 50, damage: 2, sight: 170, ai: "mimic" },
     // Bosses (only placed by hand-made levels with "X"). hp grows +50% per extra player.
     big_demon:   { sprite: "big_demon",   hp: 90, speed: 32, damage: 3, sight: 140, boss: true },
     ogre:        { sprite: "ogre",        hp: 110, speed: 26, damage: 3, sight: 140, boss: true },

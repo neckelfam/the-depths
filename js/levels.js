@@ -8,6 +8,7 @@
 //   R  trap door (red floor tile: hero reappears by a teammate or at the start, enemies die)
 //   Y  arrow plate (yellow floor tile: fires an arrow along its row or column)
 //   > < ^ v  conveyor (rolling logs) pushing right / left / up / down
+//   M  mimic (looks exactly like a treasure chest until a hero is within 28 px)
 //   O  fireball caster (orc shaman: keeps its distance, shoots fireballs)
 //   I  frost caster (blue necromancer: ice bolts freeze a hero for 1 second)
 //

@@ -191,7 +191,8 @@ const Dungeon = {
     };
     // Treasure chests: far from the start.
     const farCand = cand.filter(c => dist[c.y][c.x] > 15);
-    pick(farCand, 1 + (this.level % 5 === 0 ? 1 : 0), c => this.makeBlocker("chest", c.x, c.y));
+    const M = GameData.mimic, chestKind = () => this.level >= M.from && Math.random() < M.chance ? "mimic" : "chest";
+    pick(farCand, 1 + (this.level % 5 === 0 ? 1 : 0), c => this.makeBlocker(chestKind(), c.x, c.y));
     pick(cand, 8 + Math.floor(this.level / 5), c => this.makeBlocker("crate", c.x, c.y));
     const B = GameData.barrel;
     pick(cand, B.count[0] + Math.floor(Math.random() * (B.count[1] - B.count[0] + 1)), c => this.makeBlocker("barrel", c.x, c.y));
@@ -204,6 +205,8 @@ const Dungeon = {
       const f = this.opened > 0 ? Math.min(2, Math.floor((0.3 - this.opened) / 0.1) + 1) : (this.done ? 2 : 0);
       Sprites.draw(ctx, "chest_full_open_anim_f" + f, this.x, this.y);
     } });
+    // A mimic is a chest blocker (same look, blocks the same) until it wakes up.
+    if (kind === "mimic") return Room.addBlocker(c, r, "chest", { mimic: true, draw(ctx) { Sprites.draw(ctx, "chest_full_open_anim_f0", this.x, this.y); } });
     if (kind === "crate") return Room.addBlocker(c, r, "crate", { draw(ctx) { Sprites.draw(ctx, "crate", this.x, this.y); } });
     if (kind === "barrel") return Room.addBlocker(c, r, "barrel", { fuse: 0, draw(ctx) { drawBarrel(ctx, this.x, this.y, this.fuse > 0); } });
     if (kind === "brazier") return Room.addBlocker(c, r, "brazier", { seed: Math.floor(Math.random() * 8), draw(ctx) {
@@ -218,7 +221,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOI".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIM".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -229,7 +232,7 @@ const Dungeon = {
     this.exitMode = L.exit || "any";
     this.stairs = ex && this.exitMode !== "boss" ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
 
-    const KIND = { K: "crate", B: "barrel", T: "chest", F: "brazier" };
+    const KIND = { K: "crate", B: "barrel", T: "chest", F: "brazier", M: "mimic" };
     const doorAt = new Set(marks.filter(m => m.ch === "D").map(m => m.x + "," + m.y)), used = new Set();
     for (const m of marks) {
       if (KIND[m.ch]) this.makeBlocker(KIND[m.ch], m.x, m.y);
@@ -296,6 +299,8 @@ const Dungeon = {
     } else if (o.kind === "barrel" && !o.fuse) {
       o.fuse = 0.15;    // short fuse so chain reactions ripple outward
       Sound.play("fuse", o);
+    } else if (o.mimic) {
+      this.wakeMimic(o);
     } else if (o.kind === "chest" && !o.done && !o.opened) {
       o.opened = 0.3;   // play the opening animation, loot comes out at the end
       Sound.play("chest", o);
@@ -315,8 +320,23 @@ const Dungeon = {
     }
   },
 
+  // The chest snaps open into a Mimic enemy (js/mimic.js) at the same spot.
+  wakeMimic(o) {
+    Room.removeBlocker(o);
+    const e = this.spawnEnemy(o.x, o.y, "mimic");
+    this.enemies.push(e);
+    Sound.play("mimicSnap", o);
+    this.shakeAmp = Math.max(this.shakeAmp || 0, GameData.mimic.shake);
+    Fx.ring(this, o.x, o.y, 18, "#ffd23f");
+    return e;
+  },
+
   updateChests(dt) {
     for (const o of Room.blockerList("chest")) {
+      if (o.mimic) {
+        if (this.heroes.some(h => !h.dead && Math.hypot(h.x - o.cx, h.y - 8 - o.cy) < GameData.mimic.wake)) this.wakeMimic(o);
+        continue;
+      }
       if (!o.opened) continue;
       o.opened -= dt;
       if (o.opened <= 0) {
@@ -444,6 +464,14 @@ const Dungeon = {
   // Runs once when an enemy starts dying (not when it falls through a trap door).
   enemyDied(e) {
     const G = GameData.enemies[e.type] || {};
+    if (G.ai === "mimic") {
+      this.pickups.push(new Pickup("bag", e.x, e.y + 4, 20 + this.level * 3));
+      for (let i = 0; i < GameData.mimic.coins; i++) {
+        const a = i / GameData.mimic.coins * Math.PI * 2;
+        this.pickups.push(new Pickup("gold", e.x + Math.cos(a) * 12, e.y + 4 + Math.sin(a) * 6, 2 + this.level));
+      }
+      Sound.play("bag", e);
+    }
     if (G.ai === "slime" && e.size < GameData.slime.scale.length - 1 && e.lastHit !== "explosion") this.splitSlime(e);
   },
 

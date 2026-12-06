@@ -74,12 +74,12 @@ const steps = [
      if (!Dungeon.shop) throw new Error("beating the boss did not end the level");
      Dungeon.shop = null; }`],
   ["open a chest by walking into it from above", `{ Dungeon.nextLevel();
-     const c = Room.blockerList("chest")[0] || Dungeon.makeBlocker("chest", 0, 0), h = Dungeon.heroes[0];
+     const c = Room.blockerList("chest").find(o => !o.mimic) || Dungeon.makeBlocker("chest", 0, 0), h = Dungeon.heroes[0];
      h.x = c.cx; h.y = c.cy - 8; Dungeon.update(1 / 60);
      if (!c.opened && !c.done) throw new Error("chest did not open"); }`],
   ["boss minions get level HP scaling", `{ Dungeon.level = 10;
      const e = Dungeon.spawnEnemy(100, 100), base = GameData.enemies[Object.keys(GameData.enemies).find(t => GameData.enemies[t].sprite === e.sprite)].hp;
-     if (e.hp !== Math.round(base * 2.35)) throw new Error("hp " + e.hp + " for base " + base); }`],
+     if (e.hp !== Math.round(base * (1 + 0.15 * 9))) throw new Error("hp " + e.hp + " for base " + base); }`],
   ["shop continues when everyone is ready", `{ Shop.open(Dungeon); const lv = Dungeon.level;
      Dungeon.shop.ready = Dungeon.shop.ready.map(() => true); Dungeon.update(1 / 60);
      if (Dungeon.shop || Dungeon.level !== lv + 1) throw new Error("shop did not continue"); }`],
@@ -351,6 +351,10 @@ const steps = [
      const before = n();
      if (!before) throw new Error("no unexplored tiles on screen at the start");
      const h = Dungeon.heroes[0];
+     // Stand under a wall (big rooms can have no rock within reveal range of the start).
+     outer: for (let r = 2; r < Room.height(); r++) for (let c = 0; c < Room.width(); c++)
+       if (Room.tileAt(c, r) === "." && Room.tileAt(c, r - 1) === "#" && Room.tileAt(c, r - 2) === "#") { h.x = c * 16 + 8; h.y = r * 16 + 12; break outer; }
+     Dungeon.draw();
      if (!Lighting.isExplored(Math.floor(h.x / 16), Math.floor((h.y - 8) / 16))) throw new Error("tile under the hero not explored");
      // The reveal radius uncovers void (rock) tiles too, not just floor and walls.
      let rockSeen = false;
@@ -407,6 +411,38 @@ const steps = [
      const h = Dungeon.heroes[0]; h.hp = h.maxHp = 20; h.inv = 0; h.res = 0; b2.x = 150; h.x = 120; h.y = 60;
      for (let i = 0; i < 120 && h.hp === 20; i++) { h.x = 120; h.y = 60; Dungeon.update(1 / 60); }
      if (h.hp === 20) throw new Error("slime never bit the hero"); Dungeon.draw(); }`],
+  ["mimic (M): a closed chest until a hero is within 28 px, then hops and bites; drops a bag + coins", `{
+     Levels[998] = { map: ["####################", "#U.................#", "#..................#", "#..........M.......#", "#..................#", "####################"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const m = Room.blockerList("chest")[0], h = Dungeon.heroes[0], h2 = Dungeon.heroes[1];
+     if (!m || !m.mimic) throw new Error("M did not place a mimic chest");
+     if (Dungeon.enemies.length) throw new Error("disguised mimic counted as an enemy");
+     const drawn = []; const sd = Sprites.draw; Sprites.draw = (c, n) => drawn.push(n);
+     m.draw(ctx); Sprites.draw = sd;
+     if (drawn[0] !== "chest_full_open_anim_f0") throw new Error("disguise drawn as " + drawn[0]);
+     if (!Room.boxBlocked(m.cx, m.cy + 4, 4, 4)) throw new Error("disguised mimic does not block like a chest");
+     h2.dead = true; h.hp = h.maxHp = 40; h.inv = 0; h.res = 0;
+     h.x = m.cx - 34; h.y = m.cy + 8; for (let i = 0; i < 20; i++) Dungeon.update(1 / 60);
+     if (Dungeon.enemies.length) throw new Error("woke up with the hero 34 px away");
+     h.x = m.cx - 24; Dungeon.update(1 / 60);
+     const e = Dungeon.enemies[0];
+     if (!(e instanceof Mimic)) throw new Error("did not wake within 28 px");
+     if (Room.blockerList("chest").length) throw new Error("chest still there after waking");
+     if (!(Dungeon.shakeAmp > 0)) throw new Error("no screen shake when it snaps open");
+     let hopped = false, start = e.x;
+     for (let i = 0; i < 300 && h.hp === 40; i++) { h.x = 40; h.y = 60; Dungeon.update(1 / 60); if (e.hop > 0) { hopped = true; Dungeon.draw(); } }
+     if (!hopped) throw new Error("mimic never hopped");
+     if (!(e.x < start)) throw new Error("mimic hopped the wrong way");
+     if (h.hp === 40) throw new Error("mimic never bit");
+     Dungeon.pickups = []; Dungeon.hurtEnemy(e, e.hp, e.x + 5, e.y - 8, "melee"); Dungeon.update(1 / 60);
+     const bags = Dungeon.pickups.filter(p => p.kind === "bag").length, coins = Dungeon.pickups.filter(p => p.kind === "gold").length;
+     if (bags !== 1 || coins < GameData.mimic.coins) throw new Error("loot: " + bags + " bags, " + coins + " coins");
+     // Random levels from 3: about 1 in 4 chests is a mimic, none before.
+     let mim = 0, all = 0;
+     for (let n = 0; n < 60; n++) { Dungeon.level = 2 + (n % 6); Dungeon.nextLevel(); const lv = Dungeon.level;
+       for (const c of Room.blockerList("chest")) { if (c.mimic && lv < 3) throw new Error("mimic on level " + lv); if (lv >= 3) { all++; if (c.mimic) mim++; } } }
+     if (mim === 0 || mim > all * 0.5) throw new Error(mim + " mimics of " + all + " chests");
+     h2.dead = false; }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

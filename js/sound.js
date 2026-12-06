@@ -41,7 +41,8 @@ const Sound = (() => {
       trapOpen:  [n("05_door_open_", 2, "mp3"), 0.55],
       trapClose: [n("06_door_close_", 2, "mp3"), 0.5],
       whoosh:    [n("27_sword_miss_", 3), 0.6],                   // trap arrow (CC0 set: synth)
-      casterFire: [["20_orc_special_atk.wav"], 0.45]              // shaman throws (CC0 set: synth)
+      casterFire: [["20_orc_special_atk.wav"], 0.45],             // shaman throws (CC0 set: synth)
+      mimicSnap: [n("02_chest_close_", 3), 0.7]                   // a chest lid slams: the mimic wakes
     }
   };
   const rpg = (b, c, s = 1) => n("rpg/" + b, c, "ogg", s), imp = (b, c) => n("impact/" + b + "_", c, "ogg", 0, 3);
@@ -70,7 +71,8 @@ const Sound = (() => {
       land:      [imp("impactSoft_heavy", 5), 0.45],               // thud on landing
       freeze:    [imp("impactGlass_heavy", 5), 0.4],               // frozen: glass crackle (audio/ set: synth)
       trapOpen:  [rpg("creak", 3), 0.6],                           // trap door hinges
-      trapClose: [imp("impactWood_heavy", 5), 0.45]                // trap door slams shut
+      trapClose: [imp("impactWood_heavy", 5), 0.45],               // trap door slams shut
+      mimicSnap: [imp("impactWood_heavy", 5), 0.65]                // the mimic's lid snaps open
     }
   };
   let pack = null;   // chosen on first init
@@ -127,6 +129,8 @@ const Sound = (() => {
     // New enemies (synth in both sets unless a pack maps a sample).
     slimeSquish: o => { tone(260, 90, 0.16, 0.14, "sine", 0, o); noise(0.14, 0.12, 700, 200, "lowpass", 0, o); },
     slimeSplit: o => { noise(0.25, 0.2, 900, 150, "lowpass", 0, o); tone(180, 420, 0.12, 0.12, "sine", 0.02, o); tone(220, 520, 0.12, 0.12, "sine", 0.1, o); },
+    mimicSnap: o => { noise(0.08, 0.3, 2500, 600, "lowpass", 0, o); tone(140, 60, 0.12, 0.2, "square", 0, o); },
+    mimicBite: o => { tone(420, 120, 0.06, 0.14, "square", 0, o); noise(0.05, 0.25, 3000, 800, "bandpass", 0.04, o); tone(160, 80, 0.07, 0.12, "square", 0.05, o); },
     ready:    o => [659, 784, 1047].forEach((f, i) => tone(f, f, 0.1, 0.09, "square", i * 0.07, o))
   };
 
