@@ -215,7 +215,7 @@ const Logo = (() => {
     blit(bake("title", k, {
       bw: 420, bh: 190, padY: 24, mid: 66, glowR: 250, plaque: [300, 128],
       words: [{ str: "THE", size: 26, R: 702, sp: 7, by: 36 }, { str: "DEPTHS", size: 66, R: 640, sp: 3, by: 98 }],
-      ribbon: ["A NeckelFam Games Production", k < 0.5 ? 25 : 20, 133, 320, 30]
+      ribbon: ["NeckelFam Games", k < 0.5 ? 25 : 20, 133, 320, 30]
     }), x, top, o);
   }
   // The studio card: big NECKELFAM on a gold arch, GAMES on a ribbon.
