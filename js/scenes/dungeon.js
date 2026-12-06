@@ -210,6 +210,7 @@ const Dungeon = {
     if (typeof Enemy !== "undefined") {
       for (const m of marks) {
         if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
+        if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
         if (m.ch === "X") {
           const type = L.boss || "big_demon", e = new Enemy(type, m.x * 16 + 8, m.y * 16 + 14);
           e.boss = true;
@@ -332,6 +333,21 @@ const Dungeon = {
     }
   },
 
+  // ---- World API for enemy code (see CONTRACT.md) ----
+  // True if nothing solid (wall, column, closed door, crate) lies between the points.
+  lineOfSight(x1, y1, x2, y2) {
+    const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4);
+    for (let i = 1; i < steps; i++) {
+      if (Room.solidAt(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps)) return false;
+    }
+    return true;
+  },
+  enemyFireball(x, y, tx, ty) {
+    const F = GameData.enemyFireball;
+    this.hostile.push(new HostileShot("fireball", x, y, tx - x, ty - y, { speed: F.speed, life: F.life, heroDmg: F.heroDmg }));
+    Sound.play("casterFire", { x, y });
+  },
+
   // Trap arrows and enemy fireballs. Arrows hit the first hero or enemy in their
   // path; fireballs hit heroes only and burst into a small blast that hurts heroes.
   updateHostile(dt) {
@@ -353,6 +369,7 @@ const Dungeon = {
       }
       if (!p.dead) continue;
       if (p.kind === "trapArrow") Sound.play("thunk", p);
+      else this.explosions.push(new Explosion(p.x, p.y, 0, { r: GameData.enemyFireball.blast, heroesOnly: true, heroDmg: p.heroDmg }));
       const o = Room.blockerAt(p.x, p.y);
       if (o && (p.kind === "trapArrow" || o.kind === "barrel")) this.hitBlocker(o);
     }
@@ -383,10 +400,16 @@ const Dungeon = {
     Sound.play("ab_lizard", b);
   },
 
-  // A random enemy for this floor, with HP scaled up 15% per level.
-  spawnEnemy(x, y) {
+  // Enemy of a given type: casters get their own class (js/caster.js).
+  makeEnemy(type, x, y) {
+    if (GameData.enemies[type].ai === "caster" && typeof Caster !== "undefined") return new Caster(type, x, y);
+    return new Enemy(type, x, y);
+  },
+
+  // A random enemy for this floor (or the given type), with HP scaled up 15% per level.
+  spawnEnemy(x, y, type) {
     const pool = this.enemyPool();
-    const e = new Enemy(pool[Math.floor(Math.random() * pool.length)], x, y);
+    const e = this.makeEnemy(type || pool[Math.floor(Math.random() * pool.length)], x, y);
     e.hp = Math.round(e.hp * (1 + 0.15 * (this.level - 1)));
     return e;
   },
@@ -433,7 +456,7 @@ const Dungeon = {
 
     // Crates and chests react to melee, explosions, and anything that flies into them.
     for (const o of Room.blockerList()) {
-      if (o.kind !== "brazier" && this.attacks.some(a => Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6)) this.hitBlocker(o);
+      if (o.kind !== "brazier" && this.attacks.some(a => !a.heroesOnly && Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6)) this.hitBlocker(o);
     }
     for (const p of this.projectiles) {
       if (!p.dead) continue;
@@ -540,6 +563,12 @@ const Dungeon = {
       Lighting.add(p.x, p.y, 60 * flick(p.x), true);
       Lighting.reveal(p.x, p.y, 40);
     }
+    for (const p of this.hostile) {
+      if (p.kind !== "fireball") continue;
+      Lighting.add(p.x, p.y, 60 * flick(p.x), true);
+      Lighting.reveal(p.x, p.y, 40);
+    }
+    for (const e of this.enemies) if (e.windup > 0) Lighting.add(e.x, e.y - 14, 30, true, 0.8);
     for (const x of this.explosions) {
       Lighting.add(x.x, x.y, (100 * x.power + 20) * x.r / 20, true, x.power);
       Lighting.reveal(x.x, x.y, 70);

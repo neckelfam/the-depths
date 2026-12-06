@@ -31,6 +31,10 @@ Enemy                           in world.enemies (class written in js/enemies.js
   enemy.x, enemy.y, enemy.dying, enemy.removed
   enemy.hurt(dmg, fromX, fromY) called by the engine when the enemy is hit
   enemy.slow(seconds)           slows the enemy
+  class Caster extends Enemy    (js/caster.js) ranged enemy; inherits hurt, slow, draw
+
+Sound                           (js/sound.js)
+  Sound.play(name, pos)         pos is any object with x, y. Example: Sound.play("windup", this)
 
 Fx                              (js/effects.js)
   Fx.ring(world, x, y, radius, color)   expanding ring effect
@@ -38,8 +42,19 @@ Fx                              (js/effects.js)
 ## The world object
 Entities get update(dt, world) every frame. dt is seconds.
   world.heroes, world.enemies
+  world.lineOfSight(x1, y1, x2, y2)  -> true if no wall, column, closed door or
+                                        crate is between the two points
+  world.enemyFireball(x, y, tx, ty)  fire a slow enemy fireball from (x, y) toward
+                                     (tx, ty). The engine moves it, lights it, and
+                                     decides who it hurts (heroes only).
 The ENGINE decides when enemies are hit and calls enemy.hurt(). Enemy code must
 not read world.attacks or world.projectiles.
+
+## Engine-controlled states
+The engine handles barrel launches, dizzy stun after landing, and falling into
+trap doors. While an enemy is launched or falling the engine does not call its
+update(); while it is dizzy the engine keeps enemy.stun above 0. Enemy code does
+not need to handle these.
 
 ## Entity rules
 Every entity has: x, y, update(dt, world), draw(ctx).

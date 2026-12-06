@@ -7,6 +7,7 @@
 //   K  crate         B  barrel       T  treasure chest    F  brazier (fire)
 //   R  trap door (red floor tile: drops heroes back to the start, enemies die)
 //   Y  arrow plate (yellow floor tile: fires an arrow along its row or column)
+//   O  fireball caster (orc shaman: keeps its distance, shoots fireballs)
 //
 // Options:
 //   torches: "all" (normal), "rooms" (only in rooms; corridors stay dark), "none"

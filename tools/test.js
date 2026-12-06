@@ -51,7 +51,8 @@ const steps = [
   ["LevelGen spreads enemies around each room", `{ const sp = LevelGen.generate(48, 32, 5).spawns;
      const stacked = sp.filter(a => sp.some(b => b.x === a.x && b.y === a.y + 1)).length;
      if (stacked > sp.length / 2) throw new Error(stacked + " of " + sp.length + " spawns are stacked in columns"); }`],
-  ["create one of each enemy", `if (typeof Enemy !== "undefined") for (const t in GameData.enemies) new Enemy(t, 100, 100);`],
+  ["create one of each enemy", `if (typeof Enemy !== "undefined") for (const t in GameData.enemies) { const e = Dungeon.makeEnemy(t, 100, 100);
+     if (GameData.enemies[t].ai === "caster" && !(e instanceof Caster)) throw new Error(t + " is not a Caster"); }`],
   ["start a game (lobby -> level 1)", `Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true },
                                          { device: "kb2", look: "wizzard_f", cls: "mage", ready: true }];
      setScene(Dungeon);`],
@@ -165,6 +166,32 @@ const steps = [
      const plates = Traps.list().filter(t => t.kind === "plate");
      if (plates.length < 2 || plates.length > 4) throw new Error(plates.length + " arrow plates on level " + Dungeon.level);
      for (let i = 0; i < 60; i++) Dungeon.update(1 / 60); }`],
+  ["fireball caster (O): keeps distance, winds up, fireball hurts heroes only", `{
+     Levels[998] = { map: ["####################", "#U.................#", "#..................#", "#..........O.......#", "#..................#", "####################"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const c = Dungeon.enemies[0], h = Dungeon.heroes[0], h2 = Dungeon.heroes[1];
+     if (!(c instanceof Caster)) throw new Error("O did not spawn a Caster");
+     h2.dead = true; h.hp = h.maxHp = 20; h.res = 0; h.inv = 0; h.x = 40; h.y = 60;
+     const g = new Enemy("goblin", 120, 60); g.update = () => {}; g.hp = 50; Dungeon.enemies.push(g);
+     let wound = false, shot = false;
+     for (let i = 0; i < 300 && h.hp === 20; i++) {
+       h.x = 40; h.y = 60; h.res = 0; Dungeon.update(1 / 60);
+       if (c.windup > 0) wound = true;
+       if (Dungeon.hostile.some(p => p.kind === "fireball")) { shot = true; Dungeon.draw(); }
+     }
+     if (!wound) throw new Error("caster never wound up");
+     if (!shot) throw new Error("caster never shot");
+     if (h.hp !== 18) throw new Error("hero hp " + h.hp + " after a fireball, expected 18");
+     if (g.hp !== 50) throw new Error("enemy fireball hurt an enemy");
+     if (!Dungeon.lineOfSight(40, 52, 300, 52) || Dungeon.lineOfSight(40, 52, 40, -20)) throw new Error("lineOfSight wrong");
+     g.removed = true; c.shootCd = 99; c.x = 120; c.y = 60; h.x = 100; h.y = 60;
+     for (let i = 0; i < 30; i++) { h.x = 100; h.y = 60; Dungeon.update(1 / 60); }
+     if (!(c.x > 120)) throw new Error("caster did not back away (x " + c.x + ")");
+     Levels[998] = { map: ["####################", "#U....#............#", "#.....#............#", "#.....#....O.......#", "#.....#............#", "####################"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const c2 = Dungeon.enemies[0]; Dungeon.heroes[0].x = 40; Dungeon.heroes[0].y = 60;
+     for (let i = 0; i < 300; i++) { Dungeon.heroes[0].x = 40; Dungeon.update(1 / 60); if (Dungeon.hostile.length) throw new Error("shot through a wall"); }
+     Dungeon.heroes[1].dead = false; }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

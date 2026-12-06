@@ -17,7 +17,8 @@ node tools/test.js
 ```
 Headless test: loads every script listed in index.html into a fake browser, then
 generates a level, creates every enemy type, starts a game, plays, hits an enemy,
-uses every ability, plays the hand-made level 10 boss fight, and plays 10 levels.
+uses every ability, plays the hand-made level 10 boss fight, barrel launches,
+trap doors, arrow plates, the fireball caster, and plays 10 levels.
 Each step has a 5-second limit to catch endless loops. Keep it passing; extend it
 when adding features.
 
@@ -34,10 +35,12 @@ Script load order is set in `index.html` (globals, no modules):
 | js/sound.js | engine | Sample SFX (audio/ if present, else CC0 sounds/) + code-synthesized SFX, positional pan, music crossfade |
 | js/room.js | engine | Tile grid, collision, torches, doors, blockers (crates/barrels/chests/braziers) |
 | js/lighting.js | engine | Darkness, fog of war, light sources |
-| js/effects.js | engine | Explosion, Ring effect, `Fx.ring` |
+| js/effects.js | engine | Explosion, Ring effect, `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
 | js/pickups.js | engine | Gold, gold bags, health potions |
-| js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input) and Projectile |
+| js/traps.js | engine | Floor traps: trap doors (R) and arrow plates (Y) |
+| js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input), Projectile, HostileShot (trap arrows, enemy fireballs) |
 | js/enemies.js | qwen | `class Enemy` — movement and reactions only |
+| js/caster.js | qwen | `class Caster extends Enemy` — fireball caster (orc_shaman) AI |
 | js/levelgen.js | qwen | `LevelGen.generate(w, h, floor)` random rooms + corridors |
 | js/abilities.js | qwen | `Abilities[race]` = { name, cooldown, color, use(hero, world) } |
 | js/levels.js | data | Hand-made levels (level 10 = boss maze). Symbol legend in the file |
