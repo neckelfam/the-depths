@@ -33,6 +33,8 @@ const GameData = {
   // Floor traps per random level ([min, max]). Trap doors drop a hero next to the
   // nearest living teammate (solo: back to the start ladder).
   // Arrow plates: heroes take arrowHeroDamage (2 = 1 heart); enemies arrowDamage + level.
+  // Conveyors (rolling logs): strips per random level from level `from` on, px/sec push.
+  belts: { from: 3, count: [1, 3], length: [3, 6], speed: 40 },
   // Enemy fireballs (orc_shaman): px/sec, blast radius, damage to heroes (2 = 1 heart).
   enemyFireball: { speed: 70, life: 5, blast: 14, heroDmg: 2 },
   traps: { doors: [2, 4], fallTime: 1, blinkTime: 1.2, enemyFallTime: 0.6,

@@ -2,18 +2,24 @@
 //   R  trap door (red)    - drops a hero back to the start ladder, kills enemies
 //   Y  arrow plate (yellow) - click, short warning, then an arrow flies across
 //      the plate's row or column (the longer clear run) from the far wall
+//   > < ^ v  conveyor (rolling logs) - pushes heroes, enemies and pickups that way
 // Traps.load() scans the Room after it loads; Traps.update(dt, world) runs them;
 // Traps.draw(ctx) draws them over the floor.
 const Traps = (() => {
   const T = 16;
-  let list = [];
+  let list = [], belts = new Map(), rumbleT = 0, time = 0;
+  const BELT = { ">": [1, 0], "<": [-1, 0], "^": [0, -1], "v": [0, 1] };
 
   function load() {
-    list = [];
+    list = []; belts = new Map();
     for (let r = 0; r < Room.height(); r++) {
       for (let c = 0; c < Room.width(); c++) {
         const ch = Room.tileAt(c, r);
         if (ch === "R") list.push({ kind: "door", c, r, x: c * T + 8, y: r * T + 8, t: -1 });
+        if (BELT[ch]) {
+          const b = { kind: "belt", c, r, x: c * T + 8, y: r * T + 8, dx: BELT[ch][0], dy: BELT[ch][1] };
+          list.push(b); belts.set(c + "," + r, b);
+        }
         if (ch === "Y") list.push({ kind: "plate", c, r, x: c * T + 8, y: r * T + 8, cd: 0, warn: 0, shot: null });
       }
     }
@@ -94,8 +100,35 @@ const Traps = (() => {
     return { x: m.x, y: m.y };
   }
 
+  // Conveyors add their own motion to anything standing on them. Each axis is
+  // moved separately and stops at walls, so walking with a belt is faster,
+  // against it slower, and across it drifts you sideways.
+  function updateBelts(dt, world) {
+    time += dt;
+    if (!belts.size) return;
+    const sp = GameData.belts.speed * dt;
+    let heroOn = null;
+    const push = (ent, w, h) => {
+      if (!grounded(ent)) return false;
+      const [c, r] = tileOf(ent), b = belts.get(c + "," + r);
+      if (!b) return false;
+      const nx = ent.x + b.dx * sp, ny = ent.y + b.dy * sp;
+      const blocked = (x, y) => w ? Room.boxBlocked(x, y, w, h) : Room.solidAt(x, y - 2);
+      if (b.dx && !blocked(nx, ent.y)) ent.x = nx;
+      if (b.dy && !blocked(ent.x, ny)) ent.y = ny;
+      return true;
+    };
+    for (const h of world.heroes) if (!h.dead && push(h, 10, 6)) heroOn = h;
+    for (const e of world.enemies) if (!e.removed && !(e.dying > 0)) push(e, 10, 6);
+    for (const p of world.pickups || []) if (!p.removed && !(p.pop > 0)) push(p, 0, 0);
+    // Quiet rumble while a hero rides a belt.
+    rumbleT -= dt;
+    if (heroOn && rumbleT <= 0) { Sound.play("belt", heroOn); rumbleT = 0.3; }
+  }
+
   function update(dt, world) {
     const G = GameData.traps;
+    updateBelts(dt, world);
     for (const p of list) if (p.kind === "plate") updatePlate(p, dt, world);
     for (const d of list) {
       if (d.kind !== "door") continue;
@@ -171,9 +204,38 @@ const Traps = (() => {
     if (p.warn > 0 && p.shot && flash) { ctx.fillStyle = "#ff5a4e"; ctx.fillRect(Math.round(p.shot.x) - 1, Math.round(p.shot.y) - 1, 3, 3); }
   }
 
+  // Conveyor: rolling logs across the direction of travel, sliding along it,
+  // with a faint chevron showing the way it pushes.
+  function drawBelt(ctx, b) {
+    const x = b.c * T, y = b.r * T, horiz = b.dx !== 0, dir = b.dx || b.dy;
+    ctx.fillStyle = "#1a120c"; ctx.fillRect(x, y, T, T);
+    const off = ((time * GameData.belts.speed * dir) % 4 + 4) % 4;
+    for (let k = -1; k < 5; k++) {
+      const p = Math.round(k * 4 + off);
+      if (p < 0 || p > T - 3) continue;
+      if (horiz) {
+        ctx.fillStyle = "#6b4426"; ctx.fillRect(x + p, y + 1, 3, T - 2);
+        ctx.fillStyle = "#9a6a3c"; ctx.fillRect(x + p, y + 1, 1, T - 2);
+        ctx.fillStyle = "#3a2414"; ctx.fillRect(x + p + 2, y + 1, 1, T - 2);
+      } else {
+        ctx.fillStyle = "#6b4426"; ctx.fillRect(x + 1, y + p, T - 2, 3);
+        ctx.fillStyle = "#9a6a3c"; ctx.fillRect(x + 1, y + p, T - 2, 1);
+        ctx.fillStyle = "#3a2414"; ctx.fillRect(x + 1, y + p + 2, T - 2, 1);
+      }
+    }
+    // Chevron pointing the way the belt moves.
+    ctx.fillStyle = "rgba(255,210,63,0.55)";
+    for (let i = 0; i < 3; i++) {
+      const a = i - 1, s = 2 - Math.abs(a);   // arrow head: 3 rows, tip forward
+      if (horiz) ctx.fillRect(x + 7 + dir * s, y + 7 + a, 2, 1);
+      else ctx.fillRect(x + 7 + a, y + 7 + dir * s, 1, 2);
+    }
+  }
+
   function draw(ctx) {
     for (const d of list) {
       if (d.kind === "door") drawDoor(ctx, d);
+      else if (d.kind === "belt") drawBelt(ctx, d);
       else drawPlate(ctx, d);
     }
   }

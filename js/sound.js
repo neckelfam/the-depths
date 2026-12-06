@@ -105,6 +105,7 @@ const Sound = (() => {
     thunk:    o => { tone(220, 90, 0.08, 0.12, "triangle", 0, o); noise(0.05, 0.12, 1500, 400, "lowpass", 0, o); },
     windup:   o => { tone(180, 720, 0.4, 0.07, "sawtooth", 0, o); noise(0.4, 0.06, 400, 2000, "bandpass", 0, o); },
     casterFire: o => { noise(0.45, 0.3, 400, 1600, "bandpass", 0, o); tone(160, 70, 0.3, 0.12, "sine", 0, o); },
+    belt:     o => { noise(0.34, 0.05, 220, 120, "lowpass", 0, o); tone(55, 50, 0.3, 0.03, "triangle", 0, o); },
     fuse:     o => noise(0.15, 0.12, 6000, 3000, "highpass", 0, o),
     coin:     o => { tone(988, 988, 0.07, 0.1, "square", 0, o); tone(1319, 1319, 0.18, 0.1, "square", 0.06, o); },
     potion:   o => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.12, 0.08, "triangle", i * 0.06, o)),

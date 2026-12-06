@@ -244,6 +244,46 @@ const steps = [
      for (let i = 0; i < 5; i++) { calls = 0; Void.draw(count, i * 37, i * 21, i * 1.3, W, H); }
      if (calls > 250) throw new Error("void uses " + calls + " draw calls per frame");
      Dungeon.draw(); }`],
+  ["conveyors push heroes, enemies and pickups; walls still block", `{
+     Levels[998] = { map: ["##########", "#U.......#", "#..>>>>>>#", "#..v.....#", "#..v.....#", "##########"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     if (Traps.list().filter(t => t.kind === "belt").length !== 8) throw new Error("belt tiles not loaded from > and v");
+     const h = Dungeon.heroes[0], h2 = Dungeon.heroes[1]; h2.dead = true; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     h.x = 72; h.y = 44; Dungeon.update(1 / 60);
+     if (!(h.x > 72)) throw new Error("hero not pushed right (x " + h.x + ")");
+     for (let i = 0; i < 120; i++) Dungeon.update(1 / 60);
+     if (Room.boxBlocked(h.x, h.y, 10, 6) || h.x > 144) throw new Error("pushed into the wall (x " + h.x + ")");
+     if (!(h.x > 136)) throw new Error("hero should end against the right wall, x " + h.x);
+     const e = new Enemy("goblin", 56, 60); e.update = () => {}; Dungeon.enemies = [e];
+     const pk = new Pickup("gold", 56, 76, 1); pk.pop = 0; Dungeon.pickups = [pk];
+     h.x = 120; h.y = 76;
+     for (let i = 0; i < 30; i++) Dungeon.update(1 / 60);
+     if (!(e.y > 60)) throw new Error("enemy not pushed down (y " + e.y + ")");
+     if (!(pk.y > 76)) throw new Error("pickup not pushed down (y " + pk.y + ")");
+     // Walking with the belt is faster, against it slower, across it drifts sideways.
+     const getIn = Input.get, walk = (ix, iy, x, y) => { Input.get = () => ({ x: ix, y: iy });
+       h.x = x; h.y = y; const x0 = h.x, y0 = h.y; for (let i = 0; i < 10; i++) Dungeon.update(1 / 60); Input.get = getIn; return [h.x - x0, h.y - y0]; };
+     Dungeon.enemies = []; Dungeon.pickups = [];
+     const plain = walk(1, 0, 40, 76)[0], withB = walk(1, 0, 72, 44)[0], against = walk(-1, 0, 120, 44)[0], across = walk(0, 1, 88, 41);
+     if (!(withB > plain * 1.3)) throw new Error("with the belt not faster: " + withB + " vs " + plain);
+     if (!(-against < plain * 0.7 && against < 0)) throw new Error("against the belt not slower: " + against);
+     if (!(across[0] > 2 && across[1] > 2)) throw new Error("across the belt not pushed sideways: " + across);
+     Dungeon.draw(); h2.dead = false; }`],
+  ["random levels get 1-3 conveyor strips from level 3, clear of traps and exits", `for (let n = 0; n < 30; n++) {
+     Dungeon.level = n % 10; Dungeon.nextLevel();
+     const strips = Dungeon.beltStrips || [];
+     if (Levels[Dungeon.level]) continue;
+     if (Dungeon.level < GameData.belts.from) { if (strips.length) throw new Error("conveyor on level " + Dungeon.level); continue; }
+     if (strips.length < 1 || strips.length > 3) throw new Error(strips.length + " conveyor strips on level " + Dungeon.level);
+     for (const s of strips) {
+       if (s.tiles.length < 3 || s.tiles.length > 6) throw new Error("strip of " + s.tiles.length);
+       for (const t of s.tiles) {
+         if (Room.tileAt(t.x, t.y) !== s.ch) throw new Error("strip tile overwritten at " + t.x + "," + t.y);
+         if (Math.hypot(t.x * 16 + 8 - Dungeon.startPos.x, t.y * 16 + 12 - Dungeon.startPos.y) < 40) throw new Error("conveyor at the start");
+         if (Dungeon.stairs && Math.hypot(t.x - Dungeon.stairs.c, t.y - Dungeon.stairs.r) < 3) throw new Error("conveyor at the exit");
+       }
+     }
+     for (let i = 0; i < 30; i++) Dungeon.update(1 / 60); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

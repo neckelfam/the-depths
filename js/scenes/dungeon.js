@@ -41,7 +41,7 @@ const Dungeon = {
   nextLevel() {
     this.level++;
     if (this.level > 1) Sound.play("descend");
-    this.exitMode = "any"; this.boss = null; this.levelName = "";
+    this.exitMode = "any"; this.boss = null; this.levelName = ""; this.beltStrips = [];
     const custom = typeof Levels !== "undefined" ? Levels[this.level] : null;
     if (custom) { this.loadCustom(custom); return; }
     let lvl = null;
@@ -77,6 +77,7 @@ const Dungeon = {
       dist[sp.y] && dist[sp.y][sp.x] > 6 && !(ex && sp.x === ex.x && sp.y === ex.y));
 
     this.placeTraps(rows, dist, st, ex, spawns);
+    this.placeBelts(rows, dist, st, ex);
     Room.load(rows);
     Lighting.reset(Room.width(), Room.height());
     this.stairs = ex ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
@@ -91,7 +92,7 @@ const Dungeon = {
 
   placeDoors(st, ex) {
     const far = (s, p) => !p || Math.hypot(s.c - p.x, s.r - p.y) > 3;
-    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RY".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
+    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RY<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
     const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex) && !trapNear(s)).sort(() => Math.random() - 0.5);
     for (const s of spots.slice(0, 5)) Room.addDoor(s.c, s.r, s.side);
   },
@@ -130,6 +131,37 @@ const Dungeon = {
     // Not enough corridor spots far from other traps: use room tiles for the rest.
     if (count("Y") < want) put(cand, [want - count("Y"), want - count("Y")], "Y");
     return placed;
+  },
+
+  // Conveyor strips: straight runs of 3-6 floor tiles, along a corridor or across
+  // a room, never on or next to a trap and never near the ladder or stairs.
+  placeBelts(rows, dist, st, ex) {
+    this.beltStrips = [];
+    const B = GameData.belts;
+    if (this.level < B.from) return;
+    const h = rows.length, w = rows[0].length;
+    const ok = (x, y) => y > 0 && y < h - 1 && x > 0 && x < w - 1 && rows[y][x] === "." && dist[y][x] > 0 &&
+      Math.hypot(x - st.x, y - st.y) >= 3 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3) &&
+      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RY<>^v".includes(rows[y + dy][x + dx])));
+    const want = B.count[0] + Math.floor(Math.random() * (B.count[1] - B.count[0] + 1));
+    for (let tries = 0; tries < 400 && this.beltStrips.length < want; tries++) {
+      const x = 1 + Math.floor(Math.random() * (w - 2)), y = 1 + Math.floor(Math.random() * (h - 2));
+      if (!ok(x, y)) continue;
+      // Along the longer open direction (corridors), or either way in a room.
+      const open = (dx, dy) => { let n = 0; while (ok(x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
+      const hRun = open(1, 0), vRun = open(0, 1);
+      const horiz = hRun === vRun ? Math.random() < 0.5 : hRun > vRun;
+      const len = Math.min(B.length[0] + Math.floor(Math.random() * (B.length[1] - B.length[0] + 1)), (horiz ? hRun : vRun) + 1);
+      if (len < B.length[0]) continue;
+      const ch = horiz ? (Math.random() < 0.5 ? ">" : "<") : (Math.random() < 0.5 ? "v" : "^");
+      const tiles = [];
+      for (let i = 0; i < len; i++) {
+        const tx = x + (horiz ? i : 0), ty = y + (horiz ? 0 : i);
+        rows[ty] = rows[ty].slice(0, tx) + ch + rows[ty].slice(tx + 1);
+        tiles.push({ x: tx, y: ty });
+      }
+      this.beltStrips.push({ ch, tiles });
+    }
   },
 
   // Objects go inside rooms (tiles whose 8 neighbours are all open), never next to
