@@ -7,6 +7,7 @@
 - Any static file server works. The owner serves it with a static file server
   container (halverneus/static-file-server) from the parent folder of this repo,
   so the game is at `http://<server>:<port>/crawler/index.html`.
+- Test shortcut: `index.html?level=N` starts the party on level N (after the lobby), e.g. `?level=6` for wraiths.
 - There is no build. Edit a file, then hard-refresh the browser.
 - Browser cache is a constant problem: after changes, the player must hard-refresh
   (or keep DevTools > Network > Disable cache on). Consider cache-busting if asked.

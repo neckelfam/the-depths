@@ -540,6 +540,16 @@ const steps = [
      if (Math.abs((hitAt - warnAt) - 30) > 4) throw new Error("struck " + (hitAt - warnAt) + " frames after the warning, expected ~30 (0.5 s)");
      if (h.hp !== 38) throw new Error("wraith strike did " + (40 - h.hp) + " damage, expected 2");
      h2.dead = false; Dungeon.draw(); }`],
+  ["?level=N starts the party on level N (clamped to 1..maxLevel)", `{
+     const start = q => { this.location = q === null ? undefined : { search: q }; setScene(Dungeon); return Dungeon.level; };
+     try {
+       if (start("?level=7") !== 7) throw new Error("?level=7 started on " + Dungeon.level);
+       if (start("?x=1&level=12") !== 12) throw new Error("level=12 after another parameter started on " + Dungeon.level);
+       if (start("?level=0") !== 1 || start("?level=abc") !== 1 || start("") !== 1) throw new Error("bad values should start on level 1");
+       if (start("?level=9999") !== GameData.maxLevel) throw new Error("not clamped to maxLevel");
+       if (start(null) !== 1) throw new Error("no location should start on level 1");
+       start("?level=10"); if (!Dungeon.boss) throw new Error("?level=10 did not load the boss level");
+     } finally { this.location = undefined; setScene(Dungeon); } }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

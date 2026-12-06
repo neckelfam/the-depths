@@ -13,8 +13,14 @@ function drawBarrel(ctx, x, y, lit) {
 }
 
 const Dungeon = {
+  // Test shortcut: opening the game with ?level=N starts the party on level N (1..maxLevel).
+  startLevel() {
+    const m = typeof location !== "undefined" && /[?&]level=(\d+)/.exec(location.search || "");
+    return m ? Math.max(1, Math.min(GameData.maxLevel, parseInt(m[1], 10))) : 1;
+  },
+
   enter() {
-    this.level = 0;
+    this.level = this.startLevel() - 1;
     this.heroes = Game.players.map((p, i) => new Hero(i, p, 0, 0));
     this.shop = null;
     this.nextLevel();
