@@ -221,7 +221,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOIM".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIMG".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -250,6 +250,7 @@ const Dungeon = {
       for (const m of marks) {
         if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
         if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
+        if (m.ch === "G") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "powder_goblin"));
         if (m.ch === "I") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "frost_caster"));
         if (m.ch === "X") {
           const type = L.boss || "big_demon", e = new Enemy(type, m.x * 16 + 8, m.y * 16 + 14);
@@ -284,7 +285,7 @@ const Dungeon = {
       h.refill();
       h.inv = 1;
     });
-    this.projectiles = []; this.hostile = []; this.attacks = []; this.explosions = []; this.effects = []; this.pickups = [];
+    this.projectiles = []; this.hostile = []; this.attacks = []; this.explosions = []; this.bombs = []; this.effects = []; this.pickups = [];
     this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
     this.summonT = 6; this.battleTimer = 0; this.shakeAmp = 0;
   },
@@ -413,6 +414,19 @@ const Dungeon = {
     const F = GameData.enemyFireball;
     this.hostile.push(new HostileShot("fireball", x, y, tx - x, ty - y, { speed: F.speed, life: F.life, heroDmg: F.heroDmg }));
     Sound.play("casterFire", { x, y });
+  },
+  // Lob a bomb from (x, y) (the hand) to land at (tx, ty) on the floor. Flies over walls.
+  throwBomb(x, y, tx, ty) {
+    this.bombs.push(new Bomb(x, y, tx, ty));
+    Sound.play("bombLob", { x, y });
+  },
+  // Bombs fly, land, fizz and explode. A nearby explosion sets off a fizzing bomb early.
+  updateBombs(dt) {
+    for (const b of this.bombs) {
+      if (b.landed && this.attacks.some(a => a.explosion && !a.heroesOnly && Math.hypot(a.x - b.x, a.y - (b.y - 6)) < a.r + 6)) b.fuse = Math.min(b.fuse, 0.15);
+      b.update(dt, this);
+    }
+    this.bombs = this.bombs.filter(b => !b.removed);
   },
   enemyFireball(x, y, tx, ty) { this.enemyShot("fireball", x, y, tx, ty); },
 
@@ -587,6 +601,7 @@ const Dungeon = {
     }
     this.updateChests(dt);
     this.updateBarrels(dt);
+    this.updateBombs(dt);
 
     // Fireballs explode wherever they stop (wall, crate, or enemy).
     for (const p of this.projectiles) {
@@ -669,7 +684,7 @@ const Dungeon = {
     Room.drawFloor(ctx);
     Traps.draw(ctx);
     Room.drawWalls(ctx, this.time);
-    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects]
+    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.bombs, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects]
       .sort((a, b) => a.y - b.y);
     for (const e of ents) {
       if (e.fall && !(e instanceof Hero)) {        // enemy dropping into a trap door: shrink
@@ -711,6 +726,7 @@ const Dungeon = {
     }
     for (const e of this.enemies) if (e.windup > 0) Lighting.add(e.x, e.y - 14, 30, e.shot === "ice" ? "cold" : true, 0.8);
     for (const h of this.heroes) if (h.frozen > 0) Lighting.add(h.x, h.y - 10, 30, "cold", 0.6);
+    for (const b of this.bombs) if (b.landed) Lighting.add(b.x, b.y - 6, 28, true, 0.7);
     for (const x of this.explosions) {
       Lighting.add(x.x, x.y, (100 * x.power + 20) * x.r / 20, true, x.power);
       Lighting.reveal(x.x, x.y, 70);

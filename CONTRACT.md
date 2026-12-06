@@ -40,6 +40,7 @@ Enemy                           in world.enemies (class written in js/enemies.js
                                 splits; the engine does the splitting, not the slime.
   class Mimic extends Enemy     (js/mimic.js) created by the engine when a fake
                                 treasure chest wakes up. The engine drops its loot.
+  class Bomber extends Enemy    (js/bomber.js) powder goblin: keeps its distance, lobs bombs.
 
 Sound                           (js/sound.js)
   Sound.play(name, pos)         pos is any object with x, y. Example: Sound.play("windup", this)
@@ -56,6 +57,9 @@ Entities get update(dt, world) every frame. dt is seconds.
                                        (tx, ty). kind: "fireball" or "ice". The engine
                                        moves it, lights it, and decides who it hits
                                        (heroes only; ice freezes them).
+  world.throwBomb(x, y, tx, ty)      lob a bomb from (x, y) (the hand) that lands at (tx, ty) on
+                                       the floor after an arc over any walls, fizzes 1 s and explodes
+                                       like a barrel. The engine does all of it. Cooldown is yours.
   world.enemyFireball(x, y, tx, ty)    same as world.enemyShot("fireball", ...)
 The ENGINE decides when enemies are hit and calls enemy.hurt(). Enemy code must
 not read world.attacks or world.projectiles.

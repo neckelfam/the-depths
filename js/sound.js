@@ -131,6 +131,8 @@ const Sound = (() => {
     slimeSplit: o => { noise(0.25, 0.2, 900, 150, "lowpass", 0, o); tone(180, 420, 0.12, 0.12, "sine", 0.02, o); tone(220, 520, 0.12, 0.12, "sine", 0.1, o); },
     mimicSnap: o => { noise(0.08, 0.3, 2500, 600, "lowpass", 0, o); tone(140, 60, 0.12, 0.2, "square", 0, o); },
     mimicBite: o => { tone(420, 120, 0.06, 0.14, "square", 0, o); noise(0.05, 0.25, 3000, 800, "bandpass", 0.04, o); tone(160, 80, 0.07, 0.12, "square", 0.05, o); },
+    bombLob: o => { noise(0.25, 0.22, 500, 2500, "bandpass", 0, o); tone(300, 700, 0.18, 0.06, "sine", 0, o); },
+    bombFizz: o => { noise(1, 0.14, 7000, 3500, "highpass", 0, o); for (let i = 0; i < 10; i++) noise(0.03, 0.2, 4000, 2500, "bandpass", i * 0.1 + Math.random() * 0.05, o); },
     ready:    o => [659, 784, 1047].forEach((f, i) => tone(f, f, 0.1, 0.09, "square", i * 0.07, o))
   };
 

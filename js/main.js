@@ -2,7 +2,7 @@
 function spriteList() {
   const names = ["weapon_arrow", "column", "skull", "floor_stairs", "floor_ladder", "crate", "flask_big_red",
     "arch_door_closed", "arch_door_open", "side_door_closed", "side_door_open", "gold_bag",
-    "chest_full_open_anim_f0", "chest_full_open_anim_f1", "chest_full_open_anim_f2", "torch_f0", "brazier_f0", "coin_anim_f0", "coin_anim_f1", "coin_anim_f2", "coin_anim_f3", "wall_mid", "wall_top_mid", "wall_top_left", "wall_top_right", "wall_edge_left", "wall_edge_right",
+    "powder_bomb_f0", "powder_bomb_f1", "chest_full_open_anim_f0", "chest_full_open_anim_f1", "chest_full_open_anim_f2", "torch_f0", "brazier_f0", "coin_anim_f0", "coin_anim_f1", "coin_anim_f2", "coin_anim_f3", "wall_mid", "wall_top_mid", "wall_top_left", "wall_top_right", "wall_edge_left", "wall_edge_right",
     "wall_edge_bottom_left", "wall_edge_bottom_right", "wall_edge_tshape_bottom_left", "wall_edge_tshape_bottom_right",
     "wall_outer_mid_left", "wall_outer_mid_right", "wall_outer_top_left", "wall_outer_top_right", "ui_heart_full", "ui_heart_half", "ui_heart_empty"];
   for (let i = 1; i <= 8; i++) names.push("floor_" + i);

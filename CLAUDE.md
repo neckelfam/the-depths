@@ -38,6 +38,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/lighting.js | engine | Darkness, fog of war, light sources (clipped to the level mask) |
 | js/void.js | engine | Starry void background behind the level (pre-rendered parallax layers) |
 | js/effects.js | engine | Explosion, Ring effect, `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
+| js/bomb.js | engine | `Bomb`: arc over walls, landing shadow, 1 s blinking fizz, barrel-style explosion (updated by `Dungeon.updateBombs`) |
 | js/pickups.js | engine | Gold, gold bags, health potions |
 | js/traps.js | engine | Floor features: trap doors (R), arrow plates (Y), conveyors (> < ^ v) |
 | js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input), Projectile, HostileShot (trap arrows, enemy fireballs) |
@@ -45,6 +46,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/caster.js | qwen | `class Caster extends Enemy` — ranged caster AI; `shot` in GameData picks fireball (orc_shaman) or ice (frost_caster) |
 | js/slime.js | qwen | `class Slime extends Enemy` — splitter slime chase/bite; the engine splits it (`Dungeon.splitSlime`) |
 | js/mimic.js | qwen | `class Mimic extends Enemy` — hops and bites; the engine disguises it as a chest (`makeBlocker("mimic")`, `wakeMimic`) and drops its loot |
+| js/bomber.js | qwen | `class Bomber extends Enemy` — powder goblin: keeps 90–140 px away, calls `world.throwBomb` every 3 s |
 | js/levelgen.js | qwen | `LevelGen.generate(w, h, floor)` random rooms + corridors |
 | js/abilities.js | qwen | `Abilities[race]` = { name, cooldown, color, use(hero, world) } |
 | js/levels.js | data | Hand-made levels (level 10 = boss maze). Symbol legend in the file |

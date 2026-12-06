@@ -49,6 +49,9 @@ const GameData = {
   // Mimics: from level `from`, each treasure chest is a mimic with this chance. It wakes
   // when a hero is within `wake` px (snap + shake px). Loot: gold bag + `coins` coins.
   mimic: { from: 3, chance: 0.25, wake: 28, shake: 2, coins: 5 },
+  // Powder goblin bombs: seconds between lobs, fizz time after landing, flight speed (px/s),
+  // arc height (px). The blast is the barrel's (GameData.barrel).
+  bomb: { cooldown: 3, fuse: 1, speed: 140, arc: 30 },
   healthCrateChance: 1 / 11,           // 1 health crate for every 10 gold crates
 
   // Enemy types. sprite = DT2 frame prefix. speed in px/sec, sight in px.
@@ -67,6 +70,8 @@ const GameData = {
     frost_caster: { sprite: "necromancer_frost", hp: 6, speed: 34, damage: 1, sight: 170, ai: "caster", shot: "ice" },
     // Splits into 2 smaller slimes on death (engine: Dungeon.splitSlime). Sizes in GameData.slime.
     splitter_slime: { sprite: "splitter_slime", hp: 10, speed: 34, damage: 3, sight: 160, ai: "slime" },
+    // Keeps 90-140 px away and lobs a bomb every 3 s over walls (class Bomber, js/bomber.js; engine: js/bomb.js).
+    powder_goblin: { sprite: "powder_goblin", hp: 5, speed: 42, damage: 1, sight: 190, ai: "bomber" },
     // Hides as a treasure chest (engine) until a hero comes close; then hops and bites.
     mimic:       { sprite: "mimic",       hp: 14, speed: 50, damage: 2, sight: 170, ai: "mimic" },
     // Bosses (only placed by hand-made levels with "X"). hp grows +50% per extra player.
@@ -80,6 +85,7 @@ const GameData = {
     { from: 1, types: ["goblin", "tiny_zombie", "imp"] },
     { from: 2, types: ["skelet", "wogol", "orc_shaman", "splitter_slime"] },
     { from: 3, types: ["orc_warrior", "masked_orc", "chort"] },
+    { from: 4, types: ["powder_goblin"] },
     { from: 5, types: ["frost_caster"] }
   ],
 

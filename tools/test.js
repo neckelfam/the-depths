@@ -443,6 +443,62 @@ const steps = [
        for (const c of Room.blockerList("chest")) { if (c.mimic && lv < 3) throw new Error("mimic on level " + lv); if (lv >= 3) { all++; if (c.mimic) mim++; } } }
      if (mim === 0 || mim > all * 0.5) throw new Error(mim + " mimics of " + all + " chests");
      h2.dead = false; }`],
+  ["powder goblin (G): lobs a bomb over a wall, shadow, 1 s blinking fizz, barrel-style blast", `{
+     Levels[998] = { map: ["####################", "#U.....#...........#", "#......#....G......#", "#......#...........#", "####################"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const g = Dungeon.enemies[0], h = Dungeon.heroes[0], h2 = Dungeon.heroes[1];
+     if (!(g instanceof Bomber)) throw new Error("G did not spawn a Bomber");
+     if (!spriteList().includes("powder_goblin_idle_anim_f0")) throw new Error("goblin sprite not preloaded");
+     if (!spriteList().includes("powder_bomb_f0") || !spriteList().includes("powder_bomb_f1")) throw new Error("bomb sprites not preloaded");
+     if (!GameData.floorEnemies.some(t => t.from === 4 && t.types.includes("powder_goblin"))) throw new Error("goblin not from level 4");
+     h2.dead = true; h.hp = h.maxHp = 40; h.inv = 0; h.res = 0;
+     const names = new Set(); const sd = Sprites.draw; Sprites.draw = (c, n, ...r) => { names.add(n); return sd(c, n, ...r); };
+     let b = null, overWall = false, hx = 0, hy = 0, flightFrames = 0, ells = 0; ctx.ellipse = () => { ells++; };
+     for (let i = 0; i < 600 && !(b && b.removed); i++) {
+       h.x = 40; h.y = 44; Dungeon.update(1 / 60);
+       if (!b && Dungeon.bombs.length) { b = Dungeon.bombs[0]; hx = h.x; hy = h.y; }
+       if (b && !b.landed) { flightFrames++; if (Room.solidAt(b.x, b.y - 6)) overWall = true; }
+       if (b && !b.removed) Dungeon.draw();
+       if (b && b.landed && b.removed) break;
+       if (Dungeon.bombs.length === 0 && b) break;
+     }
+     Sprites.draw = sd; delete ctx.ellipse;
+     if (!b) throw new Error("goblin never threw a bomb");
+     for (let i = 0; i < 4; i++) Dungeon.update(1 / 60);
+     if (!overWall) throw new Error("bomb never flew over the wall");
+     if (Math.hypot(b.x - hx, b.y - hy) > 2) throw new Error("bomb landed " + Math.round(Math.hypot(b.x - hx, b.y - hy)) + " px from where the hero stood");
+     if (!ells) throw new Error("no shadow drawn");
+     if (!names.has("powder_bomb_f0") || !names.has("powder_bomb_f1")) throw new Error("bomb did not blink: " + [...names]);
+     if (h.hp !== 40 && !h.air && !(h.dizzy > 0)) throw new Error("hero hp changed without a blast?");
+     if (!(h.hp < 40) || !(h.air || h.dizzy > 0)) throw new Error("bomb blast did not hurt and launch the hero (hp " + h.hp + ")");
+     // The blast hurts enemies, chains into barrels, and the fizz lasts 1 second.
+     Levels[998] = { map: ["##############", "#U...........#", "#............#", "#............#", "##############"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     const e = new Enemy("goblin", 104, 44); e.hp = 999; e.update = () => {}; Dungeon.enemies = [e];
+     const bar = Dungeon.makeBlocker("barrel", 7, 2), hh = Dungeon.heroes[0]; hh.x = 20; hh.y = 56; hh.hp = hh.maxHp = 40;
+     Dungeon.throwBomb(60, 30, 96, 44); const bb = Dungeon.bombs[0]; let landedAt = -1, goneAt = -1;
+     for (let i = 0; i < 300 && goneAt < 0; i++) {
+       Dungeon.update(1 / 60); if (bb.landed && landedAt < 0) landedAt = i; if (bb.removed) goneAt = i;
+     }
+     if (landedAt < 0 || goneAt < 0) throw new Error("bomb never landed/exploded");
+     if (Math.abs((goneAt - landedAt) - 60) > 3) throw new Error("fizz lasted " + (goneAt - landedAt) + " frames, expected ~60");
+     for (let i = 0; i < 5; i++) Dungeon.update(1 / 60);
+     if (!(e.hp < 999)) throw new Error("bomb blast did not hurt an enemy");
+     if (!e.air && !(e.dizzy > 0) && !(e.stun > 0)) throw new Error("bomb blast did not launch/stun the enemy");
+     if (Room.blockerList("barrel").includes(bar) && !bar.fuse) throw new Error("bomb blast did not chain into the barrel");
+     // Another explosion next to a fizzing bomb sets it off early (chain reaction).
+     Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.update(1 / 60);
+     Dungeon.throwBomb(60, 30, 60, 44); const b2 = Dungeon.bombs[Dungeon.bombs.length - 1];
+     for (let i = 0; i < 200 && !b2.landed; i++) Dungeon.update(1 / 60);
+     Dungeon.explosions.push(new Explosion(b2.x + 10, b2.y - 6, 1, { r: 34 }));
+     for (let i = 0; i < 15 && !b2.removed; i++) Dungeon.update(1 / 60);
+     if (!b2.removed) throw new Error("fizzing bomb was not set off by a nearby explosion");
+     // Keeps its distance: backs away from a close hero.
+     Dungeon.bombs = []; const gb = new Bomber("powder_goblin", 120, 44); gb.throwCd = 99; Dungeon.enemies = [gb]; const x0 = gb.x;
+     for (let i = 0; i < 30; i++) { hh.x = 90; hh.y = 44; hh.dizzy = 0; hh.air = null; Dungeon.update(1 / 60); }
+     if (!(gb.x > x0)) throw new Error("goblin did not back away from a close hero (x " + gb.x + ")");
+     Dungeon.heroes[1].dead = false; Dungeon.draw(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);
