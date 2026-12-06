@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 const ROOT = path.join(__dirname, "..");
 
 const ctx2d = new Proxy({ measureText: s => ({ width: String(s).length * 4 }) }, {
-  get: (t, k) => k in t ? t[k] : (k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
+  get: (t, k) => k in t ? t[k] : (/^create(Radial|Linear)Gradient$/.test(k) ? () => ({ addColorStop() {} }) : () => {}),
   set: (t, k, v) => (t[k] = v, true)
 });
 const canvas = () => ({ width: 0, height: 0, style: {}, getContext: () => ctx2d });
@@ -235,6 +235,15 @@ const steps = [
      }
      if (Room.wallPieces().some(p => p.y >= 12 * 16)) throw new Error("pieces drawn on the solid rock rows at the bottom");
      Room.load(GameData.testRoom); }`],
+  ["starry void: cheap per frame, and fog stays off it", `{
+     Dungeon.level = 0; Dungeon.nextLevel();
+     const m = Lighting.maskSize();
+     if (!m || m[0] !== Room.width() * 16 || m[1] !== Room.height() * 16) throw new Error("lighting mask not built for the level: " + m);
+     let calls = 0; const count = new Proxy({}, { get: (t, k) => typeof k === "string" && /^(fill|draw|stroke)/.test(k) ? () => { calls++; } :
+       k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop() {} }) : undefined, set: () => true });
+     for (let i = 0; i < 5; i++) { calls = 0; Void.draw(count, i * 37, i * 21, i * 1.3, W, H); }
+     if (calls > 250) throw new Error("void uses " + calls + " draw calls per frame");
+     Dungeon.draw(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

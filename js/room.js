@@ -204,6 +204,8 @@ const Room = (() => {
   return {
     load, solidAt, boxBlocked, drawFloor, drawWalls,
     tileAt: (c, r) => cell(c, r), wallPieces,
+    // Everything static the level draws (used for the lighting mask).
+    drawStatic: ctx => { drawFloor(ctx); drawWalls(ctx, 0); },
     width: () => (grid[0] || []).length, height: () => grid.length,
     props: () => props.concat(blockerList()), torches: () => torches,
     addBlocker, blockerAt, removeBlocker, blockerList,

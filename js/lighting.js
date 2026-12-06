@@ -1,9 +1,19 @@
 // Darkness and fog of war.
 // Unexplored tiles are black. Explored tiles stay dimly visible.
 // Light sources cut holes in the darkness; fire lights add a warm glow.
+// The darkness only covers what the level draws (floor, walls, doors, torches):
+// setMask() takes a level-sized canvas of those pixels, so the starry void
+// behind the level is never darkened or fogged.
 const Lighting = (() => {
   const T = 16;
-  let explored = [], lights = [], layer = null, lctx = null;
+  let explored = [], lights = [], layer = null, lctx = null, mask = null;
+
+  // Build the mask by calling drawFn(ctx) on a canvas the size of the level.
+  function setMask(wPx, hPx, drawFn) {
+    if (typeof document === "undefined") return;
+    mask = document.createElement("canvas"); mask.width = wPx; mask.height = hPx;
+    drawFn(mask.getContext("2d"));
+  }
 
   function reset(w, h) { explored = Array.from({ length: h }, () => new Uint8Array(w)); }
 
@@ -59,6 +69,8 @@ const Lighting = (() => {
       lctx.fillStyle = g;
       lctx.fillRect(x - l.r, y - l.r, l.r * 2, l.r * 2);
     }
+    // Keep darkness only where the level has pixels; the void stays clear.
+    if (mask) { lctx.globalCompositeOperation = "destination-in"; lctx.drawImage(mask, -camX, -camY); }
     ctx.drawImage(layer, 0, 0);
 
     // Warm glow from fire.
@@ -76,5 +88,5 @@ const Lighting = (() => {
     ctx.restore();
   }
 
-  return { reset, begin, add, reveal, isExplored, draw };
+  return { reset, begin, add, reveal, isExplored, draw, setMask, maskSize: () => mask && [mask.width, mask.height] };
 })();

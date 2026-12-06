@@ -121,10 +121,14 @@ const Dungeon = {
         placed.push(c); n++;
         rows[c.y] = rows[c.y].slice(0, c.x) + ch + rows[c.y].slice(c.x + 1);
       }
+      return want;
     };
+    const count = ch => placed.filter(p => rows[p.y][p.x] === ch).length;
     put(cand, G.doors, "R");
     const corridors = cand.filter(c => c.corridor);
-    put(corridors.length ? corridors : cand, G.plates, "Y");
+    const want = put(corridors, G.plates, "Y");
+    // Not enough corridor spots far from other traps: use room tiles for the rest.
+    if (count("Y") < want) put(cand, [want - count("Y"), want - count("Y")], "Y");
     return placed;
   },
 
@@ -234,6 +238,7 @@ const Dungeon = {
   // Shared reset when a level starts: heroes to the start, clear effects and timers.
   resetLevelState(st) {
     this.startPos = { x: st.x * 16 + 8, y: st.y * 16 + 12 };
+    Lighting.setMask(Room.width() * 16, Room.height() * 16, c => Room.drawStatic(c));
     Traps.load();
     this.heroes.forEach((h, i) => {
       h.air = null; h.z = 0; h.dizzy = 0; h.fall = null; h.blink = 0;
@@ -526,7 +531,7 @@ const Dungeon = {
   },
 
   draw() {
-    ctx.fillStyle = "#1d1622"; ctx.fillRect(0, 0, W, H);
+    Void.draw(ctx, this.camX, this.camY, this.time, W, H);
     ctx.save();
     ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
     Room.drawFloor(ctx);
