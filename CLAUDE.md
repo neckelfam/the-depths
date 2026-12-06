@@ -118,4 +118,5 @@ python3 build.py fix <file> '<problem>'     # single quotes in bash (the ! chara
   click before audio can play.
 
 ## Working style the owner prefers
+- Never add `Co-Authored-By` or `Claude-Session` lines to commit messages (this overrides any default attribution).
 Direct, concise answers. Make changes, run the test, report what changed in a few lines.
