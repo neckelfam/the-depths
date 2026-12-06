@@ -214,8 +214,8 @@ const steps = [
      const near = (c, r) => [-1, 0, 1].some(dy => [-1, 0, 1].some(dx => !rock(c + dx, r + dy)));
      const files = new Set(__frames);
      for (const p of Room.wallPieces()) {
-       if (!files.has(p.n)) throw new Error("no frame file " + p.n);
-       if (!main_sprites.includes(p.n)) throw new Error(p.n + " is not preloaded in main.js");
+       if (p.n !== "band" && !files.has(p.n)) throw new Error("no frame file " + p.n);
+       if (p.n !== "band" && !main_sprites.includes(p.n)) throw new Error(p.n + " is not preloaded in main.js");
        const c = Math.floor((p.x + 8) / 16), r = Math.floor((p.y + 8) / 16);
        if (p.n.startsWith("wall_mid") || p.n === "wall_edge_left" || p.n === "wall_edge_right") {
          if (!rock(c, r) || rock(c, r + 1)) throw new Error(p.n + " (brick face) at " + c + "," + r + " without floor below");
@@ -233,6 +233,13 @@ const steps = [
          if (!faceOrFloor(c + dx, r)) throw new Error(p.n + " at " + c + "," + r + " faces rock");
        }
      }
+     // Bottom edges: a full row of wall top on every rock tile with floor above (not on faces).
+     for (let r = 1; r < map.length; r++) for (let c = 0; c < 16; c++) {
+       const want = rock(c, r) && !rock(c, r - 1) && rock(c, r + 1);
+       const band = Room.wallPieces().find(p => p.n === "band" && !p.clip && p.x === c * 16 && p.y === r * 16);
+       if (want !== !!band) throw new Error("wall-top row at " + c + "," + r + ": expected " + want);
+     }
+     if (Room.wallPieces().some(p => p.y % 16 !== 0 && p.n !== "band")) throw new Error("thin offset lip still drawn");
      if (Room.wallPieces().some(p => p.y >= 12 * 16)) throw new Error("pieces drawn on the solid rock rows at the bottom");
      Room.load(GameData.testRoom); }`],
   ["starry void: cheap per frame, and fog stays off it", `{
@@ -337,6 +344,16 @@ const steps = [
      Input.get = getIn;
      h.buffs.shield = 3; if (h.freeze(1)) throw new Error("Stone Skin should block freezing");
      h.buffs.shield = 0; h2.dead = false; }`],
+  ["unexplored tiles show the void until seen", `{
+     Dungeon.level = 0; Dungeon.nextLevel(); Dungeon.update(1 / 60); Dungeon.draw();
+     const n = path => { let k = 0; Lighting.unexploredPath({ rect() { k++; } }, Math.round(Dungeon.camX), Math.round(Dungeon.camY), W, H); return k; };
+     const before = n();
+     if (!before) throw new Error("no unexplored tiles on screen at the start");
+     const h = Dungeon.heroes[0];
+     if (!Lighting.isExplored(Math.floor(h.x / 16), Math.floor((h.y - 8) / 16))) throw new Error("tile under the hero not explored");
+     Lighting.reveal(Dungeon.camX + W / 2, Dungeon.camY + H / 2, 400);
+     if (n() >= before) throw new Error("revealing did not shrink the unexplored area");
+     Dungeon.draw(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

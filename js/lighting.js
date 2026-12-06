@@ -1,5 +1,6 @@
 // Darkness and fog of war.
-// Unexplored tiles are black. Explored tiles stay dimly visible.
+// Unexplored tiles show the starry void (the dungeon draws it over them, see
+// unexploredPath). Explored tiles stay dimly visible.
 // Light sources cut holes in the darkness; fire lights add a warm glow.
 // The darkness only covers what the level draws (floor, walls, doors, torches):
 // setMask() takes a level-sized canvas of those pixels, so the starry void
@@ -39,6 +40,19 @@ const Lighting = (() => {
     }
   }
 
+  // Add a rect for each unexplored tile on screen (reaching 8 px up over wall
+  // tops) to ctx's current path. Returns how many were added.
+  function unexploredPath(ctx, camX, camY, W, H) {
+    let n = 0;
+    const c0 = Math.floor(camX / T), r0 = Math.floor(camY / T);
+    for (let r = r0; r <= r0 + Math.ceil(H / T) + 1; r++) {
+      for (let c = c0; c <= c0 + Math.ceil(W / T) + 1; c++) {
+        if (!isExplored(c, r)) { ctx.rect(c * T - camX, r * T - camY - 8, T, T + 8); n++; }
+      }
+    }
+    return n;
+  }
+
   function draw(ctx, camX, camY, W, H) {
     if (!layer) {
       layer = document.createElement("canvas");
@@ -48,16 +62,9 @@ const Lighting = (() => {
     lctx.globalCompositeOperation = "source-over";
     lctx.clearRect(0, 0, W, H);
 
-    // Base darkness, then solid black over unexplored tiles.
+    // Base darkness (unexplored tiles are cut out below: they show the void).
     lctx.fillStyle = "rgba(6, 3, 10, 0.86)";
     lctx.fillRect(0, 0, W, H);
-    lctx.fillStyle = "#000";
-    const c0 = Math.floor(camX / T), r0 = Math.floor(camY / T);
-    for (let r = r0; r <= r0 + Math.ceil(H / T) + 1; r++) {
-      for (let c = c0; c <= c0 + Math.ceil(W / T) + 1; c++) {
-        if (!isExplored(c, r)) lctx.fillRect(c * T - camX, r * T - camY - 8, T, T + 8);
-      }
-    }
 
     // Cut light holes.
     lctx.globalCompositeOperation = "destination-out";
@@ -72,6 +79,9 @@ const Lighting = (() => {
     }
     // Keep darkness only where the level has pixels; the void stays clear.
     if (mask) { lctx.globalCompositeOperation = "destination-in"; lctx.drawImage(mask, -camX, -camY); }
+    lctx.globalCompositeOperation = "destination-out";
+    lctx.beginPath();
+    if (unexploredPath(lctx, camX, camY, W, H)) { lctx.fillStyle = "#000"; lctx.fill(); }
     ctx.drawImage(layer, 0, 0);
 
     // Warm glow from fire.
@@ -89,5 +99,5 @@ const Lighting = (() => {
     ctx.restore();
   }
 
-  return { reset, begin, add, reveal, isExplored, draw, setMask, maskSize: () => mask && [mask.width, mask.height] };
+  return { reset, begin, add, reveal, isExplored, draw, setMask, unexploredPath, maskSize: () => mask && [mask.width, mask.height] };
 })();

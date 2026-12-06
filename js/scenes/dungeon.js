@@ -617,6 +617,11 @@ const Dungeon = {
       if (e.dizzy > 0 && !e.dead && !(e.dying > 0)) Launch.drawDizzy(ctx, e, this.time, e.boss ? 40 : e instanceof Hero ? 27 : 21);
     }
     ctx.restore();
+    // Unexplored floor, walls and anything on them show the void until seen.
+    const cx = Math.round(this.camX), cy = Math.round(this.camY);
+    ctx.save(); ctx.beginPath();
+    if (Lighting.unexploredPath(ctx, cx, cy, W, H)) { ctx.clip(); Void.draw(ctx, this.camX, this.camY, this.time, W, H); }
+    ctx.restore();
     this.drawLights();
     this.drawHud();
     if (this.shop) Shop.draw(this);

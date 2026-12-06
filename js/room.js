@@ -134,8 +134,9 @@ const Room = (() => {
   //                                         rim corners wall_edge_bottom_left/right
   //   rims:  rock with floor left/right  -> wall_outer_mid_right / wall_outer_mid_left
   //   inner top corners: rim continues beside the face, capped by wall_outer_top_*
-  //   bottom edge: rock with floor above gets a lip along its top edge (no face),
-  //                inner bottom corners use the corner rows of wall_edge_bottom_*
+  //   bottom edge: rock with floor above gets one row of wall top (stone slabs in
+  //                the tileset's colors, ending in the wall_top_mid lip), so rooms
+  //                look closed off; inner bottom corners get a 5 px slice of it
   let pieces = [];
   function buildWalls() {
     pieces = [];
@@ -170,17 +171,14 @@ const Room = (() => {
             if (contR(c, r)) { add("wall_outer_mid_left", c, r); if (rock(c, r - 1)) add("wall_outer_top_left", c, r - 1); }
             if (contL(c, r)) { add("wall_outer_mid_right", c, r); if (rock(c, r - 1)) add("wall_outer_top_right", c, r - 1); }
           }
-          // Bottom edge of a room: lip along the top of rock that has floor above.
-          if (flr(c, r - 1)) {
-            if (L) add("wall_top_left", c, r, 0, -12);
-            if (R) add("wall_top_right", c, r, 0, -12);
-            if (!L && !R) add("wall_top_mid", c, r, 0, -12);
-          }
-          // Inner bottom corners: the side rim above turns into that lip.
-          if (rock(c, r - 1) && rock(c + 1, r) && flr(c + 1, r - 1))
-            add("wall_edge_bottom_left", c, r, 11, -12, [c * T + 11, r * T, 5, 4]);
-          if (rock(c, r - 1) && rock(c - 1, r) && flr(c - 1, r - 1))
-            add("wall_edge_bottom_right", c, r, -11, -12, [c * T, r * T, 5, 4]);
+          // Bottom edge of a room: a row of wall top on rock that has floor above
+          // (not on brick faces: a 1-thick wall already has its lip on the floor above).
+          if (flr(c, r - 1) && !face(c, r)) pieces.push({ n: "band", x: c * T, y: r * T, L, R, clip: null });
+          // Inner bottom corners: the side rim above runs into that row.
+          if (rock(c, r - 1) && rock(c + 1, r) && flr(c + 1, r - 1) && !flr(c, r - 1))
+            pieces.push({ n: "band", x: c * T, y: r * T, L: false, R: false, edgeAt: 11, clip: [c * T + 11, r * T, 5, T] });
+          if (rock(c, r - 1) && rock(c - 1, r) && flr(c - 1, r - 1) && !flr(c, r - 1))
+            pieces.push({ n: "band", x: c * T, y: r * T, L: false, R: false, edgeAt: 4, clip: [c * T, r * T, 5, T] });
         } else if (face(c, r + 1)) {
           add("wall_top_mid", c, r);   // 1-tall wall: lip drawn over the floor above it
         }
@@ -189,10 +187,28 @@ const Room = (() => {
   }
   function wallPieces() { return pieces; }
 
+  // One tile of wall top: two courses of stone slabs, then the tileset's lip.
+  // L / R: floor on that side (dark edge). edgeAt: x of a dark edge for corner slices.
+  const SEAM = "#222222", STONE = "#aa8d7a", HI = "#d3bfa9";
+  function drawBand(ctx, p) {
+    const { x, y } = p;
+    ctx.fillStyle = STONE; ctx.fillRect(x, y + 1, T, 11);
+    ctx.fillStyle = HI; ctx.fillRect(x, y + 4, T, 1); ctx.fillRect(x, y + 11, T, 1);
+    ctx.fillStyle = SEAM;
+    ctx.fillRect(x, y, T, 1); ctx.fillRect(x, y + 5, T, 1);              // floor edge, course seam
+    for (const sx of [4, 11]) ctx.fillRect(x + sx, y + 1, 1, 4);         // slab joints, upper course
+    for (const sx of [1, 8, 15]) ctx.fillRect(x + sx, y + 6, 1, 6);      // lower course
+    Sprites.draw(ctx, "wall_top_mid", x, y, { ax: 0, ay: 0 });           // lip
+    if (p.L) ctx.fillRect(x, y, 1, T);
+    if (p.R) ctx.fillRect(x + T - 1, y, 1, T);
+    if (p.edgeAt !== undefined) ctx.fillRect(x + p.edgeAt, y, 1, T);
+  }
+
   function drawWalls(ctx, time) {
     for (const p of pieces) {
       if (p.clip) { ctx.save(); ctx.beginPath(); ctx.rect(p.clip[0], p.clip[1], p.clip[2], p.clip[3]); ctx.clip(); }
-      Sprites.draw(ctx, p.n, p.x, p.y, { ax: 0, ay: 0 });
+      if (p.n === "band") drawBand(ctx, p);
+      else Sprites.draw(ctx, p.n, p.x, p.y, { ax: 0, ay: 0 });
       if (p.clip) ctx.restore();
     }
     for (const t of torches) {
