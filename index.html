@@ -2,20 +2,45 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Crawler</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>The Depths</title>
+<meta name="theme-color" content="#120d16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="The Depths">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
   /* Title font: Lilita One (SIL OFL), bundled in fonts/, never loaded from the internet. js/logo.js bakes it into pixel art. */
   @font-face { font-family: "Lilita One"; src: url("fonts/LilitaOne-Regular.ttf") format("truetype"); font-display: block; }
   html, body { margin: 0; height: 100%; background: #120d16; }
   body { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  /* Phones: no page scroll, zoom, text selection, long-press menu or tap flash. */
+  html, body { position: fixed; inset: 0; width: 100%; overscroll-behavior: none; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  /* On-screen touch controls: a full-window canvas above the game that never takes touches itself. */
+  #touch { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 5; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #120d16; color: #e8dcc8; font: 700 20px monospace;
+    align-items: center; justify-content: center; flex-direction: column; text-align: center; gap: 14px; }
+  #rotate b { color: #ffd23f; font-size: 26px; }
+  #rotate i { display: block; width: 46px; height: 74px; border: 4px solid #ffd23f; border-radius: 9px; animation: tilt 2.4s ease-in-out infinite; }
+  @keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  #fs { display: none; position: fixed; z-index: 6; width: 34px; height: 34px; padding: 0; border: 2px solid rgba(255,210,63,0.6);
+    border-radius: 8px; background: rgba(18,12,22,0.55); color: #ffd23f; font: 700 18px monospace; line-height: 1; cursor: pointer; }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<canvas id="touch"></canvas>
+<button id="fs" type="button" aria-label="Fullscreen">&#x26F6;</button>
+<div id="rotate"><i></i><b>Rotate your phone</b><span>The Depths is played in landscape</span></div>
 <script src="js/data.js"></script>
+<script src="js/perf.js"></script>
 <script src="js/sprites.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/input.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/room.js"></script>

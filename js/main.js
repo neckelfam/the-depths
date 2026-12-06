@@ -19,19 +19,35 @@ function spriteList() {
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const real = now - last, dt = Math.min(0.05, real / 1000); last = now;
   try {
+    // Touch controls are live only while the dungeon is really being played (menus use taps).
+    const D = Game.scene === Dungeon;
+    Touch.playing = D && !Pause.active && !Dungeon.shop && !(Dungeon.over > 0) && !Game.portrait;
+    if (Touch.playing) Touch.reload = !!Touch.heroInfo().reload;
+    if (D && Game.portrait) Pause.auto = true;                 // portrait: "Rotate your phone" screen, game paused
+    if (Touch.playing) Perf.sample(real);                      // frame time -> automatic low-detail mode
     Input.update();
     Game.scene.update(dt);
     Sound.update(Pause.active ? 0 : dt);   // music crossfade freezes while paused
     ctx.imageSmoothingEnabled = false;
     Game.scene.draw();
+    Touch.draw();
   } catch (e) {
     console.error(e);
     showCrash(e);
     return;                       // stop the loop; refresh the page to restart
   }
   requestAnimationFrame(frame);
+}
+
+// Install as an app / load fast: sw.js caches the game files (see the notes at the top of sw.js).
+// Skipped on file:// and in tests. The page keeps working if registration fails.
+function registerServiceWorker() {
+  try {
+    if (typeof navigator === "undefined" || !navigator.serviceWorker || typeof location === "undefined" || !/^https?:/.test(location.protocol)) return;
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(e => console.warn("Service worker not registered:", e));
+  } catch (e) { console.warn("Service worker not registered:", e); }
 }
 
 // Show the error on screen with the file and line it came from.
@@ -50,6 +66,8 @@ text("Loading...", W / 2, H / 2);
 const fontReady = typeof document !== "undefined" && document.fonts && document.fonts.load
   ? Promise.all([document.fonts.load('66px "Lilita One"'), document.fonts.load('20px "Lilita One"')]).catch(() => {})
   : Promise.resolve();
+Touch.init(); fit();
+registerServiceWorker();
 Promise.all([Sprites.preload(spriteList()), fontReady]).then(() => {
   setScene(Splash);
   requestAnimationFrame(frame);

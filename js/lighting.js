@@ -40,10 +40,14 @@ const Lighting = (() => {
     if (painted.has(key)) return;
     painted.add(key); paints++;
     const fx = x / FOG_SCALE, fy = y / FOG_SCALE, fr = r / FOG_SCALE;
-    const g = fctx.createRadialGradient(fx, fy, Math.max(0, (r - FEATHER) / FOG_SCALE), fx, fy, fr);
-    g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)");
     fctx.globalCompositeOperation = "destination-out";
-    fctx.fillStyle = g; fctx.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+    if (typeof Perf !== "undefined" && Perf.low) {          // low detail: a plain disc, no feathered edge (cheaper)
+      fctx.fillStyle = "#000"; fctx.beginPath(); fctx.arc(fx, fy, fr * 0.92, 0, Math.PI * 2); fctx.fill();
+    } else {
+      const g = fctx.createRadialGradient(fx, fy, Math.max(0, (r - FEATHER) / FOG_SCALE), fx, fy, fr);
+      g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)");
+      fctx.fillStyle = g; fctx.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+    }
     fctx.globalCompositeOperation = "source-over";
   }
 
@@ -109,8 +113,14 @@ const Lighting = (() => {
 
     // Cut light holes.
     lctx.globalCompositeOperation = "destination-out";
+    const low = typeof Perf !== "undefined" && Perf.low;
     for (const l of lights) {
       const x = l.x - camX, y = l.y - camY;
+      if (x + l.r < 0 || y + l.r < 0 || x - l.r > W || y - l.r > H) continue;      // off screen: nothing to cut
+      if (low) {                                              // low detail: a flat disc instead of a gradient
+        lctx.fillStyle = `rgba(0,0,0,${l.i * 0.8})`; lctx.beginPath(); lctx.arc(x, y, l.r * 0.8, 0, Math.PI * 2); lctx.fill();
+        continue;
+      }
       const g = lctx.createRadialGradient(x, y, 0, x, y, l.r);
       g.addColorStop(0, `rgba(0,0,0,${l.i})`);
       g.addColorStop(0.55, `rgba(0,0,0,${l.i * 0.7})`);
@@ -122,7 +132,8 @@ const Lighting = (() => {
     if (mask) { lctx.globalCompositeOperation = "destination-in"; lctx.drawImage(mask, -camX, -camY); }
     ctx.drawImage(layer, 0, 0);
 
-    // Warm glow from fire.
+    // Warm glow from fire (skipped in low detail).
+    if (low) return;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     for (const l of lights) {

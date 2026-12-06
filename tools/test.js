@@ -18,6 +18,8 @@ const env = {
   document: { getElementById: canvas, createElement: canvas },
   Image: function () { this.complete = true; this.naturalWidth = 16; this.naturalHeight = 16; }
 };
+env.__stamp = require("./stamp-sw.js");
+env.__readBytes = f => fs.readFileSync(path.join(ROOT, f));
 env.__read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
 env.__exists = f => fs.existsSync(path.join(ROOT, f));
 env.__frames = fs.readdirSync(path.join(ROOT, "dt2/0x72_DungeonTilesetII_v1.7/frames")).map(f => f.replace(/\.png$/, ""))
@@ -866,7 +868,193 @@ const steps = [
        for (const k of Object.keys(JSON.parse(saved))) B[k] = JSON.parse(saved)[k];
        Input.update(); Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon);
      } }`],
+  ["touch device: floating stick, buttons (hold, cooldown, reload only for rangers), pause, hide on keyboard/controller", `{
+     const T = Touch, savedAvail = T.available, realGet = Input.get;
+     try {
+       T.available = false; T.hidden = false; T.releaseAll(); Input.update();
+       if (Input.get("touch")) throw new Error("the touch device exists without a touch screen");
+       if (!Input.devices().includes("touch")) throw new Error("touch is not in the device list");
+       T.available = true; T.playing = true; T.reload = false; T.relayout(); Input.update();
+       if (!Input.get("touch")) throw new Error("no touch device on a touch screen");
+       const B = T.layout(800, 360, { t: 0, r: 0, b: 0, l: 0 }); T.buttons = B;
+       // Floating stick: appears where the thumb lands (left half), analog, with a dead zone.
+       T.touchStart(1, 120, 250); if (!T.stick || T.stick.bx !== 120 || T.stick.by !== 250) throw new Error("the stick did not appear where the thumb landed");
+       T.touchMove(1, 120 + B.stickR * 0.05, 250); Input.update(); if (Input.get("touch").x !== 0) throw new Error("no dead zone");
+       T.touchMove(1, 120 + B.stickR, 250); Input.update(); let i = Input.get("touch"); if (!(i.x > 0.99 && Math.abs(i.y) < 0.01)) throw new Error("full right is not x=1: " + JSON.stringify([i.x, i.y]));
+       T.touchMove(1, 120 + B.stickR * 3, 250 - B.stickR * 3); Input.update(); i = Input.get("touch");
+       if (Math.hypot(i.x, i.y) > 1.001 || !(i.x > 0 && i.y < 0)) throw new Error("the stick does not clamp / point up-right: " + JSON.stringify([i.x, i.y]));
+       T.touchMove(1, 120 + B.stickR * 0.5, 250); Input.update(); i = Input.get("touch"); if (!(i.x > 0.2 && i.x < 0.8)) throw new Error("half way is not analog: " + i.x);
+       // Two thumbs: Attack is held (repeats) while the stick is used; Ability is an edge.
+       T.touchStart(2, B.attack.x, B.attack.y); Input.update(); i = Input.get("touch");
+       if (!i.attack || !i.attackPressed || !(i.x > 0.2)) throw new Error("attack while moving failed");
+       Input.update(); i = Input.get("touch"); if (!i.attack || i.attackPressed) throw new Error("attack is not held");
+       T.touchStart(3, B.skill.x, B.skill.y); Input.update(); if (!Input.get("touch").skillPressed) throw new Error("the ability button did nothing");
+       T.touchEnd(3); T.touchEnd(2); Input.update(); if (Input.get("touch").attack || Input.get("touch").skill) throw new Error("buttons stuck after release");
+       T.touchEnd(1); Input.update(); if (T.stick || Input.get("touch").x !== 0) throw new Error("the stick stayed after release");
+       // Reload only exists for the ranger.
+       T.touchStart(4, B.start.x, B.start.y); Input.update(); if (Input.get("touch").start) throw new Error("reload works for a non-ranger"); T.touchEnd(4);
+       T.reload = true; T.touchStart(5, B.start.x, B.start.y); Input.update(); if (!Input.get("touch").startPressed) throw new Error("reload does not work for a ranger"); T.touchEnd(5);
+       // Pause corner button; a touch on the right half that misses every button does not start a stick.
+       T.touchStart(6, B.pause.x, B.pause.y); Input.update(); if (!Input.get("touch").pausePressed) throw new Error("pause button did nothing"); T.touchEnd(6);
+       T.touchStart(7, 790, 20 + 160); if (T.stick) throw new Error("the right half started a stick"); T.touchEnd(7);
+       // Menus: when not playing, touches become taps in game coordinates and move nothing.
+       T.playing = false; T.takeTaps(); T.touchStart(8, 240, 100); const taps = T.takeTaps();
+       if (taps.length !== 1 || taps[0].x !== 240 || taps[0].y !== 100) throw new Error("tap not recorded: " + JSON.stringify(taps));
+       if (T.stick || Input.get("touch").attack) throw new Error("a menu tap moved the hero"); T.touchEnd(8);
+       // The controls hide when a keyboard or a controller is used, and come back on touch.
+       T.playing = true; T.touchStart(9, 100, 200); T.useOther(); if (T.visible() || T.stick || T.state.x !== 0) throw new Error("controls not hidden/released on keyboard use");
+       T.touchStart(10, 100, 200); if (!T.visible()) throw new Error("a touch did not bring the controls back"); T.touchEnd(10);
+       const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) }, gp = navigator.getGamepads;
+       navigator.getGamepads = () => [pad]; Input.update(); pad.buttons[0].pressed = true; Input.update(); navigator.getGamepads = gp;
+       if (T.visible()) throw new Error("a controller button did not hide the touch controls"); pad.buttons[0].pressed = false; Input.update();
+       // Drawing (overlay) works with and without a hero.
+       T.hidden = false; T.draw(); T.touchStart(11, 100, 200); T.draw();
+       // Layout fits phones: everything inside the screen (with insets), nothing overlapping.
+       for (const [w, h, ins] of [[667, 375, { t: 0, r: 0, b: 0, l: 0 }], [812, 375, { t: 0, r: 44, b: 21, l: 44 }], [932, 430, { t: 0, r: 47, b: 21, l: 47 }], [568, 320, { t: 0, r: 0, b: 0, l: 0 }], [1024, 768, { t: 20, r: 0, b: 20, l: 0 }]]) {
+         const L = T.layout(w, h, ins), list = [L.attack, L.skill, L.start, L.pause];
+         for (const b of list) if (b.x - b.r < ins.l || b.x + b.r > w - ins.r || b.y - b.r < ins.t || b.y + b.r > h - ins.b) throw new Error("a button is off screen on " + w + "x" + h + " " + JSON.stringify(b));
+         for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) if (Math.hypot(list[a].x - list[b].x, list[a].y - list[b].y) < list[a].r + list[b].r) throw new Error("buttons overlap on " + w + "x" + h);
+         if (!(L.attack.r > L.skill.r && L.skill.r > L.pause.r)) throw new Error("Attack should be the biggest button");
+         if (L.stickMaxX !== w / 2) throw new Error("the stick area is not the left half");
+       }
+     } finally { T.touchEnd(1); T.touchEnd(11); T.releaseAll(); T.available = savedAvail; T.hidden = false; T.playing = false; T.reload = false; T.takeTaps(); Input.get = realGet; Input.update(); }
+   }`],
+  ["touch menus: tap to join, change hero and class, ready; shop and pause menus work with taps", `{
+     const T = Touch, savedAvail = T.available;
+     try {
+       T.available = true; T.hidden = false; T.playing = false;
+       Game.players = []; setScene(Lobby); const L = Lobby, px = i => L.panelX(i) + L.PW / 2;
+       const texts = [], ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); L.draw(); delete ctx.fillText;
+       if (!texts.some(s => s === "TAP HERE")) throw new Error("the lobby does not say TAP HERE on a touch screen");
+       L.tap({ x: px(1), y: 120 }); if (Game.players.length !== 1 || Game.players[0].device !== "touch") throw new Error("tapping a panel did not join as Touch");
+       L.tap({ x: px(2), y: 120 }); if (Game.players.length !== 1) throw new Error("one phone joined twice");
+       const p = Game.players[0], look0 = p.look, cls0 = p.cls, i = Game.players.indexOf(p), x = L.panelX(i);
+       L.tap({ x: x + L.PW - 10, y: L.PY + 56 }); if (p.look === look0) throw new Error("the right hero arrow did nothing");
+       L.tap({ x: x + 10, y: L.PY + 56 }); if (p.look !== look0) throw new Error("the left hero arrow did not go back");
+       L.tap({ x: x + L.PW - 10, y: L.PY + 100 }); if (p.cls === cls0) throw new Error("the class arrow did nothing");
+       L.tap({ x: x + L.PW / 2, y: L.PY + L.PH - 8 }); if (!p.ready) throw new Error("tapping Ready did not ready up");
+       L.tap({ x: x + L.PW - 10, y: L.PY + 56 }); if (p.look !== look0) throw new Error("hero changed while ready");
+       L.tap({ x: x + L.PW / 2, y: L.PY + L.PH - 8 }); if (p.ready) throw new Error("tapping Ready again did not undo it");
+       texts.length = 0; ctx.fillText = s => texts.push(String(s)); L.draw(); delete ctx.fillText;
+       if (!texts.some(s => s === "TAP: READY")) throw new Error("no TAP: READY bar");
+       L.tap({ x: W - 40, y: 250 }); if (!Controls.active || Controls.TABS[Controls.tab].kind !== "touch") throw new Error("the Controls chip did not open the touch page"); Controls.draw();
+       T.takeTaps(); T.taps.push({ x: 20 + 8 + 106 + 40, y: 14 + 22 }); Controls.update(1 / 60, []); if (Controls.TABS[Controls.tab].kind !== "kb2") throw new Error("tapping a tab did not switch");
+       T.taps.push({ x: 20 + 440 - 30, y: 14 + 244 - 10 }); Controls.update(1 / 60, []); if (Controls.active) throw new Error("tapping Close did not close the page");
+       L.tap({ x: x + L.PW - 6, y: L.PY + 6 }); if (Game.players.length !== 0) throw new Error("the x did not leave");
+       // Shop: tap an item to buy it, tap Continue to be ready.
+       Game.players = [{ device: "touch", look: "knight_m", cls: "warrior", ready: true }, { device: "kb1", look: "elf_f", cls: "ranger", ready: true }];
+       setScene(Dungeon); Dungeon.level = 0; Dungeon.nextLevel(); const h = Dungeon.heroes[0]; h.gold = 500; h.hp = 1;
+       Shop.open(Dungeon); const sl = Shop.layout(Dungeon), sx = sl.x0 + sl.pw / 2, itemY = k => sl.y + 50 + k * 30;
+       const maxHp = h.maxHp; T.taps.push({ x: sx, y: itemY(0) }); Shop.update(Dungeon);
+       if (h.maxHp !== maxHp + 2 || h.gold >= 500) throw new Error("tapping the health item did not buy it");
+       T.taps.push({ x: sx, y: itemY(3) }); Shop.update(Dungeon); if (!Dungeon.shop || !Dungeon.shop.ready[0]) throw new Error("tapping Continue did not ready up");
+       T.taps.push({ x: sx, y: sl.y + 160 }); Shop.update(Dungeon); if (Dungeon.shop.ready[0]) throw new Error("tapping Ready did not undo");
+       Dungeon.draw(); Dungeon.shop = null;
+       // Pause menu: tap items, outside = resume, Detail cycles, Quit asks first.
+       Pause.reset(); Pause.open(null); const w = 200, y0 = 55, by = y0 + 26, ix = W / 2, iy = k => by - 9 + k * 20 + 8;
+       const mode0 = Perf.mode; T.taps.push({ x: ix, y: iy(3) }); Pause.update(Dungeon);
+       if (Perf.mode === mode0) throw new Error("tapping Detail did not change it"); while (Perf.mode !== mode0) Perf.cycle();
+       T.taps.push({ x: ix, y: iy(0) }); Pause.update(Dungeon); if (Pause.active) throw new Error("tapping Resume did not resume");
+       Pause.open(null); T.taps.push({ x: 10, y: 10 }); Pause.update(Dungeon); if (Pause.active) throw new Error("tapping outside did not resume");
+       Pause.open(null); T.taps.push({ x: ix, y: iy(4) }); Pause.update(Dungeon); if (Pause.screen !== "confirm") throw new Error("tapping Quit did not ask");
+       T.taps.push({ x: ix, y: by + 41 + 8 }); Pause.update(Dungeon); if (Pause.screen !== "menu" || Game.scene === Lobby) throw new Error("No did not cancel");
+       Pause.sel = 4; Pause.choose(); T.taps.push({ x: ix, y: by + 41 + 18 + 8 }); Pause.update(Dungeon);
+       if (Game.scene !== Lobby || Pause.active) throw new Error("Yes did not quit to the lobby");
+       // Splash: a tap continues.
+       setScene(Splash); Splash.t = 1; T.taps.push({ x: 5, y: 5 }); Splash.update(1 / 60); if (Game.scene !== Lobby) throw new Error("a tap did not leave the splash");
+     } finally { T.available = savedAvail; T.takeTaps(); Controls.close(); Pause.reset(); Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); }
+   }`],
+  ["screen: portrait check, non-integer fit on small screens, safe-area insets, rotate screen, no scrolling or zoom", `{
+     if (!isPortrait(400, 800) || isPortrait(800, 400) || isPortrait(500, 500)) throw new Error("isPortrait is wrong");
+     if (fitScale(1920, 1080, false) !== 3) throw new Error("a big desktop window should use whole numbers: " + fitScale(1920, 1080, false));
+     const s = fitScale(800, 360, true); if (!(s > 1.3 && s < 1.33)) throw new Error("a phone should scale by 360/272, got " + s);
+     const small = fitScale(560, 400, false); if (Math.floor(small) === small && small !== 1) throw new Error("a small window should allow non-integer scale: " + small);
+     if (!(fitScale(300, 150, true) >= 0.5)) throw new Error("scale too small");
+     const html = __read("index.html"), g = __read("js/game.js");
+     for (const bit of ["user-scalable=no", "maximum-scale=1", "viewport-fit=cover", "touch-action: none", "user-select: none", "-webkit-touch-callout: none", "overscroll-behavior: none", 'id="rotate"', "Rotate your phone", "manifest.webmanifest", "apple-touch-icon", "theme-color"])
+       if (!html.includes(bit)) throw new Error("index.html is missing: " + bit);
+     if (!g.includes("env(safe-area-inset-top")) throw new Error("no safe-area insets in game.js");
+     const saved = [innerWidth, innerHeight, Touch.available];
+     try {
+       this.innerWidth = 400; this.innerHeight = 800; Touch.available = true; fit();
+       if (!Game.portrait) throw new Error("a portrait phone is not flagged");
+       this.innerWidth = 800; this.innerHeight = 400; fit(); if (Game.portrait) throw new Error("a landscape phone is flagged as portrait");
+       Touch.available = false; this.innerWidth = 400; this.innerHeight = 800; fit(); if (Game.portrait) throw new Error("a narrow desktop window must not show Rotate your phone");
+       const ins = readInsets(); if (!ins || typeof ins.t !== "number") throw new Error("readInsets returned " + JSON.stringify(ins));
+     } finally { this.innerWidth = saved[0]; this.innerHeight = saved[1]; Touch.available = saved[2]; fit(); }
+   }`],
+  ["detail mode: slow frames switch to low detail; manual toggle; low detail makes cheaper particles, lighting, fog and void", `{
+     const modeKeep = Perf.mode, store = {}; this.localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = String(v); } };
+     try {
+       Perf.mode = "auto"; Perf.autoLow = false; Perf.slowT = 0; Perf.avg = 16.7;
+       for (let n = 0; n < 600; n++) Perf.sample(16.7); if (Perf.low) throw new Error("60 fps went to low detail");
+       for (let n = 0; n < 5; n++) Perf.sample(900); if (Perf.low || Perf.avg > 100) throw new Error("stalled frames were counted");
+       let frames = 0; while (!Perf.low && frames < 2000) { Perf.sample(45); frames++; }
+       if (!Perf.low) throw new Error("a steady 22 fps never switched to low detail");
+       if (frames / 22 < Perf.HOLD - 0.5 || frames > 400) throw new Error("switched after " + frames + " frames; expected about " + Perf.HOLD + " s");
+       if (!/Auto \\(low\\)/.test(Perf.label())) throw new Error("label does not show the auto switch: " + Perf.label());
+       // Manual: cycle Auto -> Low -> High -> Auto; High stays high no matter how slow, Low is low even when fast.
+       Perf.mode = "auto"; Perf.autoLow = false; if (Perf.cycle() !== "low" || !Perf.low) throw new Error("manual Low");
+       if (Perf.cycle() !== "high" || Perf.low) throw new Error("manual High"); Perf.autoLow = true; if (Perf.low) throw new Error("High must override the auto switch");
+       if (Perf.cycle() !== "auto") throw new Error("cycle did not wrap"); if (store["depths.detail.v1"] !== "auto") throw new Error("detail mode not saved");
+       Perf.mode = "low"; Perf.save(); Perf.mode = "auto"; Perf.load(); if (Perf.mode !== "low") throw new Error("detail mode not loaded");
+       // Low detail: fewer particles and a cheaper frame still draws.
+       Perf.mode = "high"; const hi = new Explosion(50, 50, 1, { r: 34 }).parts.length, dHi = new Dust(5, 5, 1).parts.length;
+       Perf.mode = "low"; const lo = new Explosion(50, 50, 1, { r: 34 }).parts.length, dLo = new Dust(5, 5, 1).parts.length;
+       if (!(lo < hi / 2 && dLo < dHi)) throw new Error("low detail does not reduce particles: " + [lo, hi, dLo, dHi]);
+       Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon);
+       for (let n = 0; n < 30; n++) { Dungeon.update(1 / 60); Dungeon.draw(); }
+       Perf.mode = "high"; for (let n = 0; n < 10; n++) { Dungeon.update(1 / 60); Dungeon.draw(); }
+     } finally { Perf.mode = modeKeep; Perf.autoLow = false; Perf.slowT = 0; this.localStorage = undefined; }
+   }`],
+  ["phone audio: the first tap unlocks sound (touchend, click, pointerup), music resumes", `{
+     const src = __read("js/sound.js");
+     for (const ev of ["pointerdown", "pointerup", "touchend", "click"]) if (!src.includes('"' + ev + '"')) throw new Error("sound is not unlocked by " + ev);
+     if (!src.includes("ac.resume()") || !src.includes("createBuffer(1, 1")) throw new Error("no resume / silent-buffer unlock for iOS");
+     if (typeof Sound.unlock !== "function") throw new Error("Sound.unlock missing"); Sound.unlock();
+   }`],
+  ["install as an app: manifest, icons, service worker (cached core files, network-first code, versioned)", `{
+     const m = JSON.parse(__read("manifest.webmanifest"));
+     if (m.name !== "The Depths" || m.orientation !== "landscape" || m.background_color !== "#120d16" || m.theme_color !== "#120d16") throw new Error("manifest basics wrong: " + JSON.stringify(m).slice(0, 120));
+     if (!(m.display === "fullscreen" || m.display === "standalone") || !m.start_url || !m.scope) throw new Error("manifest display/start_url/scope");
+     for (const sz of ["192x192", "512x512"]) if (!m.icons.some(i => i.sizes === sz && i.type === "image/png")) throw new Error("no " + sz + " icon");
+     if (!m.icons.some(i => i.purpose === "maskable")) throw new Error("no maskable icon");
+     for (const f of m.icons.map(i => i.src).concat(["icons/apple-touch-icon.png"])) { const b = __readBytes(f); if (b[0] !== 0x89 || b[1] !== 0x50 || b.readUInt32BE(16) < 100) throw new Error(f + " is not a real PNG"); }
+     if (__readBytes("icons/icon-512.png").readUInt32BE(16) !== 512 || __readBytes("icons/icon-192.png").readUInt32BE(16) !== 192) throw new Error("icon sizes do not match their names");
+     // Versioning: sw.js carries a hash of the core files; a changed game file without re-stamping fails here.
+     const cur = __stamp.current(); if (cur.block !== __stamp.block()) throw new Error("sw.js is stale: run  node tools/stamp-sw.js  (it changes VERSION so phones fetch the new files)");
+     const core = __stamp.files(); for (const f of ["index.html", "manifest.webmanifest", "js/touch.js", "js/main.js", "fonts/LilitaOne-Regular.ttf"]) if (!core.includes(f)) throw new Error("not precached: " + f);
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
-for (const [label, code] of steps) if (!run(label, code)) process.exit(1);
-console.log("\nAll checks passed.");
+
+// Runs sw.js against fakes (async, so it lives outside the vm steps): install caches the core files,
+// activate deletes old cache versions, fetch skips range requests and other origins.
+async function serviceWorkerStep() {
+  const read = f => fs.readFileSync(path.join(ROOT, f), "utf8"), stamp = require("./stamp-sw.js"), core = stamp.files();
+     // Run sw.js against fakes: install caches the core files, activate deletes old versions, fetch skips ranges / other origins.
+     const listeners = {}, stores = { "depths-old": {}, "other-app": {} }, fetched = [];
+     const swEnv = { URL, Request: function (u, o) { this.url = u; this.opts = o; }, Response: function (b, o) { this.body = b; this.status = (o && o.status) || 200; this.ok = this.status < 300; this.clone = () => this; },
+       self: { addEventListener: (n, f) => { listeners[n] = f; }, location: { origin: "https://x.test" }, skipWaiting: () => Promise.resolve(), clients: { claim: () => Promise.resolve() } },
+       caches: { open: name => Promise.resolve({ add: r => { (stores[name] = stores[name] || {})[r.url] = 1; return Promise.resolve(); }, put: () => Promise.resolve() }),
+                 keys: () => Promise.resolve(Object.keys(stores)), delete: k => { delete stores[k]; return Promise.resolve(true); }, match: () => Promise.resolve(undefined) },
+       fetch: u => { fetched.push(u); return Promise.resolve({ ok: true, status: 200, clone() { return this; } }); }, setTimeout, clearTimeout, console };
+     vm.createContext(swEnv); vm.runInContext(read("sw.js"), swEnv, { filename: "sw.js" });
+     const wait = []; listeners.install({ waitUntil: p => wait.push(p) }); listeners.activate({ waitUntil: p => wait.push(p) });
+     let responded = 0; const fe = (url, method, headers) => listeners.fetch({ request: { url, method: method || "GET", mode: "cors", headers: { has: h => !!(headers && headers[h]) } }, respondWith: () => { responded++; } });
+     fe("https://x.test/js/main.js"); fe("https://x.test/music.ogg", "GET", { range: 1 }); fe("https://other.test/a.js"); fe("https://x.test/a.js", "POST");
+     if (responded !== 1) throw new Error("sw handled " + responded + " requests; expected only the normal same-origin GET");
+     await Promise.all(wait); {
+       const cacheName = Object.keys(stores).find(k => k.startsWith("depths-") && k !== "depths-old");
+       if (!cacheName || cacheName === "depths-unstamped") throw new Error("cache not named after the stamped VERSION: " + Object.keys(stores));
+       if (Object.keys(stores[cacheName]).length !== core.length) throw new Error("install cached " + Object.keys(stores[cacheName]).length + " of " + core.length + " core files");
+       if (stores["depths-old"]) throw new Error("the old cache version was not deleted"); if (!stores["other-app"]) throw new Error("another app's cache was deleted");
+     }
+}
+
+(async () => {
+  for (const [label, code] of steps) if (!run(label, code)) process.exit(1);
+  try { await serviceWorkerStep(); console.log("OK    service worker: installs the core files, drops old caches, skips range / cross-origin requests"); }
+  catch (e) { console.log("FAIL  service worker"); console.log("      " + e.message); process.exit(1); }
+  console.log("\nAll checks passed.");
+})();

@@ -70,6 +70,7 @@ const Void = (() => {
   function draw(ctx, camX, camY, time, W, H) {
     if (!layers) build(W, H);
     ctx.drawImage(layers.haze, 0, 0);
+    if (typeof Perf !== "undefined" && Perf.low) { blitTile(ctx, layers.far, camX * 0.15 + time * 0.8, camY * 0.15, W, H); return; }   // low detail: haze + far stars only
     blitTile(ctx, layers.clouds, camX * 0.08 + time * 2, camY * 0.08 + time * 0.6, W, H);
     blitTile(ctx, layers.far, camX * 0.15 + time * 0.8, camY * 0.15, W, H);
     blitTile(ctx, layers.near, camX * 0.3 + time * 1.2, camY * 0.3, W, H);

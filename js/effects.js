@@ -10,7 +10,7 @@ class Explosion {
     this.opts = opts;
     if (!opts.silent) Sound.play(this.r > 24 ? "boomBig" : "boom", this);
     this.t = 0; this.dur = 0.4; this.hit = false; this.removed = false;
-    this.parts = Array.from({ length: Math.round(this.r * 0.8) }, () => {
+    this.parts = Array.from({ length: Math.round(this.r * (typeof Perf !== "undefined" && Perf.low ? 0.3 : 0.8)) }, () => {
       const a = Math.random() * Math.PI * 2, s = (30 + Math.random() * 70) * this.r / 20;
       return { x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s };
     });
@@ -63,7 +63,7 @@ class Ring {
 class Dust {
   constructor(x, y, dir) {
     this.x = x; this.y = y; this.t = 0; this.dur = 0.45; this.removed = false;
-    this.parts = Array.from({ length: 6 }, (_, i) => ({
+    this.parts = Array.from({ length: typeof Perf !== "undefined" && Perf.low ? 3 : 6 }, (_, i) => ({
       x: x + (Math.random() - 0.5) * 8, y: y - Math.random() * 2,
       vx: dir * (10 + Math.random() * 18) + (Math.random() - 0.5) * 14, vy: -(4 + Math.random() * 9),
       s: Math.random() < 0.4 ? 2 : 1

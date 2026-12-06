@@ -4,7 +4,8 @@ const Splash = {
   enter() { this.t = 0; Sound.music("explore"); },
   update(dt) {
     this.t += dt;
-    const pressed = Input.devices().some(d => { const i = Input.get(d); return i && (i.attackPressed || i.startPressed); });
+    const tapped = Touch.takeTaps().length > 0;             // a tap also unlocks the audio on phones (js/sound.js)
+    const pressed = tapped || Input.devices().some(d => { const i = Input.get(d); return i && (i.attackPressed || i.startPressed); });
     if (this.t > 9 || (this.t > 0.6 && pressed)) setScene(Lobby);
   },
   draw() {

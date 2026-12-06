@@ -67,6 +67,27 @@ game also pauses when the browser tab loses focus or a controller in use disconn
 (reconnect it and press A).
 **Shop:** up/down to choose, attack to buy.
 
+## Phones (one player per phone)
+
+Open the game's address on a phone (landscape). On a touch screen the on-screen controls appear
+in game: a floating joystick on the left half (it appears where your thumb lands), and on the right a
+big **Attack** button (hold to repeat), **Ability** (a ring fills as the cooldown ends), **Reload**
+(rangers only) and a small **Pause** button in the top-right corner. Touch is its own player device
+("Touch"): in the lobby tap an empty panel to join, tap the arrows to change hero and class, tap the bar
+at the bottom to get ready. The shop and the pause menu work with taps too. The controls hide when a
+keyboard or controller is used and come back when you touch the screen. The Controls page has a
+**Touch** tab showing the layout. In portrait you get a "Rotate your phone" screen.
+
+- **Install as an app:** add the page to the home screen (Chrome: menu > Install app; Safari: Share >
+  Add to Home Screen). It opens full screen in landscape. The service worker (`sw.js`) caches the game
+  files; code is fetched from the network first, so pushed updates arrive on the next launch. Install and the
+  service worker need **https** (or localhost); over plain `http://<lan-ip>` the game still runs in the browser.
+- **Fullscreen button:** shown where the browser supports it (not on iPhone Safari; use Add to Home Screen there).
+- **Low detail:** if the frame rate stays low the game switches itself to low detail (fewer particles,
+  flatter lighting). Pause menu > **Detail** cycles Auto / Low / High.
+- **After changing game files** run `node tools/stamp-sw.js` (it changes the cache version in `sw.js`); the test
+  checks it. `python3 tools/icon.py` redraws the icons.
+
 ## Testing
 
 ```

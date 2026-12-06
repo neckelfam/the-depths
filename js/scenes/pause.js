@@ -8,7 +8,8 @@ const Pause = {
 
   reset() { Controls.close(); if (this.active) Sound.pause(false); this.active = false; this.reason = null; this.auto = false; },
 
-  items() { return ["Resume", "Controls", "Sound: " + (Sound.isMuted() ? "Off" : "On"), "Quit to lobby"]; },
+  items() { return ["Resume", "Controls", "Sound: " + (Sound.isMuted() ? "Off" : "On"), Perf.label(), "Quit to lobby"]; },
+  QUIT: 4,
 
   devices() { return Game.players.map(p => p.device); },
   missing() { return this.devices().filter(d => d.startsWith("pad") && !Input.get(d)); },
@@ -33,6 +34,8 @@ const Pause = {
     this.t += 1 / 60;
     const present = devs.filter(dev => Input.get(dev));
     if (Controls.active) { Controls.update(1 / 60, present); return true; }   // rebinding page is open
+    for (const t of Touch.takeTaps()) this.tap(t);
+    if (!this.active || Controls.active) return true;
     const gone = this.missing().length > 0;
     if (this.reason === "disconnect" && !gone) {
       // Everybody is back: press A to continue.
@@ -44,7 +47,7 @@ const Pause = {
       const i = Input.get(dev);
       const back = i.skillPressed || i.pausePressed, ok = i.attackPressed, dy = (i.downPressed ? 1 : 0) - (i.upPressed ? 1 : 0);
       if (this.screen === "menu") {
-        if (dy) { this.sel = (this.sel + dy + 4) % 4; Sound.play("tick"); return true; }
+        if (dy) { const n = this.items().length; this.sel = (this.sel + dy + n) % n; Sound.play("tick"); return true; }
         if (back) { if (gone) Sound.play("deny"); else { this.close(); } return true; }
         if (ok) { this.actor = dev; this.choose(); return true; }
       } else if (this.screen === "confirm") {
@@ -59,12 +62,29 @@ const Pause = {
     return true;
   },
 
+  // Taps (phones): tap a menu item. Tapping outside the panel goes back (resume / cancel).
+  tap(t) {
+    const w = 200, h = 150, x = (W - w) / 2, y = 55, by = y + 26;
+    this.actor = "touch";
+    if (this.screen === "confirm") {
+      for (let i = 0; i < 2; i++) if (t.x >= x + 8 && t.x <= x + w - 8 && t.y >= by + 41 + i * 18 && t.y <= by + 57 + i * 18) {
+        this.confirmSel = i; if (i === 1) { this.close(); setScene(Lobby); } else this.screen = "menu"; return;
+      }
+      if (t.x < x || t.x > x + w || t.y < y || t.y > y + h) this.screen = "menu";
+      return;
+    }
+    const n = this.items().length;
+    for (let i = 0; i < n; i++) if (t.x >= x + 8 && t.x <= x + w - 8 && t.y >= by - 9 + i * 20 && t.y <= by + 7 + i * 20) { this.sel = i; this.choose(); return; }
+    if ((t.x < x || t.x > x + w || t.y < y || t.y > y + h) && !this.missing().length) { Sound.play("tick"); this.close(); }
+  },
+
   choose() {
     if (this.sel === 0) {
       // Can't resume while a controller is missing; the other players can still quit.
       if (this.missing().length) Sound.play("deny"); else { Sound.play("ready"); this.close(); }
     } else if (this.sel === 1) { Controls.open(this.actor); Sound.play("tick"); }
     else if (this.sel === 2) { Sound.toggleMute(); Sound.play("tick"); }
+    else if (this.sel === 3) { Perf.cycle(); Sound.play("tick"); }   // Detail: Auto / Low / High
     else { this.screen = "confirm"; this.confirmSel = 0; Sound.play("tick"); }
   },
 

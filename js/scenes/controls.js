@@ -5,10 +5,35 @@
 // action on that device, the two actions swap. Menu Confirm = Attack and Back = Ability.
 const Controls = {
   active: false, tab: 0, sel: 0, capturing: null, msg: "", msgT: 0, t: 0, escPrev: false,
-  TABS: [{ kind: "kb1", name: "Keyboard 1" }, { kind: "kb2", name: "Keyboard 2" }, { kind: "pad", name: "Controller" }],
+  TABS: [{ kind: "kb1", name: "Keyboard 1" }, { kind: "kb2", name: "Keyboard 2" }, { kind: "pad", name: "Controller" }, { kind: "touch", name: "Touch" }],
 
-  // Selectable rows: the 8 actions, then "reset".
-  rows: () => Input.ACTIONS.concat("reset"),
+  // Selectable rows: the 8 actions, then "reset". (The Touch tab only shows the layout.)
+  rows() { return this.TABS[this.tab].kind === "touch" ? [] : Input.ACTIONS.concat("reset"); },
+
+  // Taps (phones): a tab, a row, or Close. Returns true if the tap was used.
+  tap(t) {
+    if (this.capturing) return false;
+    const x = 20, y = 14, w = 440, h = 244;
+    if (t.x >= x + w - 62 && t.x <= x + w - 6 && t.y >= y + h - 18 && t.y <= y + h - 4) { this.close(); return true; }
+    if (t.y >= y + 16 && t.y <= y + 28) {
+      const i = Math.floor((t.x - (x + 8)) / 106);
+      if (i >= 0 && i < this.TABS.length && t.x - (x + 8) - i * 106 <= 102) { this.tab = i; this.sel = 0; Sound.play("tick"); return true; }
+    }
+    const rows = this.rows(), ly0 = y + 42, LH = 12;
+    if (rows.length && t.x >= x + 8 && t.x <= x + 190) {
+      const resetLine = 8 + 2 + (this.TABS[this.tab].kind === "pad" ? 2 : 0);
+      for (let k = 0; k < rows.length; k++) {
+        const ry = k < 8 ? ly0 + k * LH : ly0 + resetLine * LH + 2;
+        if (t.y >= ry - 8 && t.y <= ry + 3) {
+          this.sel = k; Sound.play("tick");
+          if (rows[k] === "reset") { Input.reset(this.TABS[this.tab].kind); this.say(this.TABS[this.tab].name + " reset to defaults"); }
+          else { this.capturing = { action: rows[k] }; Input.captureStart(this.TABS[this.tab].kind); }
+          return true;
+        }
+      }
+    }
+    return false;
+  },
 
   open(device) {
     this.active = true; this.capturing = null; this.msg = ""; this.msgT = 0; this.sel = 0; this.t = 0;
@@ -36,13 +61,23 @@ const Controls = {
       return;
     }
     if (escPressed) { this.close(); return; }
+    for (const t of Touch.takeTaps()) { this.tap(t); if (!this.active) return; }
     const rows = this.rows();
+    if (!rows.length) {                                         // Touch tab: nothing to pick, only switch tabs or leave
+      for (const dev of devs) {
+        const i = Input.get(dev);
+        if (!i) continue;
+        if (i.leftPressed || i.rightPressed) { this.tab = (this.tab + (i.rightPressed ? 1 : this.TABS.length - 1)) % this.TABS.length; Sound.play("tick"); return; }
+        if (i.skillPressed) { this.close(); return; }
+      }
+      return;
+    }
     for (const dev of devs) {
       const i = Input.get(dev);
       if (!i) continue;
       if (i.upPressed) { this.sel = (this.sel + rows.length - 1) % rows.length; Sound.play("tick"); return; }
       if (i.downPressed) { this.sel = (this.sel + 1) % rows.length; Sound.play("tick"); return; }
-      if (i.leftPressed || i.rightPressed) { this.tab = (this.tab + (i.rightPressed ? 1 : 2)) % this.TABS.length; Sound.play("tick"); return; }
+      if (i.leftPressed || i.rightPressed) { this.tab = (this.tab + (i.rightPressed ? 1 : this.TABS.length - 1)) % this.TABS.length; Sound.play("tick"); return; }
       if (i.skillPressed) { this.close(); return; }
       if (i.attackPressed) {
         if (rows[this.sel] === "reset") { Input.reset(kind); this.say(this.TABS[this.tab].name + " reset to defaults"); Sound.play("ready"); }
@@ -71,7 +106,9 @@ const Controls = {
       ctx.fillStyle = on ? "#ffd23f" : "#2a2230"; ctx.fillRect(tx, y + 16, 102, 12);
       text(t.name, tx + 51, y + 25, on ? "#120c16" : "#8c7d94", 7);
     });
-    text("◀ ▶", x + w - 22, y + 25, "#6b5d73", 7);
+    // A Close button for touch screens.
+    if (Touch.available) { ctx.fillStyle = "#2a2230"; ctx.fillRect(x + w - 62, y + h - 18, 56, 14); text("Close", x + w - 34, y + h - 8, "#ffd23f", 7); }
+    if (kind === "touch") { this.drawTouch(); if (this.msgT <= 0) text("Tap a tab to switch    Close: back", W / 2, y + h - 6, "#6b5d73", 6); return; }
 
     // Action list.
     const lx = x + 12, bx = x + 92, ly0 = y + 42, LH = 12;
@@ -114,6 +151,29 @@ const Controls = {
       text(pad ? "Press a button..." : "Press a key...", W / 2, H / 2 + 4, "#e8dcc8", 9);
       text(pad ? "B cancels" : "Esc cancels", W / 2, H / 2 + 18, "#8c7d94", 6);
     }
+  },
+
+  // The touch layout (js/touch.js): what is on the screen of a phone and what each part does.
+  drawTouch() {
+    const x = 20, y = 14, lx = x + 12;
+    [["Move", "Left thumb: a joystick appears"], ["Attack", "Big button, hold to repeat"], ["Ability", "Button; the ring fills when ready"],
+     ["Reload", "Rangers only"], ["Pause", "Small button, top right"], ["Fullscreen", "Button next to it (if supported)"]]
+      .forEach(([a, d], i) => { text(a, lx, y + 50 + i * 20, "#e8dcc8", 7, "left"); text(d, lx, y + 59 + i * 20, "#9fd6ff", 6, "left"); });
+    text("Menus: tap panels, arrows and buttons", lx, y + 178, "#8c7d94", 6, "left");
+    text("The controls hide when a keyboard or", lx, y + 194, "#6b5d73", 6, "left");
+    text("controller is used.  Not rebindable.", lx, y + 202, "#6b5d73", 6, "left");
+    // A phone in landscape.
+    const px = x + 226, py = y + 48, pw = 200, ph = 110;
+    ctx.fillStyle = "#1c1424"; ctx.fillRect(px, py, pw, ph); ctx.strokeStyle = "#8c7d94"; ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+    ctx.fillStyle = "rgba(255,210,63,0.12)"; ctx.fillRect(px + 4, py + 4, pw / 2 - 6, ph - 8);
+    const k = pw / 800, L = Touch.layout(800, 800 * ph / pw), sc = b => ({ x: b.x * k, y: b.y * k, r: b.r * k });   // a typical phone, scaled down
+    const B = { attack: sc(L.attack), skill: sc(L.skill), start: sc(L.start), pause: sc(L.pause) }, disc = (cx, cy, r, col, a) => { ctx.fillStyle = a; ctx.beginPath(); ctx.arc(px + cx, py + cy, r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = col; ctx.stroke(); };
+    disc(36, 70, 20, "#ffd23f", "rgba(18,12,22,0.5)"); disc(36, 70, 8, "#ffd23f", "rgba(18,12,22,0.8)");
+    text("MOVE", px + 36, py + 100, "#ffd23f", 6);
+    disc(B.attack.x, B.attack.y, B.attack.r, "#ffd23f", "rgba(18,12,22,0.5)"); text("ATTACK", px + B.attack.x, py + B.attack.y + 2, "#e8dcc8", 6);
+    disc(B.skill.x, B.skill.y, B.skill.r, "#ffd23f", "rgba(18,12,22,0.5)"); text("ABILITY", px + B.skill.x, py + B.skill.y + 2, "#e8dcc8", 5);
+    disc(B.start.x, B.start.y, B.start.r, "#9fd6ff", "rgba(18,12,22,0.5)"); text("RELOAD", px + B.start.x, py + B.start.y + 2, "#e8dcc8", 5);
+    disc(B.pause.x, B.pause.y, Math.max(5, B.pause.r), "#ffd23f", "rgba(18,12,22,0.5)"); text("II", px + B.pause.x, py + B.pause.y + 2, "#e8dcc8", 6);
   },
 
   // A generic gamepad, drawn in code: sticks, D-pad, colored face buttons, bumpers, triggers, Select / Menu.

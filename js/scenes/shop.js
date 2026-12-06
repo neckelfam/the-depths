@@ -26,8 +26,30 @@ const Shop = {
     h.bought[key]++;
   },
 
+  // Buy the selected item, or get ready ("Continue").
+  activate(h, i, s) {
+    const it = this.items(h)[s.sel[i]];
+    if (it.key === "done") { s.ready[i] = true; Sound.play("ready"); }
+    else if (!it.disabled && h.gold >= it.cost) { h.gold -= it.cost; this.buy(h, it.key); Sound.play("buy"); }
+    else Sound.play("deny");
+  },
+
+  // Panel geometry (shared by drawing and taps): panel i, items at y + 50 + k * 30.
+  layout(d) { const pw = 112, gap = 6, n = d.heroes.length, x0 = (W - (pw * n + gap * (n - 1))) / 2; return { pw, x0, gap, y: 50 }; },
+
   update(d) {
     const s = d.shop;
+    // Taps (phones): tap an item of your panel to buy it, tap Continue to get ready (tap Ready to undo).
+    const L = this.layout(d);
+    for (const t of Touch.takeTaps()) {
+      const i = d.heroes.findIndex(h => h.p.device === "touch");
+      if (i < 0) continue;
+      const x = L.x0 + i * (L.pw + L.gap);
+      if (t.x < x || t.x > x + L.pw || t.y < L.y || t.y > L.y + 190) continue;
+      if (s.ready[i]) { if (t.y > L.y + 150) s.ready[i] = false; continue; }
+      const k = Math.floor((t.y - (L.y + 40)) / 30), items = this.items(d.heroes[i]);
+      if (k >= 0 && k < items.length) { s.sel[i] = k; this.activate(d.heroes[i], i, s); }
+    }
     d.heroes.forEach((h, i) => {
       const inp = Input.get(h.p.device);
       if (!inp) return;
@@ -35,12 +57,7 @@ const Shop = {
       const items = this.items(h);
       if (inp.upPressed) { s.sel[i] = (s.sel[i] + items.length - 1) % items.length; Sound.play("tick"); }
       if (inp.downPressed) { s.sel[i] = (s.sel[i] + 1) % items.length; Sound.play("tick"); }
-      if (inp.attackPressed) {
-        const it = items[s.sel[i]];
-        if (it.key === "done") { s.ready[i] = true; Sound.play("ready"); }
-        else if (!it.disabled && h.gold >= it.cost) { h.gold -= it.cost; this.buy(h, it.key); Sound.play("buy"); }
-        else Sound.play("deny");
-      }
+      if (inp.attackPressed) this.activate(h, i, s);
     });
     // A player whose controller is unplugged doesn't hold up the party.
     if (s.ready.every((r, i) => r || !Input.get(d.heroes[i].p.device))) { d.shop = null; d.nextLevel(); }
@@ -66,6 +83,6 @@ const Shop = {
       });
       if (s.ready[i]) text("Ready", x + pw / 2, y + 180, col, 9);
     });
-    text("Up/down to choose, attack to buy", W / 2, H - 8, "#8c7d94", 7);
+    text(Touch.available ? "Tap an item to buy it, Continue when done" : "Up/down to choose, attack to buy", W / 2, H - 8, "#8c7d94", 7);
   }
 };

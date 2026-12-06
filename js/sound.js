@@ -165,9 +165,21 @@ const Sound = (() => {
       startMusic();
     });
   }
+  // Phones: iOS Safari and Chrome on Android only allow audio from a real user gesture, and iOS only
+  // counts the END of a touch (touchend / click / pointerup), not its start. So every one of those
+  // tries to unlock, and a one-sample silent buffer is played to wake the audio output.
+  function unlock() {
+    init();
+    try {
+      if (ac && ac.state === "suspended") ac.resume();
+      if (ac && !unlock.done) { const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); unlock.done = true; }
+      if (tracks && !paused) for (const k in tracks) if (tracks[k].paused) tracks[k].play().catch(() => {});
+    } catch (e) { /* audio not available */ }
+  }
   if (typeof addEventListener !== "undefined") {
-    addEventListener("keydown", e => { init(); if (e.code === "KeyM") toggleMute(); });
-    addEventListener("pointerdown", init);
+    addEventListener("keydown", e => { unlock(); if (e.code === "KeyM") toggleMute(); });
+    for (const ev of ["pointerdown", "pointerup", "touchend", "click"]) addEventListener(ev, unlock, { passive: true });
+    if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", () => { if (!document.hidden && ac && ac.state !== "running") ac.resume().catch(() => {}); });
   }
 
   function listen(x, y) { listener = { x, y }; }
@@ -228,5 +240,5 @@ const Sound = (() => {
   // Credit line for the splash screen (empty until the pack is known).
   const credit = () => pack ? pack.credit : "";
 
-  return { play, listen, music, update, credit, pause, toggleMute, isMuted };
+  return { play, listen, music, update, credit, pause, toggleMute, isMuted, unlock };
 })();

@@ -1,6 +1,7 @@
 // Input devices: two keyboard layouts and up to four gamepads (Xbox layout).
 // What each action is bound to lives in a binding table (Input.bindings), not in the code below.
 // Defaults:
+//   Touch (phones): the device "touch" (js/touch.js) is not rebindable: a floating joystick and buttons.
 //   Gamepad: left stick / D-pad move, right stick aims, A or RT attack,
 //            B or RB ability, X reload, Menu (Start) pause.
 //   Keyboard: Escape or P pause (any keyboard player).
@@ -31,6 +32,7 @@ const Input = (() => {
   }
   if (typeof addEventListener !== "undefined") {
     addEventListener("keydown", e => {
+      if (typeof Touch !== "undefined" && Touch.available && !e.metaKey) Touch.useOther();   // a keyboard is in use: hide the touch controls
       keyDown(e.code, e.repeat);
       if (e.code.startsWith("Arrow") || e.code === "Space" || e.code === "Escape" || capture) e.preventDefault();
     });
@@ -38,8 +40,8 @@ const Input = (() => {
     addEventListener("blur", () => keys.clear());
   }
 
-  const kindOf = d => d === "kb1" || d === "kb2" ? d : "pad";
-  const DEVICES = ["kb1", "kb2", "pad0", "pad1", "pad2", "pad3"];
+  const kindOf = d => d === "kb1" || d === "kb2" || d === "touch" ? d : "pad";
+  const DEVICES = ["kb1", "kb2", "pad0", "pad1", "pad2", "pad3", "touch"];
   const state = {};
   const pads = () => (typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []) || [];
 
@@ -50,6 +52,11 @@ const Input = (() => {
   }
 
   function raw(d) {
+    if (d === "touch") {                       // on-screen controls (js/touch.js); only on devices with a touch screen
+      if (typeof Touch === "undefined" || !Touch.available) return null;
+      const t = Touch.state;
+      return { x: t.x, y: t.y, ax: 0, ay: 0, attack: t.attack, skill: t.skill, start: t.start, pause: t.pause, controls: false };
+    }
     const B = bindings[kindOf(d)];
     if (kindOf(d) !== "pad") {
       const down = a => B[a].some(c => keys.has(c)) ? 1 : 0;
@@ -83,6 +90,8 @@ const Input = (() => {
       r.upPressed = r.y < -0.5 && !(p.y < -0.5);
       r.downPressed = r.y > 0.5 && !(p.y > 0.5);
       state[d] = r;
+      // A controller button or stick moved: hide the touch controls.
+      if (d.startsWith("pad") && typeof Touch !== "undefined" && Touch.available && (r.attack || r.skill || r.start || r.pause || Math.abs(r.x) > 0.5 || Math.abs(r.y) > 0.5)) Touch.useOther();
     }
     // Waiting for a new controller button: the first one newly pressed (not one already held).
     if (capture && capture.kind === "pad") {
@@ -112,7 +121,7 @@ const Input = (() => {
   const LABELS = { up: "Move Up", down: "Move Down", left: "Move Left", right: "Move Right", attack: "Attack", skill: "Ability", start: "Reload", pause: "Pause" };
 
   // "Space", "A / RT": what an action is bound to right now. `kind` may also be a device name.
-  const describe = (kind, action) => bindings[kindOf(kind)][action].map(v => name(kindOf(kind), v)).join(" / ") || "-";
+  const describe = (kind, action) => kindOf(kind) === "touch" ? ({ attack: "Tap", skill: "Tap", start: "Tap", pause: "Tap" }[action] || "Stick") : bindings[kindOf(kind)][action].map(v => name(kindOf(kind), v)).join(" / ") || "-";
 
   // Bind `value` (key code / button number) to `action` on one device kind. If another action on
   // the same kind already uses it, the two actions swap. Returns { swapped: action | null }.
@@ -168,6 +177,7 @@ const Input = (() => {
     const stock = k => ["up", "down", "left", "right"].every(a => bindings[k][a].join() === DEFAULTS[k][a].join());
     if (d === "kb1") return "Keyboard 1 (" + (stock("kb1") ? "WASD" : "custom") + ")";
     if (d === "kb2") return "Keyboard 2 (" + (stock("kb2") ? "Arrows" : "custom") + ")";
+    if (d === "touch") return "Touch";
     return "Controller " + (+d.slice(3) + 1);
   }
 
