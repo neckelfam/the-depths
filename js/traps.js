@@ -1,5 +1,7 @@
 // Floor traps. The map chars live in the Room grid (they are walkable floor):
 //   R  trap door (red)    - drops a hero back to the start ladder, kills enemies
+//   Y  arrow plate (yellow) - click, short warning, then an arrow flies across
+//      the plate's row or column (the longer clear run) from the far wall
 // Traps.load() scans the Room after it loads; Traps.update(dt, world) runs them;
 // Traps.draw(ctx) draws them over the floor.
 const Traps = (() => {
@@ -12,6 +14,7 @@ const Traps = (() => {
       for (let c = 0; c < Room.width(); c++) {
         const ch = Room.tileAt(c, r);
         if (ch === "R") list.push({ kind: "door", c, r, x: c * T + 8, y: r * T + 8, t: -1 });
+        if (ch === "Y") list.push({ kind: "plate", c, r, x: c * T + 8, y: r * T + 8, cd: 0, warn: 0, shot: null });
       }
     }
   }
@@ -31,8 +34,51 @@ const Traps = (() => {
     return Math.max(0, 1 - (d.t - HOLD) / SHUT);
   }
 
+  // Line of fire for a plate: the longer clear run through it (row or column),
+  // starting at the far end. Returns { x, y, dx, dy } just inside the start wall.
+  function lineOfFire(p) {
+    const clear = (c, r) => !Room.solidAt(c * T + 8, r * T + 8);
+    const ends = (dc, dr) => {
+      let a = 0, b = 0;
+      while (clear(p.c - dc * (a + 1), p.r - dr * (a + 1))) a++;
+      while (clear(p.c + dc * (b + 1), p.r + dr * (b + 1))) b++;
+      return { a, b, len: a + b + 1 };
+    };
+    const hz = ends(1, 0), vt = ends(0, 1);
+    const useH = hz.len > vt.len || (hz.len === vt.len && Math.random() < 0.5);
+    const e = useH ? hz : vt, [dc, dr] = useH ? [1, 0] : [0, 1];
+    const fromLow = e.a > e.b || (e.a === e.b && Math.random() < 0.5);  // start at the far end
+    const k = fromLow ? -e.a : e.b, dir = fromLow ? 1 : -1;
+    const sc = p.c + dc * k, sr = p.r + dr * k;
+    // Horizontal arrows fly at body height; vertical ones down the tile's middle.
+    return { x: sc * T + 8 - dc * dir * 6, y: useH ? sr * T + 6 : sr * T + 8 - dr * dir * 6, dx: dc * dir, dy: dr * dir };
+  }
+
+  function updatePlate(p, dt, world) {
+    const G = GameData.traps;
+    p.cd = Math.max(0, p.cd - dt);
+    if (p.warn > 0) {
+      p.warn -= dt;
+      if (p.warn <= 0) {
+        p.warn = 0;
+        const s = p.shot;
+        world.hostile.push(new HostileShot("trapArrow", s.x, s.y, s.dx, s.dy,
+          { speed: G.arrowSpeed, heroDmg: G.arrowHeroDamage, dmg: G.arrowDamage + world.level, hurtsEnemies: true }));
+        Sound.play("whoosh", s);
+      }
+      return;
+    }
+    if (p.cd > 0) return;
+    const stepped = world.heroes.some(h => !h.dead && grounded(h) && on(h, p)) ||
+                    world.enemies.some(e => !e.removed && !(e.dying > 0) && grounded(e) && on(e, p));
+    if (!stepped) return;
+    p.cd = G.plateCooldown; p.warn = G.plateWarn; p.shot = lineOfFire(p);
+    Sound.play("click", p);
+  }
+
   function update(dt, world) {
     const G = GameData.traps;
+    for (const p of list) if (p.kind === "plate") updatePlate(p, dt, world);
     for (const d of list) {
       if (d.kind !== "door") continue;
       if (d.t >= 0) {
@@ -94,8 +140,23 @@ const Traps = (() => {
     }
   }
 
+  // Yellow pressure plate. Sinks while recharging; flashes during the warning,
+  // and a red spark marks the wall the arrow will come from.
+  function drawPlate(ctx, p) {
+    const x = p.c * T, y = p.r * T, down = p.cd > 0;
+    const flash = p.warn > 0 && Math.floor(p.warn * 20) % 2 === 0;
+    ctx.fillStyle = "#3d3410"; ctx.fillRect(x + 2, y + 2, 12, 12);
+    ctx.fillStyle = flash ? "#fff4b0" : down ? "#9c7c16" : "#e0b52a";
+    ctx.fillRect(x + 3, y + (down ? 4 : 3), 10, down ? 9 : 10);
+    if (!down) { ctx.fillStyle = "#ffe066"; ctx.fillRect(x + 3, y + 3, 10, 1); ctx.fillStyle = "#a8861a"; ctx.fillRect(x + 3, y + 12, 10, 1); }
+    if (p.warn > 0 && p.shot && flash) { ctx.fillStyle = "#ff5a4e"; ctx.fillRect(Math.round(p.shot.x) - 1, Math.round(p.shot.y) - 1, 3, 3); }
+  }
+
   function draw(ctx) {
-    for (const d of list) if (d.kind === "door") drawDoor(ctx, d);
+    for (const d of list) {
+      if (d.kind === "door") drawDoor(ctx, d);
+      else drawPlate(ctx, d);
+    }
   }
 
   return { load, update, draw, list: () => list, tileOf };

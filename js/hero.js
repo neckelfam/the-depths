@@ -234,3 +234,30 @@ class Projectile {
     }
   }
 }
+
+// Shots that hurt heroes: trap arrows (also hit enemies) and enemy fireballs.
+// The engine (Dungeon.updateHostile) decides what they hit.
+class HostileShot {
+  constructor(kind, x, y, dx, dy, opts = {}) {
+    const l = Math.hypot(dx, dy) || 1, sp = opts.speed || 200;
+    Object.assign(this, { kind, x, y, vx: dx / l * sp, vy: dy / l * sp, life: opts.life || 4, dead: false,
+                          heroDmg: opts.heroDmg || 2, dmg: opts.dmg || 0, hurtsEnemies: !!opts.hurtsEnemies, t: 0 });
+  }
+
+  update(dt) {
+    this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt; this.t += dt;
+    if (this.life <= 0 || Room.solidAt(this.x, this.y)) this.dead = true;
+  }
+
+  draw(ctx) {
+    if (this.kind === "trapArrow") {
+      Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });
+      return;
+    }
+    // Enemy fireball: bigger and redder than the hero's, with a flickering core.
+    const f = 1 + Math.sin(this.t * 30) * 0.15;
+    ctx.fillStyle = "rgba(255,60,20,0.45)"; ctx.beginPath(); ctx.arc(this.x, this.y, 5.5 * f, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ff4a1c"; ctx.beginPath(); ctx.arc(this.x, this.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffd07a"; ctx.beginPath(); ctx.arc(this.x, this.y, 1.8 * f, 0, Math.PI * 2); ctx.fill();
+  }
+}

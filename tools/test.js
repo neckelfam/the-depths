@@ -140,6 +140,31 @@ const steps = [
        if (Math.hypot(d.x - Dungeon.startPos.x, d.y - Dungeon.startPos.y) < 48) throw new Error("trap door next to the start");
        if (Dungeon.stairs && Math.abs(d.c - Dungeon.stairs.c) + Math.abs(d.r - Dungeon.stairs.r) < 2) throw new Error("trap door next to the exit");
      } }`],
+  ["arrow plate fires along its longer run and hits the first target", `{
+     Levels[998] = { map: ["############", "#U.........#", "#..........#", "#.Y........#", "#..........#", "############"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const p = Traps.list().find(t => t.kind === "plate"), h = Dungeon.heroes[0], h2 = Dungeon.heroes[1];
+     if (!p) throw new Error("Y did not make an arrow plate");
+     Dungeon.enemies = []; Dungeon.startEnemies = 0; h2.x = 40; h2.y = 28;
+     h.hp = h.maxHp = 8; h.inv = 0; h.res = 0; h.x = p.x; h.y = p.y + 4; Dungeon.update(1 / 60);
+     if (!(p.warn > 0) || !(p.cd > 0)) throw new Error("plate did not click");
+     if (!p.shot || p.shot.dy !== 0 || p.shot.dx !== -1) throw new Error("arrow should come from the far (right) wall: " + JSON.stringify(p.shot));
+     if (Dungeon.hostile.length) throw new Error("fired before the warning");
+     const e = new Enemy("goblin", 120, p.y + 4); e.update = () => {}; e.hp = 99; Dungeon.enemies = [e];
+     for (let i = 0; i < 19; i++) Dungeon.update(1 / 60);
+     if (!Dungeon.hostile.length) throw new Error("no arrow after 0.3 s");
+     Dungeon.draw();
+     for (let i = 0; i < 60 && Dungeon.hostile.length; i++) Dungeon.update(1 / 60);
+     if (e.hp === 99) throw new Error("arrow did not hit the enemy in front of the hero");
+     if (h.hp !== 8) throw new Error("arrow went through the enemy and hit the hero");
+     e.removed = true; Dungeon.update(1 / 60); Dungeon.enemies = [];
+     for (let i = 0; i < 240 && h.hp === 8; i++) { h.x = p.x; h.y = p.y + 4; Dungeon.update(1 / 60); }
+     if (h.hp !== 6) throw new Error("hero hp " + h.hp + " after a second arrow, expected 6 (1 heart)"); }`],
+  ["random levels get 2-4 arrow plates in corridors", `for (let n = 0; n < 25; n++) {
+     Dungeon.level = n % 9; Dungeon.nextLevel();
+     const plates = Traps.list().filter(t => t.kind === "plate");
+     if (plates.length < 2 || plates.length > 4) throw new Error(plates.length + " arrow plates on level " + Dungeon.level);
+     for (let i = 0; i < 60; i++) Dungeon.update(1 / 60); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

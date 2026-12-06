@@ -123,6 +123,8 @@ const Dungeon = {
       }
     };
     put(cand, G.doors, "R");
+    const corridors = cand.filter(c => c.corridor);
+    put(corridors.length ? corridors : cand, G.plates, "Y");
     return placed;
   },
 
@@ -240,7 +242,7 @@ const Dungeon = {
       h.refill();
       h.inv = 1;
     });
-    this.projectiles = []; this.attacks = []; this.explosions = []; this.effects = []; this.pickups = [];
+    this.projectiles = []; this.hostile = []; this.attacks = []; this.explosions = []; this.effects = []; this.pickups = [];
     this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
     this.summonT = 6; this.battleTimer = 0;
   },
@@ -330,6 +332,33 @@ const Dungeon = {
     }
   },
 
+  // Trap arrows and enemy fireballs. Arrows hit the first hero or enemy in their
+  // path; fireballs hit heroes only and burst into a small blast that hurts heroes.
+  updateHostile(dt) {
+    const hits = (ent, p, r) => !(ent.z > 0) && !ent.fall && Math.hypot(ent.x - p.x, ent.y - 8 - p.y) < r;
+    for (const p of this.hostile) {
+      p.update(dt);
+      if (!p.dead) {
+        const h = this.heroes.find(h => !h.dead && hits(h, p, 8));
+        if (h) { p.dead = true; if (p.kind === "trapArrow") h.hurt(p.heroDmg); }
+      }
+      if (!p.dead && p.hurtsEnemies) {
+        const e = this.enemies.find(e => !e.removed && !(e.dying > 0) && hits(e, p, e.boss ? 18 : 9));
+        if (e) {
+          p.dead = true;
+          const l = Math.hypot(p.vx, p.vy) || 1;
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10);
+          Sound.play(e.dying > 0 ? "enemyDie" : "enemyHurt", e);
+        }
+      }
+      if (!p.dead) continue;
+      if (p.kind === "trapArrow") Sound.play("thunk", p);
+      const o = Room.blockerAt(p.x, p.y);
+      if (o && (p.kind === "trapArrow" || o.kind === "barrel")) this.hitBlocker(o);
+    }
+    this.hostile = this.hostile.filter(p => !p.dead);
+  },
+
   // Bosses ignore knockback and stun.
   hurtEnemy(e, dmg, fx, fy) {
     const x = e.x, y = e.y;
@@ -383,6 +412,7 @@ const Dungeon = {
     Traps.update(dt, this);
     for (const x of this.explosions) x.update(dt, this);
     for (const pr of this.projectiles) pr.update(dt);
+    this.updateHostile(dt);
     this.resolveHits();
     this.updateBoss(dt);
     for (const a of this.attacks) {
@@ -479,7 +509,7 @@ const Dungeon = {
     Room.drawFloor(ctx);
     Traps.draw(ctx);
     Room.drawWalls(ctx, this.time);
-    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.projectiles, ...this.explosions, ...this.effects]
+    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects]
       .sort((a, b) => a.y - b.y);
     for (const e of ents) {
       if (e.fall && !(e instanceof Hero)) {        // enemy dropping into a trap door: shrink
