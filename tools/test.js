@@ -104,6 +104,42 @@ const steps = [
      if (h.dizzy > 0 || e.dizzy > 0) throw new Error("dizzy longer than 1 second");
      Dungeon.explosions.push(new Explosion(e.x, e.y - 8, 0)); Dungeon.update(1 / 60);
      if (e.air) throw new Error("fireball explosion launched an enemy"); }`],
+  ["trap door drops a hero to the start, half health, blinking", `{ Dungeon.level = 0; Dungeon.nextLevel();
+     Levels[998] = { map: ["##########", "#U.......#", "#........#", "#.....R..#", "#........#", "##########"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+     const h = Dungeon.heroes[0], d = Traps.list().find(t => t.kind === "door");
+     if (!d) throw new Error("R did not make a trap door");
+     Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.heroes[1].x = 40; Dungeon.heroes[1].y = 76;
+     h.hp = h.maxHp = 8; h.inv = 0; h.x = d.x; h.y = d.y + 4; Dungeon.update(1 / 60);
+     if (!h.fall || !(d.t >= 0)) throw new Error("hero did not fall in");
+     Dungeon.draw();
+     for (let i = 0; i < 70; i++) Dungeon.update(1 / 60);
+     if (h.fall) throw new Error("still falling after 1.1 s");
+     if (h.hp !== 4) throw new Error("hp " + h.hp + ", expected 4 (half of 8)");
+     if (Math.hypot(h.x - Dungeon.startPos.x, h.y - Dungeon.startPos.y) > 1) throw new Error("not at the start ladder");
+     if (!(h.blink > 0) || !(h.inv > 0)) throw new Error("not blinking / invulnerable");
+     const hp = h.hp; h.hurt(2); if (h.hp !== hp) throw new Error("hurt while blinking");
+     for (let i = 0; i < 40; i++) Dungeon.update(1 / 60);
+     if (d.t !== -1) throw new Error("trap door did not reset");
+     h.hp = 1; h.inv = 0; h.blink = 0; h.x = d.x; h.y = d.y + 4;
+     for (let i = 0; i < 80; i++) Dungeon.update(1 / 60);
+     if (h.hp !== 1 || h.dead) throw new Error("trap door killed a hero at 1 hp");
+     for (let i = 0; i < 30; i++) Dungeon.update(1 / 60);
+     const e = new Enemy("goblin", d.x, d.y + 4); Dungeon.enemies = [e];
+     for (let i = 0; i < 5; i++) Dungeon.update(1 / 60);
+     if (!e.fall) throw new Error("enemy did not fall in"); Dungeon.draw();
+     for (let i = 0; i < 60; i++) Dungeon.update(1 / 60);
+     if (Dungeon.enemies.includes(e)) throw new Error("fallen enemy was not removed"); }`],
+  ["random levels get 2-4 trap doors in safe spots", `for (let n = 0; n < 25; n++) {
+     Dungeon.level = n % 9; Dungeon.nextLevel();
+     const doors = Traps.list().filter(t => t.kind === "door");
+     if (doors.length < 2 || doors.length > 4) throw new Error(doors.length + " trap doors on level " + Dungeon.level);
+     const wall = (c, r) => "#C".includes(Room.tileAt(c, r) || "#");
+     for (const d of doors) {
+       if ((wall(d.c - 1, d.r) && wall(d.c + 1, d.r)) || (wall(d.c, d.r - 1) && wall(d.c, d.r + 1))) throw new Error("trap door in a 1-wide path at " + d.c + "," + d.r);
+       if (Math.hypot(d.x - Dungeon.startPos.x, d.y - Dungeon.startPos.y) < 48) throw new Error("trap door next to the start");
+       if (Dungeon.stairs && Math.abs(d.c - Dungeon.stairs.c) + Math.abs(d.r - Dungeon.stairs.r) < 2) throw new Error("trap door next to the exit");
+     } }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

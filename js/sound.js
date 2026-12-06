@@ -37,7 +37,9 @@ const Sound = (() => {
       ab_lizard: [["18_orc_charge.wav"], 0.6],
       ab_dwarf:  [n("13_human_jump_land_", 2), 0.6],
       launch:    [n("12_human_jump_", 3), 0.55],
-      land:      [n("13_human_jump_land_", 2), 0.6]
+      land:      [n("13_human_jump_land_", 2), 0.6],
+      trapOpen:  [n("05_door_open_", 2, "mp3"), 0.55],
+      trapClose: [n("06_door_close_", 2, "mp3"), 0.5]
     }
   };
   const rpg = (b, c, s = 1) => n("rpg/" + b, c, "ogg", s), imp = (b, c) => n("impact/" + b + "_", c, "ogg", 0, 3);
@@ -63,7 +65,9 @@ const Sound = (() => {
       ab_lizard: [imp("impactGlass_heavy", 5), 0.45],             // Chill Roar / boss summon: ice shatter
       ab_dwarf:  [imp("impactMining", 5), 0.6],                    // Stone Skin: stone strike
       launch:    [rpg("cloth", 4), 0.6],                           // thrown by a barrel: swish
-      land:      [imp("impactSoft_heavy", 5), 0.45]                // thud on landing
+      land:      [imp("impactSoft_heavy", 5), 0.45],               // thud on landing
+      trapOpen:  [rpg("creak", 3), 0.6],                           // trap door hinges
+      trapClose: [imp("impactWood_heavy", 5), 0.45]                // trap door slams shut
     }
   };
   let pack = null;   // chosen on first init
@@ -93,6 +97,7 @@ const Sound = (() => {
     fire:     o => noise(0.35, 0.25, 600, 2500, "bandpass", 0, o),
     boom:     o => { noise(0.45, 0.6, 1500, 80, "lowpass", 0, o); tone(120, 40, 0.35, 0.3, "sine", 0, o); },
     boomBig:  o => { noise(0.9, 0.9, 1200, 50, "lowpass", 0, o); tone(90, 30, 0.7, 0.45, "sine", 0, o); },
+    fall:     o => { tone(700, 90, 0.75, 0.1, "triangle", 0, o); noise(0.7, 0.08, 1200, 200, "bandpass", 0, o); },
     fuse:     o => noise(0.15, 0.12, 6000, 3000, "highpass", 0, o),
     coin:     o => { tone(988, 988, 0.07, 0.1, "square", 0, o); tone(1319, 1319, 0.18, 0.1, "square", 0.06, o); },
     potion:   o => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.12, 0.08, "triangle", i * 0.06, o)),

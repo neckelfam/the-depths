@@ -31,7 +31,7 @@ class Hero {
 
   // Called by enemies. Armor absorbs damage first. 1 second of invulnerability.
   hurt(dmg) {
-    if (this.dead || this.inv > 0) return;
+    if (this.dead || this.inv > 0 || this.fall) return;
     if (this.buffs.shield > 0) { Sound.play("block", this); return; }
     if (this.cls.resource === "armor") {
       const absorbed = Math.min(this.res, dmg);
@@ -54,6 +54,7 @@ class Hero {
 
   update(dt, world) {
     this.inv = Math.max(0, this.inv - dt);
+    this.blink = Math.max(0, (this.blink || 0) - dt);
     if (this.dead) return;
     // Launched by a barrel, dizzy after landing, or falling through a trap door: no control.
     this.dizzy = Math.max(0, (this.dizzy || 0) - dt);
@@ -168,6 +169,11 @@ class Hero {
     ctx.strokeStyle = col; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.ellipse(this.x, this.y, 7, 3, 0, 0, Math.PI * 2); ctx.stroke();
     if (this.dead) { Sprites.draw(ctx, "skull", this.x, this.y + 1); return; }
+    if (this.fall) {   // dropping through a trap door: shrink and fade
+      const k = Math.min(1, this.fall.t / 0.6);
+      Sprites.draw(ctx, Sprites.frameName(this.p.look, "hit", 0), this.x, this.y + 1 + k * 3, { flip: this.face < 0, alpha: 1 - k, scale: 1 - 0.8 * k });
+      return;
+    }
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 10);
     if (this.buffs.rally > 0) { ctx.strokeStyle = `rgba(255,210,63,${0.5 + 0.4 * pulse})`; ctx.beginPath(); ctx.ellipse(this.x, this.y, 10, 4.5, 0, 0, Math.PI * 2); ctx.stroke(); }
     if (this.buffs.haste > 0 && this.moving) { ctx.fillStyle = "rgba(94,224,122,0.35)"; ctx.fillRect(this.x - this.aim.x * 8 - 3, this.y - 12 - this.aim.y * 4, 6, 10); }
@@ -198,7 +204,8 @@ class Hero {
     if (behind) weapon();
     const f = Math.floor(this.t * 8);
     const anim = this.inv > 0.8 ? "hit" : this.moving ? "run" : "idle";
-    const blink = this.inv > 0 && Math.floor(this.inv * 12) % 2 === 0;
+    // After climbing out of a trap door: 3 slow blinks. Otherwise the quick hurt flicker.
+    const blink = this.blink > 0 ? Math.floor(this.blink / 0.2) % 2 === 1 : this.inv > 0 && Math.floor(this.inv * 12) % 2 === 0;
     Sprites.draw(ctx, Sprites.frameName(this.p.look, anim, f), this.x, this.y + 1, { flip: this.face < 0, alpha: blink ? 0.35 : 1 });
     if (!behind) weapon();
 

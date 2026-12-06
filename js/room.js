@@ -137,6 +137,7 @@ const Room = (() => {
 
   return {
     load, solidAt, boxBlocked, drawFloor, drawWalls,
+    tileAt: (c, r) => cell(c, r),
     width: () => (grid[0] || []).length, height: () => grid.length,
     props: () => props.concat(blockerList()), torches: () => torches,
     addBlocker, blockerAt, removeBlocker, blockerList,
