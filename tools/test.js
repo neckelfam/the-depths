@@ -284,6 +284,19 @@ const steps = [
        }
      }
      for (let i = 0; i < 30; i++) Dungeon.update(1 / 60); }`],
+  ["a hero stopping after a run kicks up dust", `{
+     Dungeon.level = 0; Dungeon.nextLevel(); const h = Dungeon.heroes[0], getIn = Input.get;
+     Input.get = d => d === h.p.device ? { x: 1, y: 0 } : { x: 0, y: 0 };
+     for (let i = 0; i < 30; i++) Dungeon.update(1 / 60);
+     const before = Dungeon.effects.filter(f => f instanceof Dust).length;
+     Input.get = getIn; Dungeon.update(1 / 60);
+     const puffs = Dungeon.effects.filter(f => f instanceof Dust);
+     if (puffs.length !== before + 1) throw new Error("no dust when stopping");
+     if (Math.abs(puffs[0].x - h.x) > 2) throw new Error("dust not at the feet");
+     Dungeon.draw(); for (let i = 0; i < 40; i++) Dungeon.update(1 / 60);
+     if (Dungeon.effects.some(f => f instanceof Dust)) throw new Error("dust did not fade");
+     Input.get = () => ({ x: 1, y: 0 }); Dungeon.update(1 / 60); Input.get = getIn; Dungeon.update(1 / 60);
+     if (Dungeon.effects.some(f => f instanceof Dust)) throw new Error("dust after a tiny step"); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);

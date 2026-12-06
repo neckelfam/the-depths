@@ -56,8 +56,32 @@ class Ring {
     ctx.restore();
   }
 }
+// Small puff of dust at the feet (a hero stopping after a run). dir: -1 / 1, the
+// way the hero was running; the dust rolls on a little in that direction.
+class Dust {
+  constructor(x, y, dir) {
+    this.x = x; this.y = y; this.t = 0; this.dur = 0.45; this.removed = false;
+    this.parts = Array.from({ length: 6 }, (_, i) => ({
+      x: x + (Math.random() - 0.5) * 8, y: y - Math.random() * 2,
+      vx: dir * (10 + Math.random() * 18) + (Math.random() - 0.5) * 14, vy: -(4 + Math.random() * 9),
+      s: Math.random() < 0.4 ? 2 : 1
+    }));
+  }
+  update(dt) {
+    this.t += dt;
+    for (const p of this.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.92; }
+    if (this.t >= this.dur) this.removed = true;
+  }
+  draw(ctx) {
+    const a = 1 - this.t / this.dur;
+    ctx.fillStyle = `rgba(190,170,150,${0.55 * a})`;
+    for (const p of this.parts) ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+  }
+}
+
 const Fx = {
-  ring(world, x, y, r, color) { if (world.effects) world.effects.push(new Ring(x, y, r, color || "#fff")); }
+  ring(world, x, y, r, color) { if (world.effects) world.effects.push(new Ring(x, y, r, color || "#fff")); },
+  dust(world, x, y, dir) { if (world.effects) world.effects.push(new Dust(x, y, dir)); }
 };
 
 // Barrel launches: the engine throws heroes and enemies through the air.

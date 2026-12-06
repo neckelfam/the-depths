@@ -63,7 +63,11 @@ class Hero {
     let dx = inp.x, dy = inp.y;
     const len = Math.hypot(dx, dy);
     if (len > 1) { dx /= len; dy /= len; }
+    // Kick up dust when stopping after a run (at least a third of a second).
+    const wasRunning = this.moving && (this.runT || 0) > 0.3;
     this.moving = len > 0.1;
+    this.runT = this.moving ? (this.runT || 0) + dt : 0;
+    if (wasRunning && !this.moving && !busy) { Fx.dust(world, this.x, this.y, this.face); Sound.play("dust", this); }
     const aimLen = Math.hypot(inp.ax || 0, inp.ay || 0);
     this.stickAim = aimLen > 0.4;                    // right stick held: aim with it
     if (this.stickAim) {
