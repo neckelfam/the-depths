@@ -282,7 +282,7 @@ const Dungeon = {
     });
     this.projectiles = []; this.hostile = []; this.attacks = []; this.explosions = []; this.effects = []; this.pickups = [];
     this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
-    this.summonT = 6; this.battleTimer = 0;
+    this.summonT = 6; this.battleTimer = 0; this.shakeAmp = 0;
   },
 
   // Called when an attack, arrow, or explosion hits a blocker.
@@ -309,6 +309,7 @@ const Dungeon = {
       if (o.fuse <= 0) {
         Room.removeBlocker(o);
         this.explosions.push(new Explosion(o.x, o.y - 6, B.damage + this.level, { r: B.blast, hurtsHeroes: true, launch: true }));
+        this.addShake("barrel");
       }
     }
   },
@@ -406,7 +407,7 @@ const Dungeon = {
       }
       if (!p.dead) continue;
       if (p.kind === "trapArrow") Sound.play("thunk", p);
-      else this.explosions.push(new Explosion(p.x, p.y, 0, { r: GameData.enemyFireball.blast, heroesOnly: true, heroDmg: p.heroDmg }));
+      else { this.explosions.push(new Explosion(p.x, p.y, 0, { r: GameData.enemyFireball.blast, heroesOnly: true, heroDmg: p.heroDmg })); this.addShake("fireball"); }
       const o = Room.blockerAt(p.x, p.y);
       if (o && (p.kind === "trapArrow" || o.kind === "barrel")) this.hitBlocker(o);
     }
@@ -463,6 +464,7 @@ const Dungeon = {
     if (this.shop) { Shop.update(this); return; }
 
     this.time += dt;
+    this.shakeAmp = Math.max(0, (this.shakeAmp || 0) - GameData.shake.decay * dt);
     // Battle music when any enemy is close to a living hero.
     const fighting = this.enemies.some(e => !(e.dying > 0) && this.heroes.some(h => !h.dead && Math.hypot(h.x - e.x, h.y - e.y) < 140));
     this.battleTimer = fighting ? 4 : Math.max(0, this.battleTimer - dt);
@@ -509,7 +511,7 @@ const Dungeon = {
 
     // Fireballs explode wherever they stop (wall, crate, or enemy).
     for (const p of this.projectiles) {
-      if (p.dead && p.kind === "bolt") this.explosions.push(new Explosion(p.x, p.y, Math.max(1, Math.ceil(p.dmg / 2))));
+      if (p.dead && p.kind === "bolt") { this.explosions.push(new Explosion(p.x, p.y, Math.max(1, Math.ceil(p.dmg / 2)))); this.addShake("fireball"); }
     }
     this.projectiles = this.projectiles.filter(p => !p.dead);
     this.explosions = this.explosions.filter(x => !x.removed);
@@ -562,7 +564,26 @@ const Dungeon = {
     }
   },
 
+  // Screen shake: explosions add to a decaying amplitude (px). Barrels shake
+  // harder, chain reactions add a little more up to a cap; fireballs barely.
+  addShake(kind) {
+    const S = GameData.shake;
+    if (kind === "barrel") this.shakeAmp = Math.min(S.max, this.shakeAmp > 0.5 ? this.shakeAmp + S.chainAdd : Math.max(this.shakeAmp || 0, S.barrel));
+    else this.shakeAmp = Math.max(this.shakeAmp || 0, S.fireball);
+  },
+
   draw() {
+    // Shake moves the whole frame; fill first so the edges never show stale pixels.
+    const amp = this.shakeAmp || 0;
+    const sx = amp > 0 ? Math.round((Math.random() * 2 - 1) * amp) : 0, sy = amp > 0 ? Math.round((Math.random() * 2 - 1) * amp) : 0;
+    ctx.fillStyle = "#050817"; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(sx, sy);
+    this.drawFrame();
+    ctx.restore();
+  },
+
+  drawFrame() {
     Void.draw(ctx, this.camX, this.camY, this.time, W, H);
     ctx.save();
     ctx.translate(-Math.round(this.camX), -Math.round(this.camY));

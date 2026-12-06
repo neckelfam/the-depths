@@ -297,6 +297,19 @@ const steps = [
      if (Dungeon.effects.some(f => f instanceof Dust)) throw new Error("dust did not fade");
      Input.get = () => ({ x: 1, y: 0 }); Dungeon.update(1 / 60); Input.get = getIn; Dungeon.update(1 / 60);
      if (Dungeon.effects.some(f => f instanceof Dust)) throw new Error("dust after a tiny step"); }`],
+  ["barrels shake the screen, chains add a little (capped), fireballs barely", `{
+     Dungeon.level = 0; Dungeon.nextLevel();
+     Room.load(["##############", "#............#", "#............#", "#............#", "##############"]);
+     Dungeon.heroes.forEach(h => { h.x = 24; h.y = 60; });
+     const S = GameData.shake, bars = [3, 4, 5, 6, 7, 8, 9, 10, 11].map(c => Dungeon.makeBlocker("barrel", c, 2));
+     Dungeon.hitBlocker(bars[0]); for (let i = 0; i < 10; i++) Dungeon.update(1 / 60);
+     if (!(Dungeon.shakeAmp >= S.barrel - 0.5)) throw new Error("barrel shake " + Dungeon.shakeAmp);
+     let peak = 0; for (let i = 0; i < 80; i++) { Dungeon.update(1 / 60); Dungeon.draw(); peak = Math.max(peak, Dungeon.shakeAmp); }
+     if (!(peak > S.barrel)) throw new Error("chain reaction did not add shake (peak " + peak + ")");
+     if (peak > S.max) throw new Error("shake above the cap: " + peak);
+     for (let i = 0; i < 60; i++) Dungeon.update(1 / 60);
+     if (Dungeon.shakeAmp !== 0) throw new Error("shake did not decay");
+     Dungeon.addShake("fireball"); if (Dungeon.shakeAmp > 1) throw new Error("fireball shake too big"); Dungeon.draw(); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 for (const [label, code] of steps) if (!run(label, code)) process.exit(1);
