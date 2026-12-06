@@ -1,0 +1,226 @@
+// Hero (one per player) and Projectile.
+class Hero {
+  constructor(slot, player, x, y) {
+    this.slot = slot; this.p = player; this.x = x; this.y = y;
+    this.cls = GameData.classes[player.cls];
+    this.hp = this.cls.hp; this.maxHp = this.cls.hp;
+    this.resMax = this.cls.resMax;
+    this.gold = 0;
+    this.race = player.look.split("_")[0];   // knight, elf, wizzard, lizard, dwarf
+    this.buffs = { haste: 0, rally: 0, shield: 0 };
+    this.abilityCd = 0;
+    this.bought = { health: 0, resource: 0, heal: 0 };
+    this.face = 1; this.aim = { x: 1, y: 0 }; this.moving = false;
+    this.t = 0; this.cd = 0; this.swing = 0; this.use = 0; this.inv = 0; this.dead = false;
+    this.refill();
+  }
+
+  // Full resource and cleared timers (used on spawn and each new level).
+  refill() {
+    this.res = this.resMax;
+    this.reloading = 0;
+    this.sinceHit = 99;
+    this.armorTimer = 0;
+  }
+
+  // 0..1 for the HUD bar.
+  resFrac() {
+    if (this.cls.resource === "ammo" && this.reloading > 0) return 1 - this.reloading / this.cls.reloadTime;
+    return this.resMax ? this.res / this.resMax : 0;
+  }
+
+  // Called by enemies. Armor absorbs damage first. 1 second of invulnerability.
+  hurt(dmg) {
+    if (this.dead || this.inv > 0) return;
+    if (this.buffs.shield > 0) { Sound.play("block", this); return; }
+    if (this.cls.resource === "armor") {
+      const absorbed = Math.min(this.res, dmg);
+      this.res -= absorbed; dmg -= absorbed;
+    }
+    this.hp = Math.max(0, this.hp - dmg);
+    this.inv = 1.0;
+    this.sinceHit = 0;
+    if (this.hp <= 0) { this.dead = true; Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
+    else { Sound.play(dmg > 0 ? "heroHurt" : "block", this); Input.rumble(this.p.device, dmg > 0 ? 0.7 : 0.3, 160); }
+  }
+
+  heal(n) { if (!this.dead) this.hp = Math.min(this.maxHp, this.hp + n); }
+
+  // Timed buffs used by abilities: "haste" (faster), "rally" (more damage), "shield" (no damage).
+  buff(name, seconds) { this.buffs[name] = Math.max(this.buffs[name] || 0, seconds); }
+  get speedMult() { return this.buffs.haste > 0 ? 1.6 : 1; }
+  get dmgMult() { return this.buffs.rally > 0 ? 1.5 : 1; }
+  ability() { return typeof Abilities !== "undefined" ? Abilities[this.race] : null; }
+
+  update(dt, world) {
+    this.inv = Math.max(0, this.inv - dt);
+    if (this.dead) return;
+    const inp = Input.get(this.p.device) || { x: 0, y: 0 };
+    let dx = inp.x, dy = inp.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    this.moving = len > 0.1;
+    const aimLen = Math.hypot(inp.ax || 0, inp.ay || 0);
+    this.stickAim = aimLen > 0.4;                    // right stick held: aim with it
+    if (this.stickAim) {
+      this.aim = { x: inp.ax / aimLen, y: inp.ay / aimLen };
+      if (Math.abs(inp.ax) > 0.2) this.face = inp.ax < 0 ? -1 : 1;
+    } else if (this.moving) {
+      const l = Math.hypot(dx, dy);
+      this.aim = { x: dx / l, y: dy / l };
+      if (dx) this.face = dx < 0 ? -1 : 1;
+    }
+    const sp = this.cls.speed * this.speedMult * dt;
+    const nx = this.x + dx * sp;
+    if (!Room.boxBlocked(nx, this.y, 10, 6)) this.x = nx;
+    const ny = this.y + dy * sp;
+    if (!Room.boxBlocked(this.x, ny, 10, 6)) this.y = ny;
+
+    this.t += dt;
+    this.cd -= dt;
+    if (this.moving) {                      // footsteps
+      this.stepT = (this.stepT || 0) - dt * this.speedMult;
+      if (this.stepT <= 0) { Sound.play("step", this); this.stepT = 0.32; }
+    }
+    this.swing = Math.max(0, this.swing - dt);
+    this.use = Math.max(0, this.use - dt);
+    this.updateResource(dt, inp);
+    for (const k in this.buffs) this.buffs[k] = Math.max(0, this.buffs[k] - dt);
+    this.abilityCd = Math.max(0, this.abilityCd - dt);
+    const ab = this.ability();
+    if (inp.skillPressed && ab && this.abilityCd <= 0) {
+      try { ab.use(this, world); this.abilityCd = ab.cooldown; Sound.play("ab_" + this.race, this); }
+      catch (e) { console.error("Ability failed:", this.race, e); }
+    }
+
+    if (inp.attack && this.cd <= 0 && this.canAttack()) {
+      this.cd = this.cls.cooldown;
+      this.attack(world);
+    }
+  }
+
+  updateResource(dt, inp) {
+    const c = this.cls;
+    this.sinceHit += dt;
+    if (c.resource === "armor" && this.res < this.resMax && this.sinceHit > 3) {
+      this.armorTimer += dt;
+      if (this.armorTimer >= c.armorRegen) { this.res++; this.armorTimer = 0; }
+    }
+    if (c.resource === "mana") this.res = Math.min(this.resMax, this.res + c.manaRegen * dt);
+    if (c.resource === "ammo") {
+      if (this.reloading > 0) {
+        this.reloading -= dt;
+        if (this.reloading <= 0) { this.reloading = 0; this.res = this.resMax; }
+      } else if ((inp.startPressed && this.res < this.resMax) || this.res <= 0) {
+        this.reloading = c.reloadTime;
+        Sound.play("reload", this);
+      }
+    }
+  }
+
+  canAttack() {
+    const c = this.cls;
+    if (c.resource === "mana") return this.res >= c.manaCost;
+    if (c.resource === "ammo") return this.reloading <= 0 && this.res > 0;
+    return true;
+  }
+
+  // Turn toward the nearest enemy in range, so attacks land when enemies are
+  // beside or behind you (and gamepad players don't need perfect aim).
+  autoAim(world) {
+    const range = this.cls.attack === "melee" ? 40 : 200;
+    let best = null, bd = range;
+    for (const e of world.enemies || []) {
+      if (e.removed || e.dying > 0) continue;
+      const d = Math.hypot(e.x - this.x, e.y - this.y);
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (!best) return;
+    const dx = best.x - this.x, dy = best.y - this.y, l = Math.hypot(dx, dy) || 1;
+    this.aim = { x: dx / l, y: dy / l };
+    if (Math.abs(dx) > 1) this.face = dx < 0 ? -1 : 1;
+  }
+
+  attack(world) {
+    if (!this.stickAim) this.autoAim(world);
+    const a = this.aim, c = this.cls;
+    if (c.attack === "melee") {
+      this.swing = 0.2;
+      Sound.play("swing", this);
+      // Hit circle in front, plus "melee" so anything touching the hero is hit too (engine rule).
+      world.attacks.push({ x: this.x + a.x * 10, y: this.y - 8 + a.y * 8, r: 16, dmg: c.damage * this.dmgMult,
+                           melee: true, ox: this.x, oy: this.y - 8 });
+      return;
+    }
+    if (c.resource === "mana") this.res -= c.manaCost;
+    if (c.resource === "ammo") this.res--;
+    this.use = 0.25;
+    if (c.attack === "arrow") Sound.play("bow", this);
+    else { Sound.play("cast", this); Sound.play("fire", this); }
+    world.projectiles.push(new Projectile(c.attack, this.x + a.x * 8, this.y - 8 + a.y * 8, a.x, a.y, c.damage * this.dmgMult));
+  }
+
+  draw(ctx) {
+    const col = GameData.playerColors[this.slot];
+    ctx.strokeStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(this.x, this.y, 7, 3, 0, 0, Math.PI * 2); ctx.stroke();
+    if (this.dead) { Sprites.draw(ctx, "skull", this.x, this.y + 1); return; }
+    const pulse = 0.5 + 0.5 * Math.sin(this.t * 10);
+    if (this.buffs.rally > 0) { ctx.strokeStyle = `rgba(255,210,63,${0.5 + 0.4 * pulse})`; ctx.beginPath(); ctx.ellipse(this.x, this.y, 10, 4.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+    if (this.buffs.haste > 0 && this.moving) { ctx.fillStyle = "rgba(94,224,122,0.35)"; ctx.fillRect(this.x - this.aim.x * 8 - 3, this.y - 12 - this.aim.y * 4, 6, 10); }
+    if (this.buffs.shield > 0) { ctx.strokeStyle = `rgba(201,184,160,${0.6 + 0.3 * pulse})`; ctx.beginPath(); ctx.arc(this.x, this.y - 12, 13, 0, Math.PI * 2); ctx.stroke(); }
+
+    // Weapons rest upright at the hero's side and only turn toward the aim
+    // direction while being used. Weapon sprites point up, hence +PI/2.
+    const ang = Math.atan2(this.aim.y, this.aim.x);
+    const kind = this.cls.attack, using = this.swing > 0 || this.use > 0;
+    let rot, hx, hy, flip = false;
+    if (!using) {
+      rot = kind === "arrow" ? 0 : this.face * 0.12;
+      flip = kind === "arrow" && this.face < 0;
+      hx = this.x + this.face * 6; hy = this.y - 6;
+    } else if (kind === "melee") {
+      rot = ang + Math.PI / 2 + (-1.2 + (1 - this.swing / 0.2) * 2.4) * this.face;
+      hx = this.x + this.aim.x * 6; hy = this.y - 9 + this.aim.y * 5;
+    } else if (kind === "arrow") {
+      rot = ang;  // bow turns side-on to the shot
+      hx = this.x + this.aim.x * 7; hy = this.y - 9 + this.aim.y * 5;
+    } else {
+      rot = ang + Math.PI / 2; // staff points at the target
+      hx = this.x + this.aim.x * 6; hy = this.y - 9 + this.aim.y * 5;
+    }
+    const weapon = () => Sprites.draw(ctx, this.cls.weapon, hx, hy, { rot, flip, ay: kind === "arrow" ? 0.5 : 0.85 });
+    const behind = using && this.aim.y < -0.5; // aiming up: weapon behind the body
+
+    if (behind) weapon();
+    const f = Math.floor(this.t * 8);
+    const anim = this.inv > 0.8 ? "hit" : this.moving ? "run" : "idle";
+    const blink = this.inv > 0 && Math.floor(this.inv * 12) % 2 === 0;
+    Sprites.draw(ctx, Sprites.frameName(this.p.look, anim, f), this.x, this.y + 1, { flip: this.face < 0, alpha: blink ? 0.35 : 1 });
+    if (!behind) weapon();
+
+    ctx.fillStyle = col; ctx.font = "6px monospace"; ctx.textAlign = "center";
+    ctx.fillText("P" + (this.slot + 1), this.x, this.y - 31);
+  }
+}
+
+class Projectile {
+  constructor(kind, x, y, vx, vy, dmg) {
+    const sp = kind === "arrow" ? 220 : 150;
+    Object.assign(this, { kind, x, y, dmg, vx: vx * sp, vy: vy * sp, life: 1.5, dead: false });
+  }
+
+  update(dt) {
+    this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt;
+    if (this.life <= 0 || Room.solidAt(this.x, this.y)) this.dead = true;
+  }
+
+  draw(ctx) {
+    if (this.kind === "arrow") {
+      Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });
+    } else {
+      ctx.fillStyle = "#ff6b3d"; ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffe08a"; ctx.beginPath(); ctx.arc(this.x, this.y, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}

@@ -1,0 +1,143 @@
+// Lobby: players join and pick a hero look and a class.
+
+// Lobby text for each race (the ability itself comes from js/abilities.js).
+const LOBBY_RACES = {
+  knight:  { name: "Knight", desc: "Rallies the party: +50% damage" },
+  elf:     { name: "Elf",    desc: "Bursts of extra speed" },
+  wizzard: { name: "Wizard", desc: "Heals allies nearby" },
+  lizard:  { name: "Lizard", desc: "Roar that slows enemies" },
+  dwarf:   { name: "Dwarf",  desc: "Turns to stone: no damage" }
+};
+
+function wrapText(str, x, y, maxW, color, size) {
+  ctx.font = size + "px monospace";
+  const words = String(str).split(" "), lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+  }
+  if (line) lines.push(line);
+  lines.forEach((l, i) => text(l, x, y + i * (size + 2), color, size));
+}
+
+const Lobby = {
+  enter() { Game.players = []; this.t = 0; this.countdown = 3; Sound.music("explore"); },
+
+  update(dt) {
+    this.t += dt;
+    for (const d of Input.devices()) {
+      const inp = Input.get(d);
+      if (!inp) continue;
+      const p = Game.players.find(p => p.device === d);
+      if (!p) {
+        if (inp.attackPressed && Game.players.length < 4) {
+          Game.players.push({ device: d, look: GameData.looks[(Game.players.length * 2) % GameData.looks.length], cls: GameData.classOrder[0], ready: false });
+          Sound.play("join");
+        }
+        continue;
+      }
+      if (p.ready) { if (inp.skillPressed) p.ready = false; continue; }
+      if (inp.leftPressed) p.look = cycle(GameData.looks, p.look, -1);
+      if (inp.rightPressed) p.look = cycle(GameData.looks, p.look, 1);
+      if (inp.upPressed) p.cls = cycle(GameData.classOrder, p.cls, -1);
+      if (inp.downPressed) p.cls = cycle(GameData.classOrder, p.cls, 1);
+      if (inp.leftPressed || inp.rightPressed || inp.upPressed || inp.downPressed) Sound.play("tick");
+      if (inp.attackPressed) { p.ready = true; Sound.play("ready"); }
+      else if (inp.skillPressed) Game.players.splice(Game.players.indexOf(p), 1);
+    }
+    Game.players = Game.players.filter(p => Input.get(p.device));
+    const allReady = Game.players.length > 0 && Game.players.every(p => p.ready);
+    this.countdown = allReady ? this.countdown - dt : 3;
+    if (this.countdown <= 0) setScene(Dungeon);
+  },
+
+  draw() {
+    const t = this.t;
+    // Dungeon backdrop: floor, a lit wall with torches, dark vignette.
+    for (let y = 0; y < H; y += 16) for (let x = 0; x < W; x += 16) {
+      Sprites.draw(ctx, ((x * 7 + y * 13) % 11) < 8 ? "floor_1" : "floor_" + (2 + (x + y) % 7), x, y, { ax: 0, ay: 0 });
+    }
+    for (let x = 0; x < W; x += 16) {
+      Sprites.draw(ctx, "wall_top_mid", x, 0, { ax: 0, ay: 0 });
+      Sprites.draw(ctx, "wall_mid", x, 16, { ax: 0, ay: 0 });
+    }
+    for (const tx of [32, 144, 320, 432]) Sprites.draw(ctx, "torch_f" + (Math.floor(t * 10 + tx) % 8), tx, 10, { ax: 0, ay: 0 });
+    const g = ctx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, 300);
+    g.addColorStop(0, "rgba(10,6,14,0.55)"); g.addColorStop(1, "rgba(10,6,14,0.92)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // Title.
+    text("A NeckelFam Games Production", W / 2, 8, "#c98a3c", 6);
+    text("THE DEPTHS", W / 2 + 1, 23, "#3a1d12", 16);
+    text("THE DEPTHS", W / 2, 22, "#ffb347", 16);
+    text("100 levels down. How far can you go?", W / 2, 34, "#8c7d94", 7);
+
+    const pw = 110, gap = 6, x0 = (W - (pw * 4 + gap * 3)) / 2, py = 42, ph = 196;
+    for (let i = 0; i < 4; i++) {
+      const x = x0 + i * (pw + gap), col = GameData.playerColors[i], p = Game.players[i];
+      // Panel
+      ctx.fillStyle = "rgba(18,12,22,0.88)"; ctx.fillRect(x, py, pw, ph);
+      ctx.strokeStyle = p ? col : "#3a2f42"; ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, py + 0.5, pw - 1, ph - 1);
+      ctx.strokeStyle = p ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.03)";
+      ctx.strokeRect(x + 2.5, py + 2.5, pw - 5, ph - 5);
+      ctx.fillStyle = p ? col : "#3a2f42"; ctx.fillRect(x, py, pw, 12);
+      text("PLAYER " + (i + 1), x + pw / 2, py + 9, p ? "#120c16" : "#6b5d73", 7);
+      if (p) text(Input.label(p.device), x + pw / 2, py + 22, "#8c7d94", 6);
+
+      if (!p) {
+        const a = 0.45 + 0.4 * Math.sin(t * 3 + i);
+        text("PRESS ATTACK", x + pw / 2, py + 90, `rgba(232,220,200,${a})`, 8);
+        text("TO JOIN", x + pw / 2, py + 102, `rgba(232,220,200,${a})`, 8);
+        text("Keyboard: Space / Enter", x + pw / 2, py + 140, "#6b5d73", 6);
+        text("Controller: A", x + pw / 2, py + 150, "#6b5d73", 6);
+        continue;
+      }
+
+      const cls = GameData.classes[p.cls], race = p.look.split("_")[0];
+      const info = LOBBY_RACES[race] || { name: race, desc: "" };
+      const ab = typeof Abilities !== "undefined" ? Abilities[race] : null;
+
+      // Hero on a lit spot, with arrows to change the look.
+      const hx = x + pw / 2, hy = py + 74;
+      const spot = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
+      spot.addColorStop(0, "rgba(255,190,110,0.28)"); spot.addColorStop(1, "rgba(255,190,110,0)");
+      ctx.fillStyle = spot; ctx.fillRect(hx - 34, hy - 50, 68, 64);
+      ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.beginPath(); ctx.ellipse(hx, hy, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+      Sprites.draw(ctx, Sprites.frameName(p.look, "idle", Math.floor(t * 6)), hx, hy + 1, { scale: 2 });
+      Sprites.draw(ctx, cls.weapon, hx + 16, hy - 12, { rot: 0.25, ay: 0.85, scale: 2 });
+      if (!p.ready) {
+        const nudge = Math.sin(t * 5) > 0 ? 1 : 0;
+        text("<", x + 10 - nudge, hy - 18, "#e8dcc8", 10);
+        text(">", x + pw - 10 + nudge, hy - 18, "#e8dcc8", 10);
+      }
+
+      text(info.name + (p.look.endsWith("_f") ? " (F)" : " (M)"), hx, py + 92, "#e8dcc8", 8);
+      text((p.ready ? "" : "\u25B2 ") + cls.name + (p.ready ? "" : " \u25BC"), hx, py + 106, col, 9);
+
+      // Stats: hearts and the class bar.
+      const hearts = Math.ceil(cls.hp / 2), RES = { armor: ["Armor", "#a9bccf"], mana: ["Mana", "#4ea8ff"], ammo: ["Arrows", "#ffd23f"] };
+      for (let k = 0; k < hearts; k++) Sprites.draw(ctx, "ui_heart_full", hx - hearts * 5 + k * 10, py + 111, { ax: 0, ay: 0 });
+      const rs = RES[cls.resource] || ["", "#fff"];
+      ctx.fillStyle = rs[1]; ctx.fillRect(hx - 24, py + 128, 48, 3);
+      text(rs[0], hx, py + 139, rs[1], 6);
+
+      // Ability.
+      text(ab ? ab.name : "Ability", hx, py + 154, ab ? (ab.color || "#e8dcc8") : "#6b5d73", 8);
+      wrapText(info.desc, hx, py + 164, pw - 12, "#8c7d94", 6);
+
+      if (p.ready) {
+        ctx.fillStyle = col; ctx.fillRect(x + 1, py + ph - 18, pw - 2, 17);
+        text("READY", hx, py + ph - 6, "#120c16", 9);
+      } else {
+        text("Attack: ready", hx, py + ph - 6, "#6b5d73", 6);
+      }
+    }
+
+    const ready = Game.players.length && Game.players.every(p => p.ready);
+    if (ready) text("Descending in " + Math.ceil(this.countdown) + "...", W / 2, 252, "#ffd23f", 10);
+    else if (Game.players.length) text("Everyone press attack when ready", W / 2, 252, "#8c7d94", 7);
+    text("Left/Right: hero    Up/Down: class    Attack: ready    Q / RShift / B: back    M: mute", W / 2, 266, "#5a4d63", 6);
+  }
+};

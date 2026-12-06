@@ -1,0 +1,88 @@
+// Headless game test: runs the real game files without a browser.
+// Usage (from the crawler folder):  node tools/test.js
+// Reports which file/step crashes, and catches endless loops with a time limit.
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const ROOT = path.join(__dirname, "..");
+
+const ctx2d = new Proxy({ measureText: s => ({ width: String(s).length * 4 }) }, {
+  get: (t, k) => k in t ? t[k] : (k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
+  set: (t, k, v) => (t[k] = v, true)
+});
+const canvas = () => ({ width: 0, height: 0, style: {}, getContext: () => ctx2d });
+const env = {
+  console, Math, Promise, String, Number, Array, Object, Set, Map, JSON, Error,
+  Uint8Array, Int32Array, Float32Array,
+  performance: { now: () => Date.now() }, innerWidth: 1000, innerHeight: 600,
+  addEventListener() {}, requestAnimationFrame() {},
+  navigator: { getGamepads: () => [] },
+  document: { getElementById: canvas, createElement: canvas },
+  Image: function () { this.complete = true; this.naturalWidth = 16; this.naturalHeight = 16; }
+};
+vm.createContext(env);
+
+function run(label, code, file) {
+  try {
+    vm.runInContext(code, env, { filename: file || label, timeout: 5000 });
+    console.log("OK    " + label);
+    return true;
+  } catch (e) {
+    const timeout = /timed out/i.test(String(e.message));
+    console.log("FAIL  " + label);
+    console.log("      " + (timeout ? "ENDLESS LOOP (did not finish in 5 seconds)" : e.message));
+    const where = String(e.stack || "").split("\n").find(l => /js\/|\.js:/.test(l));
+    if (where) console.log("      at " + where.trim());
+    return false;
+  }
+}
+
+// Load scripts in the same order as index.html.
+const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+for (const s of scripts) {
+  const file = path.join(ROOT, s);
+  if (!fs.existsSync(file)) { console.log("SKIP  " + s + " (file not found)"); continue; }
+  if (!run("load " + s, fs.readFileSync(file, "utf8"), s)) process.exit(1);
+}
+
+const steps = [
+  ["LevelGen.generate", `if (typeof LevelGen !== "undefined") { const l = LevelGen.generate(48, 32, 1);
+     if (!l || !l.rows || !l.start) throw new Error("generate() returned " + JSON.stringify(Object.keys(l || {})));
+     if (l.rows.some(r => r.length !== l.rows[0].length)) throw new Error("rows have different lengths"); }`],
+  ["LevelGen spreads enemies around each room", `{ const sp = LevelGen.generate(48, 32, 5).spawns;
+     const stacked = sp.filter(a => sp.some(b => b.x === a.x && b.y === a.y + 1)).length;
+     if (stacked > sp.length / 2) throw new Error(stacked + " of " + sp.length + " spawns are stacked in columns"); }`],
+  ["create one of each enemy", `if (typeof Enemy !== "undefined") for (const t in GameData.enemies) new Enemy(t, 100, 100);`],
+  ["start a game (lobby -> level 1)", `Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true },
+                                         { device: "kb2", look: "wizzard_f", cls: "mage", ready: true }];
+     setScene(Dungeon);`],
+  ["run level 1 for 5 seconds", `for (let i = 0; i < 300; i++) { Dungeon.update(1 / 60); Dungeon.draw(); }`],
+  ["hit an enemy", `const e = Dungeon.enemies[0]; if (e && e.hurt) e.hurt(1, e.x - 10, e.y);`],
+  ["knockback pushes an enemy away from the hit", `{ Room.load(["#######", "#.....#", "#.....#", "#######"]);
+     const e = new Enemy("goblin", 56, 40); e.hurt(1, 40, 32);
+     if (!(e.x > 56)) throw new Error("enemy moved to x " + e.x + " (hit came from the left)"); Dungeon.nextLevel(); }`],
+  ["use every ability", `if (typeof Abilities !== "undefined") for (const r in Abilities) Abilities[r].use(Dungeon.heroes[0], Dungeon);`],
+  ["hand-made level 10 + boss", `if (typeof Levels !== "undefined" && Levels[10]) {
+     Dungeon.level = 9; Dungeon.shop = null; Dungeon.nextLevel();
+     if (!Dungeon.boss) throw new Error("level 10 has no boss");
+     for (let i = 0; i < 120; i++) { Dungeon.update(1 / 60); Dungeon.draw(); }
+     Dungeon.boss.hurt(99999, Dungeon.boss.x - 5, Dungeon.boss.y);
+     for (let i = 0; i < 260; i++) { if (Dungeon.shop) break; Dungeon.update(1 / 60); Dungeon.draw(); }
+     if (!Dungeon.shop) throw new Error("beating the boss did not end the level");
+     Dungeon.shop = null; }`],
+  ["open a chest by walking into it from above", `{ Dungeon.nextLevel();
+     const c = Room.blockerList("chest")[0] || Dungeon.makeBlocker("chest", 0, 0), h = Dungeon.heroes[0];
+     h.x = c.cx; h.y = c.cy - 8; Dungeon.update(1 / 60);
+     if (!c.opened && !c.done) throw new Error("chest did not open"); }`],
+  ["boss minions get level HP scaling", `{ Dungeon.level = 10;
+     const e = Dungeon.spawnEnemy(100, 100), base = GameData.enemies[Object.keys(GameData.enemies).find(t => GameData.enemies[t].sprite === e.sprite)].hp;
+     if (e.hp !== Math.round(base * 2.35)) throw new Error("hp " + e.hp + " for base " + base); }`],
+  ["shop continues when everyone is ready", `{ Shop.open(Dungeon); const lv = Dungeon.level;
+     Dungeon.shop.ready = Dungeon.shop.ready.map(() => true); Dungeon.update(1 / 60);
+     if (Dungeon.shop || Dungeon.level !== lv + 1) throw new Error("shop did not continue"); }`],
+  ["boss level without a boss falls back to exit: any", `{ Levels[999] = { exit: "boss", map: ["#####", "#U.E#", "#####"] };
+     Dungeon.level = 998; Dungeon.nextLevel(); delete Levels[999];
+     if (Dungeon.exitMode !== "any") throw new Error("exitMode " + Dungeon.exitMode); }`],
+  ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
+];
+for (const [label, code] of steps) if (!run(label, code)) process.exit(1);
+console.log("\nAll checks passed.");

@@ -1,0 +1,509 @@
+// Dungeon: generated and hand-made levels, hit resolution, bosses, HUD.
+
+// Explosive barrel, drawn in code (bottom-center at x, y). Flashes when lit.
+function drawBarrel(ctx, x, y, lit) {
+  ctx.fillStyle = "#1c120d"; ctx.fillRect(x - 6, y - 15, 12, 15);
+  ctx.fillStyle = lit && Math.floor(performance.now() / 50) % 2 ? "#ffe08a" : "#8a4b2a";
+  ctx.fillRect(x - 5, y - 14, 10, 13);
+  ctx.fillStyle = "#a85f35"; ctx.fillRect(x - 3, y - 14, 2, 13);
+  ctx.fillStyle = "#5a3a22"; ctx.fillRect(x - 4, y - 15, 8, 1);
+  ctx.fillStyle = "#55555f"; ctx.fillRect(x - 5, y - 12, 10, 1); ctx.fillRect(x - 5, y - 4, 10, 1);
+  ctx.fillStyle = "#d93636"; ctx.fillRect(x - 2, y - 10, 4, 4);
+  ctx.fillStyle = "#ffd23f"; ctx.fillRect(x - 1, y - 9, 2, 2);
+}
+
+const Dungeon = {
+  enter() {
+    this.level = 0;
+    this.heroes = Game.players.map((p, i) => new Hero(i, p, 0, 0));
+    this.shop = null;
+    this.nextLevel();
+  },
+
+  // Breadth-first search over walkable tiles. Returns distance grid (-1 = unreachable).
+  reach(rows, sx, sy) {
+    const h = rows.length, w = rows[0].length;
+    const dist = Array.from({ length: h }, () => new Int32Array(w).fill(-1));
+    const q = [[sx, sy]]; dist[sy][sx] = 0;
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = q[i];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (ny < 0 || ny >= h || nx < 0 || nx >= w) continue;
+        if (dist[ny][nx] >= 0 || "#C".includes(rows[ny][nx])) continue;
+        dist[ny][nx] = dist[y][x] + 1;
+        q.push([nx, ny]);
+      }
+    }
+    return dist;
+  },
+
+  nextLevel() {
+    this.level++;
+    if (this.level > 1) Sound.play("descend");
+    this.exitMode = "any"; this.boss = null; this.levelName = "";
+    const custom = typeof Levels !== "undefined" ? Levels[this.level] : null;
+    if (custom) { this.loadCustom(custom); return; }
+    let lvl = null;
+    if (typeof LevelGen !== "undefined") {
+      try { lvl = LevelGen.generate(48, 32, this.level); }
+      catch (e) { console.error("LevelGen failed, using test room:", e); }
+    }
+    if (!lvl) lvl = { rows: GameData.testRoom, start: { x: 15, y: 9 }, stairs: null, spawns: GameData.testSpawns };
+
+    // Clean up the map: guarantee a reachable exit and reachable spawns.
+    let rows = lvl.rows.map(r => r.replace(/[SU]/g, "."));
+    const st = lvl.start, dist = this.reach(rows, st.x, st.y);
+    // Exit stairs: reachable and at least half the map away from the start.
+    const minAway = Math.max(rows.length, rows[0].length) / 2;
+    const okExit = p => p && dist[p.y] && dist[p.y][p.x] > 0 && Math.hypot(p.x - st.x, p.y - st.y) >= minAway;
+    let ex = okExit(lvl.stairs) ? lvl.stairs : null;
+    if (!ex) {
+      const far = [];
+      let best = 0, farthest = null;
+      dist.forEach((row, y) => row.forEach((d, x) => {
+        if (d <= 0) return;
+        const away = Math.hypot(x - st.x, y - st.y);
+        if (away > best) { best = away; farthest = { x, y }; }
+        const roomy = [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => rows[y + dy] && rows[y + dy][x + dx] === "."));
+        if (away >= minAway && roomy) far.push({ x, y });
+      }));
+      ex = far.length ? far[Math.floor(Math.random() * far.length)] : farthest;
+    }
+    const put = (x, y, ch) => { rows[y] = rows[y].slice(0, x) + ch + rows[y].slice(x + 1); };
+    put(st.x, st.y, "U");
+    if (ex) put(ex.x, ex.y, "S");
+    const spawns = (lvl.spawns || []).filter(sp =>
+      dist[sp.y] && dist[sp.y][sp.x] > 6 && !(ex && sp.x === ex.x && sp.y === ex.y));
+
+    Room.load(rows);
+    Lighting.reset(Room.width(), Room.height());
+    this.stairs = ex ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
+    this.placeDoors(st, ex);
+    this.placeCrates(rows, dist, st, ex, spawns);
+
+    this.resetLevelState(st);
+    this.enemies = typeof Enemy === "undefined" ? [] : spawns.map(sp => this.spawnEnemy(sp.x * 16 + 8, sp.y * 16 + 14));
+    this.startEnemies = this.enemies.length;
+    this.updateCamera();
+  },
+
+  placeDoors(st, ex) {
+    const far = (s, p) => !p || Math.hypot(s.c - p.x, s.r - p.y) > 3;
+    const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex)).sort(() => Math.random() - 0.5);
+    for (const s of spots.slice(0, 5)) Room.addDoor(s.c, s.r, s.side);
+  },
+
+  // Objects go inside rooms (tiles whose 8 neighbours are all open), never next to
+  // each other, and away from the ladder, the stairs, and enemy spawns.
+  placeCrates(rows, dist, st, ex, spawns) {
+    const open = (x, y) => rows[y] && rows[y][x] === "." && dist[y][x] >= 0;
+    const cand = [], wallSide = [];
+    for (let y = 2; y < rows.length - 1; y++) {
+      for (let x = 1; x < rows[0].length - 1; x++) {
+        if (!open(x, y)) continue;
+        if (Math.hypot(x - st.x, y - st.y) < 4 || (ex && Math.hypot(x - ex.x, y - ex.y) < 3)) continue;
+        if (spawns.some(sp => sp.x === x && sp.y === y)) continue;
+        let n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (open(x + dx, y + dy)) n++;
+        if (n === 9) cand.push({ x, y });
+        // Against a room's top wall, with floor on both sides: spot for a brazier.
+        else if (rows[y - 1][x] === "#" && open(x - 1, y) && open(x + 1, y) && open(x, y + 1) && open(x, y + 2) && open(x - 1, y + 2) && open(x + 1, y + 2)) wallSide.push({ x, y });
+      }
+    }
+    const placed = [];
+    const pick = (list, want, fn) => {
+      for (let tries = 0, n = 0; tries < 200 && n < want && list.length; tries++) {
+        const c = list[Math.floor(Math.random() * list.length)];
+        if (placed.some(p => Math.abs(p.x - c.x) <= 1 && Math.abs(p.y - c.y) <= 1)) continue;
+        placed.push(c); fn(c); n++;
+      }
+    };
+    // Treasure chests: far from the start.
+    const farCand = cand.filter(c => dist[c.y][c.x] > 15);
+    pick(farCand, 1 + (this.level % 5 === 0 ? 1 : 0), c => this.makeBlocker("chest", c.x, c.y));
+    pick(cand, 8 + Math.floor(this.level / 5), c => this.makeBlocker("crate", c.x, c.y));
+    const B = GameData.barrel;
+    pick(cand, B.count[0] + Math.floor(Math.random() * (B.count[1] - B.count[0] + 1)), c => this.makeBlocker("barrel", c.x, c.y));
+    pick(wallSide, 2 + Math.floor(Math.random() * 3), c => this.makeBlocker("brazier", c.x, c.y));
+  },
+
+  makeBlocker(kind, c, r) {
+    const time = () => this.time;
+    if (kind === "chest") return Room.addBlocker(c, r, "chest", { opened: 0, draw(ctx) {
+      const f = this.opened > 0 ? Math.min(2, Math.floor((0.3 - this.opened) / 0.1) + 1) : (this.done ? 2 : 0);
+      Sprites.draw(ctx, "chest_full_open_anim_f" + f, this.x, this.y);
+    } });
+    if (kind === "crate") return Room.addBlocker(c, r, "crate", { draw(ctx) { Sprites.draw(ctx, "crate", this.x, this.y); } });
+    if (kind === "barrel") return Room.addBlocker(c, r, "barrel", { fuse: 0, draw(ctx) { drawBarrel(ctx, this.x, this.y, this.fuse > 0); } });
+    if (kind === "brazier") return Room.addBlocker(c, r, "brazier", { seed: Math.floor(Math.random() * 8), draw(ctx) {
+      Sprites.draw(ctx, "brazier_f" + ((Math.floor(time() * 10) + this.seed) % 8), this.x, this.y + 2);
+    } });
+  },
+
+  // ---- Hand-made levels (js/levels.js) ----
+  loadCustom(L) {
+    const w = Math.max(...L.map.map(r => r.length));
+    const raw = L.map.map(r => r.padEnd(w, "#"));
+    const marks = [];
+    const rows = raw.map((row, y) => [...row].map((ch, x) => {
+      if (ch === " ") return ".";
+      if ("EXKBTFD".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      return ch;
+    }).join(""));
+    Room.load(rows, { torches: L.torches || "all" });
+    Lighting.reset(Room.width(), Room.height());
+
+    let st = { x: 2, y: 2 }, ex = null;
+    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === "U") st = { x, y }; if (ch === "S") ex = { x, y }; }));
+    this.exitMode = L.exit || "any";
+    this.stairs = ex && this.exitMode !== "boss" ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
+
+    const KIND = { K: "crate", B: "barrel", T: "chest", F: "brazier" };
+    const doorAt = new Set(marks.filter(m => m.ch === "D").map(m => m.x + "," + m.y)), used = new Set();
+    for (const m of marks) {
+      if (KIND[m.ch]) this.makeBlocker(KIND[m.ch], m.x, m.y);
+      if (m.ch === "D" && !used.has(m.x + "," + m.y)) {
+        const right = doorAt.has((m.x + 1) + "," + m.y), down = doorAt.has(m.x + "," + (m.y + 1));
+        if (right) { Room.addDoor(m.x, m.y, false); used.add((m.x + 1) + "," + m.y); }
+        else if (down) { Room.addDoor(m.x, m.y, true); used.add(m.x + "," + (m.y + 1)); }
+      }
+    }
+
+    this.resetLevelState(st);
+    this.enemies = [];
+    this.boss = null;
+    if (typeof Enemy !== "undefined") {
+      for (const m of marks) {
+        if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
+        if (m.ch === "X") {
+          const type = L.boss || "big_demon", e = new Enemy(type, m.x * 16 + 8, m.y * 16 + 14);
+          e.boss = true;
+          e.hp = e.maxHp = Math.round(GameData.enemies[type].hp * (1 + 0.5 * (this.heroes.length - 1)));
+          e.bossName = L.bossName || type.replace("_", " ");
+          this.enemies.push(e);
+          this.boss = e;
+        }
+      }
+    }
+    if (this.exitMode === "boss" && !this.boss) {
+      console.warn("Level " + this.level + " has exit: \"boss\" but no X; using exit: \"any\"");
+      this.exitMode = "any";
+      this.stairs = ex ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
+    }
+    this.levelName = L.name || "";
+    this.startEnemies = this.enemies.length;
+    this.updateCamera();
+  },
+
+  // Shared reset when a level starts: heroes to the start, clear effects and timers.
+  resetLevelState(st) {
+    this.heroes.forEach((h, i) => {
+      h.x = st.x * 16 + 8 + (i % 2) * 12 - 6;
+      h.y = st.y * 16 + 12 + Math.floor(i / 2) * 10;
+      if (h.dead) { h.dead = false; h.hp = Math.ceil(h.maxHp / 2); }
+      h.refill();
+      h.inv = 1;
+    });
+    this.projectiles = []; this.attacks = []; this.explosions = []; this.effects = []; this.pickups = [];
+    this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
+    this.summonT = 6; this.battleTimer = 0;
+  },
+
+  // Called when an attack, arrow, or explosion hits a blocker.
+  hitBlocker(o) {
+    if (o.kind === "crate") {
+      Room.removeBlocker(o);
+      Sound.play("crate", o);
+      if (Math.random() < GameData.healthCrateChance) this.pickups.push(new Pickup("health", o.x, o.y, 2));
+      else this.pickups.push(new Pickup("gold", o.x, o.y, 3 + Math.floor(Math.random() * 5) + this.level));
+    } else if (o.kind === "barrel" && !o.fuse) {
+      o.fuse = 0.15;    // short fuse so chain reactions ripple outward
+      Sound.play("fuse", o);
+    } else if (o.kind === "chest" && !o.done && !o.opened) {
+      o.opened = 0.3;   // play the opening animation, loot comes out at the end
+      Sound.play("chest", o);
+    }
+  },
+
+  updateBarrels(dt) {
+    const B = GameData.barrel;
+    for (const o of Room.blockerList("barrel")) {
+      if (!o.fuse) continue;
+      o.fuse -= dt;
+      if (o.fuse <= 0) {
+        Room.removeBlocker(o);
+        this.explosions.push(new Explosion(o.x, o.y - 6, B.damage + this.level, { r: B.blast, hurtsHeroes: true }));
+      }
+    }
+  },
+
+  updateChests(dt) {
+    for (const o of Room.blockerList("chest")) {
+      if (!o.opened) continue;
+      o.opened -= dt;
+      if (o.opened <= 0) {
+        o.opened = 0; o.done = true;
+        this.pickups.push(new Pickup("bag", o.x, o.y + 10, 20 + this.level * 3));
+        for (let i = 0; i < 3; i++) this.pickups.push(new Pickup("gold", o.x + (i - 1) * 10, o.y + 14, 2 + this.level));
+      }
+    }
+  },
+
+  // The engine decides hits; enemies only react through enemy.hurt(dmg, fromX, fromY).
+  // Melee: hit if inside the attack circle, or touching the attacker's body.
+  resolveHits() {
+    for (const e of this.enemies) {
+      if (typeof e.hurt !== "function" || e.removed || e.dying > 0) continue;
+      const big = e.boss ? 10 : 0, bx = e.x, by = e.y - 8 - big;
+      for (const a of this.attacks) {
+        const inCircle = Math.hypot(bx - a.x, by - a.y) < a.r + 10 + big;
+        const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
+        if (inCircle || touching) {
+          this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y);
+          if (a.melee) Sound.play("hit", e);
+          Sound.play(e.dying > 0 ? "enemyDie" : "enemyHurt", e);
+        }
+        if (e.dying > 0) break;
+      }
+      for (const p of this.projectiles) {
+        if (p.dead || e.dying > 0) continue;
+        if (Math.hypot(bx - p.x, by - p.y) < 12 + big) {
+          p.dead = true;
+          const l = Math.hypot(p.vx, p.vy) || 1;
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10);
+          Sound.play(e.dying > 0 ? "enemyDie" : "enemyHurt", e);
+        }
+      }
+    }
+  },
+
+  // Bosses ignore knockback and stun.
+  hurtEnemy(e, dmg, fx, fy) {
+    const x = e.x, y = e.y;
+    e.hurt(dmg, fx, fy);
+    if (e.boss) { e.x = x; e.y = y; e.stun = 0; }
+  },
+
+  // The boss calls in two minions every few seconds while it is fighting.
+  updateBoss(dt) {
+    const b = this.boss;
+    if (!b || b.removed || b.dying > 0) return;
+    const engaged = this.heroes.some(h => !h.dead && Math.hypot(h.x - b.x, h.y - b.y) < b.sight);
+    if (!engaged) return;
+    this.summonT -= dt;
+    if (this.summonT > 0 || this.enemies.length > 14) return;
+    this.summonT = 7;
+    for (const dx of [-24, 24]) {
+      if (Room.boxBlocked(b.x + dx, b.y, 10, 6)) continue;
+      this.enemies.push(this.spawnEnemy(b.x + dx, b.y));
+      Fx.ring(this, b.x + dx, b.y, 16, "#ff5a4e");
+    }
+    Sound.play("ab_lizard", b);
+  },
+
+  // A random enemy for this floor, with HP scaled up 15% per level.
+  spawnEnemy(x, y) {
+    const pool = this.enemyPool();
+    const e = new Enemy(pool[Math.floor(Math.random() * pool.length)], x, y);
+    e.hp = Math.round(e.hp * (1 + 0.15 * (this.level - 1)));
+    return e;
+  },
+
+  enemyPool() {
+    let pool = [];
+    for (const t of GameData.floorEnemies) if (this.level >= t.from) pool = pool.concat(t.types);
+    return pool;
+  },
+
+  update(dt) {
+    this.banner = Math.max(0, this.banner - dt);
+    if (this.over > 0) { this.over -= dt; if (this.over <= 0) setScene(Lobby); return; }
+    if (this.shop) { Shop.update(this); return; }
+
+    this.time += dt;
+    // Battle music when any enemy is close to a living hero.
+    const fighting = this.enemies.some(e => !(e.dying > 0) && this.heroes.some(h => !h.dead && Math.hypot(h.x - e.x, h.y - e.y) < 140));
+    this.battleTimer = fighting ? 4 : Math.max(0, this.battleTimer - dt);
+    Sound.music(this.battleTimer > 0 ? "battle" : "explore");
+    this.attacks.length = 0;
+    for (const h of this.heroes) h.update(dt, this);
+    for (const x of this.explosions) x.update(dt, this);
+    for (const pr of this.projectiles) pr.update(dt);
+    this.resolveHits();
+    this.updateBoss(dt);
+    for (const a of this.attacks) {
+      if (!a.hurtsHeroes) continue;
+      for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4) h.hurt(GameData.barrel.heroDamage);
+    }
+    for (const e of this.enemies) e.update(dt, this);
+    for (const fx of this.effects) fx.update(dt);
+    for (const pk of this.pickups) pk.update(dt, this);
+    Room.updateDoors(this.heroes);
+
+    // Crates and chests react to melee, explosions, and anything that flies into them.
+    for (const o of Room.blockerList()) {
+      if (o.kind !== "brazier" && this.attacks.some(a => Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6)) this.hitBlocker(o);
+    }
+    for (const p of this.projectiles) {
+      if (!p.dead) continue;
+      const o = Room.blockerAt(p.x, p.y);
+      if (o) this.hitBlocker(o);
+    }
+    // Walking into a chest opens it too.
+    for (const o of Room.blockerList("chest")) {
+      if (this.heroes.some(h => !h.dead && Math.hypot(h.x - o.cx, h.y - 8 - o.cy) < 18)) this.hitBlocker(o);
+    }
+    this.updateChests(dt);
+    this.updateBarrels(dt);
+
+    // Fireballs explode wherever they stop (wall, crate, or enemy).
+    for (const p of this.projectiles) {
+      if (p.dead && p.kind === "bolt") this.explosions.push(new Explosion(p.x, p.y, Math.max(1, Math.ceil(p.dmg / 2))));
+    }
+    this.projectiles = this.projectiles.filter(p => !p.dead);
+    this.explosions = this.explosions.filter(x => !x.removed);
+    this.enemies = this.enemies.filter(e => !e.removed);
+    this.pickups = this.pickups.filter(p => !p.removed);
+    this.effects = this.effects.filter(f => !f.removed);
+    this.updateCamera();
+
+    const alive = this.heroes.filter(h => !h.dead);
+    if (!alive.length) { this.over = 4; this.won = false; return; }
+    if (this.exitMode === "boss") {
+      if (this.boss && (this.boss.removed || this.boss.dying > 0)) {
+        if (this.clearTimer === 0) Sound.play("cleared");
+        this.clearTimer += dt;
+        if (this.clearTimer > 3) this.finishLevel();
+      }
+      return;
+    }
+    if (this.stairs) {
+      const near = alive.filter(h => Math.hypot(h.x - this.stairs.x, h.y - this.stairs.y) < 24);
+      this.gathering = near.length > 0 && near.length < alive.length;
+      if (near.length === alive.length) { this.finishLevel(); return; }
+    }
+    // Defeating every enemy also clears the level (after a short celebration).
+    if (this.startEnemies > 0 && this.enemies.length === 0) {
+      if (this.clearTimer === 0) Sound.play("cleared");
+      this.clearTimer += dt;
+      if (this.clearTimer > 2) this.finishLevel();
+    }
+  },
+
+  finishLevel() {
+    if (this.level >= GameData.maxLevel) { this.over = 6; this.won = true; }
+    else Shop.open(this);
+  },
+
+  // Camera follows the middle of the living heroes and keeps everyone on screen.
+  updateCamera() {
+    const alive = this.heroes.filter(h => !h.dead), src = alive.length ? alive : this.heroes;
+    const cx = src.reduce((s, h) => s + h.x, 0) / src.length;
+    const cy = src.reduce((s, h) => s + h.y, 0) / src.length - 8;
+    const mw = Room.width() * 16, mh = Room.height() * 16;
+    this.camX = mw <= W ? (mw - W) / 2 : Math.max(0, Math.min(mw - W, cx - W / 2));
+    this.camY = mh <= H ? (mh - H) / 2 : Math.max(0, Math.min(mh - H, cy - H / 2));
+    Sound.listen(this.camX + W / 2, this.camY + H / 2);
+    for (const h of alive) {
+      const nx = Math.max(this.camX + 8, Math.min(this.camX + W - 8, h.x));
+      const ny = Math.max(this.camY + 30, Math.min(this.camY + H - 2, h.y));
+      if ((nx !== h.x || ny !== h.y) && !Room.boxBlocked(nx, ny, 10, 6)) { h.x = nx; h.y = ny; }
+    }
+  },
+
+  draw() {
+    ctx.fillStyle = "#1d1622"; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
+    Room.drawFloor(ctx);
+    Room.drawWalls(ctx, this.time);
+    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.projectiles, ...this.explosions, ...this.effects]
+      .sort((a, b) => a.y - b.y);
+    for (const e of ents) e.draw(ctx);
+    ctx.restore();
+    this.drawLights();
+    this.drawHud();
+    if (this.shop) Shop.draw(this);
+  },
+
+  drawLights() {
+    const flick = k => 1 + Math.sin(this.time * 13 + k) * 0.04 + Math.sin(this.time * 29 + k * 3) * 0.03;
+    Lighting.begin();
+    for (const h of this.heroes) {
+      if (h.dead) continue;
+      Lighting.add(h.x, h.y - 10, 78);
+      Lighting.reveal(h.x, h.y - 8, 60);
+    }
+    for (const p of this.projectiles) {
+      if (p.kind !== "bolt") continue;
+      Lighting.add(p.x, p.y, 60 * flick(p.x), true);
+      Lighting.reveal(p.x, p.y, 40);
+    }
+    for (const x of this.explosions) {
+      Lighting.add(x.x, x.y, (100 * x.power + 20) * x.r / 20, true, x.power);
+      Lighting.reveal(x.x, x.y, 70);
+    }
+    for (const t of Room.torches()) {
+      if (Lighting.isExplored(t.c, t.r + 1)) Lighting.add(t.x, t.y, 70 * flick(t.seed), true, 0.9);
+    }
+    for (const b of Room.blockerList("brazier")) {
+      if (Lighting.isExplored(b.c, b.r)) Lighting.add(b.x, b.y - 14, 75 * flick(b.seed), true, 0.9);
+    }
+    // The exit glows once someone has seen it.
+    if (this.stairs && Lighting.isExplored(this.stairs.c, this.stairs.r)) {
+      Lighting.add(this.stairs.x, this.stairs.y - 6, 40 * flick(7), false, 0.8);
+    }
+    Lighting.draw(ctx, Math.round(this.camX), Math.round(this.camY), W, H);
+  },
+
+  // Player panels in the four corners; level in the top middle.
+  drawHud() {
+    const RES_COLORS = { armor: "#a9bccf", mana: "#4ea8ff", ammo: "#ffd23f" };
+    this.heroes.forEach((h, i) => {
+      const right = i % 2 === 1, bottom = i >= 2;
+      const hearts = Math.ceil(h.maxHp / 2), panelW = 14 + hearts * 10;
+      const x = right ? W - 6 - panelW : 6, y = bottom ? H - 30 : 4;
+      const col = GameData.playerColors[i];
+      text("P" + (i + 1), x, y + 9, col, 8, "left");
+      for (let k = 0; k < hearts; k++) {
+        const v = h.hp - k * 2;
+        const name = v >= 2 ? "ui_heart_full" : v === 1 ? "ui_heart_half" : "ui_heart_empty";
+        Sprites.draw(ctx, name, x + 12 + k * 10, y - 2, { ax: 0, ay: 0 });
+      }
+      // Resource bar (armor / mana / reload).
+      const bw = hearts * 10, by = y + 15;
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(x + 13, by, bw, 4);
+      ctx.fillStyle = RES_COLORS[h.cls.resource] || "#fff";
+      ctx.fillRect(x + 13, by, Math.round(bw * Math.max(0, Math.min(1, h.resFrac()))), 4);
+      if (h.cls.resource === "ammo" && h.reloading <= 0) text(Math.ceil(h.res) + "", x + 15 + bw, by + 4, "#ffd23f", 6, "left");
+      text(h.gold + "g", x + 13, by + 12, "#ffd23f", 7, "left");
+      const ab = h.ability();
+      if (ab) {
+        const ready = h.abilityCd <= 0;
+        text(ready ? ab.name : ab.name + " " + Math.ceil(h.abilityCd), x + 40, by + 12, ready ? (ab.color || "#e8dcc8") : "#6b5d73", 7, "left");
+      }
+    });
+    text("Level " + this.level + " / " + GameData.maxLevel, W / 2, 12, "#e8dcc8", 8);
+    if (this.banner > 0) {
+      text("Level " + this.level, W / 2, H / 2 - 30, "#ffd23f", 16);
+      if (this.levelName) text(this.levelName, W / 2, H / 2 - 14, "#e8dcc8", 9);
+      if (this.exitMode === "boss") text("Defeat the boss to escape", W / 2, H / 2, "#ff5a4e", 8);
+    }
+    if (this.gathering) text("Everyone to the stairs to go down", W / 2, H - 36, "#ffd23f", 8);
+    const b = this.boss;
+    if (b && !b.removed && !(b.dying > 0) && this.heroes.some(h => !h.dead && Math.hypot(h.x - b.x, h.y - b.y) < b.sight + 60)) {
+      const bw = 180, bx = (W - bw) / 2;
+      text(b.bossName, W / 2, 24, "#ff5a4e", 8);
+      ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(bx - 1, 27, bw + 2, 6);
+      ctx.fillStyle = "#c0262b"; ctx.fillRect(bx, 28, Math.round(bw * Math.max(0, b.hp / b.maxHp)), 4);
+    }
+    if (this.clearTimer > 0) text(this.exitMode === "boss" ? "The boss is defeated!" : "All enemies defeated!", W / 2, H / 2 - 30, "#5ee07a", 14);
+    else if (this.exitMode !== "boss" && this.startEnemies > 0) text(this.enemies.length + " enemies left", W / 2, 22, "#8c7d94", 7);
+    if (this.over > 0) {
+      ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(0, 0, W, H);
+      if (this.won) text("You conquered all " + GameData.maxLevel + " levels!", W / 2, H / 2, "#ffd23f", 14);
+      else text("Your party fell on level " + this.level, W / 2, H / 2, "#ff5a4e", 14);
+    }
+  }
+};

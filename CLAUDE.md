@@ -1,0 +1,107 @@
+# THE DEPTHS — a NeckelFam Games production
+
+4-player local co-op, Diablo-style dungeon crawler that runs in the browser.
+100 levels. Plain JavaScript, no build step, no framework, no npm dependencies.
+
+## Running it
+- Any static file server works. The owner serves it with a static file server
+  container (halverneus/static-file-server) from the parent folder of this repo,
+  so the game is at `http://<server>:<port>/crawler/index.html`.
+- There is no build. Edit a file, then hard-refresh the browser.
+- Browser cache is a constant problem: after changes, the player must hard-refresh
+  (or keep DevTools > Network > Disable cache on). Consider cache-busting if asked.
+
+## Testing (run after every change)
+```
+node tools/test.js
+```
+Headless test: loads every script listed in index.html into a fake browser, then
+generates a level, creates every enemy type, starts a game, plays, hits an enemy,
+uses every ability, plays the hand-made level 10 boss fight, and plays 10 levels.
+Each step has a 5-second limit to catch endless loops. Keep it passing; extend it
+when adding features.
+
+The game also shows an on-screen crash screen (file + line) if anything throws.
+
+## Files
+Script load order is set in `index.html` (globals, no modules):
+
+| File | Owner | Purpose |
+|---|---|---|
+| js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap |
+| js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw`, `Sprites.frameName` |
+| js/input.js | engine | 2 keyboard layouts + 4 gamepads (Xbox layout), rumble |
+| js/sound.js | engine | Sample SFX (audio/ if present, else CC0 sounds/) + code-synthesized SFX, positional pan, music crossfade |
+| js/room.js | engine | Tile grid, collision, torches, doors, blockers (crates/barrels/chests/braziers) |
+| js/lighting.js | engine | Darkness, fog of war, light sources |
+| js/effects.js | engine | Explosion, Ring effect, `Fx.ring` |
+| js/pickups.js | engine | Gold, gold bags, health potions |
+| js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input) and Projectile |
+| js/enemies.js | qwen | `class Enemy` — movement and reactions only |
+| js/levelgen.js | qwen | `LevelGen.generate(w, h, floor)` random rooms + corridors |
+| js/abilities.js | qwen | `Abilities[race]` = { name, cooldown, color, use(hero, world) } |
+| js/levels.js | data | Hand-made levels (level 10 = boss maze). Symbol legend in the file |
+| js/game.js | engine | Canvas, `Game` state, `setScene`, `text`/`cycle` helpers |
+| js/scenes/splash.js | engine | Studio card and credits |
+| js/scenes/lobby.js | engine | Join, pick look + class |
+| js/scenes/shop.js | engine | Shop between levels (overlay on the dungeon) |
+| js/scenes/dungeon.js | engine | Level setup, game update, hit resolution, bosses, blockers, HUD |
+| js/main.js | engine | Sprite preload, game loop, crash screen |
+
+`CONTRACT.md` documents the API the qwen-owned files must use. Keep it accurate
+when engine APIs change.
+
+## Key design rules
+- Coordinates: pixels, 16x16 tiles, 480x272 screen scaled up. Entity (x, y) is the
+  bottom-center of the feet; body center is (x, y - 8). Walk box is 10x6.
+- The ENGINE decides hits (`Dungeon.resolveHits`) and calls `enemy.hurt(dmg, fromX, fromY)`.
+  Enemies must not read `world.attacks` / `world.projectiles` themselves.
+- Bosses: created from "X" in hand-made levels; `e.boss = true`; immune to stun and
+  knockback (`Dungeon.hurtEnemy`); summon minions; HP bar in HUD.
+- Level end: party on the stairs, OR all enemies dead. Hand-made levels can set
+  `exit: "boss"` (only the boss kill ends the level).
+- Stairs are placed at least half the map away from the start.
+- Abilities are per race (knight, elf, wizzard, lizard, dwarf — the pack spells
+  "wizzard"). Classes (warrior/ranger/mage) are per weapon and independent of race.
+- Class resources: warrior = armor, mage = mana, ranger = arrows/reload.
+- Gold is per player; shop opens between levels.
+
+## The local model (qwen3:8b via Ollama)
+The owner wants the local model to keep doing the work it can handle.
+`build.py` sends a task file to Ollama (localhost:11434, thinking off, 8k context)
+and saves the code it returns:
+```
+python3 build.py <task>                     # runs tasks/<task>.md
+python3 build.py fix <file> '<problem>'     # single quotes in bash (the ! character)
+```
+- qwen works well with very explicit, numbered, step-by-step instructions.
+- Its common mistakes: reversed direction vectors, forgetting `* dt`, moving both
+  axes at once instead of separately. Check for these when reviewing its output.
+- Prompts must fit in 8k tokens with the contract included (build.py warns).
+- Good qwen jobs: enemy behaviors, ability effects, level generators, data tables.
+  Engine-level systems (rendering, input, hit detection, scenes) stay with Claude.
+
+## Assets and licenses (dt2/, dtx/, sounds/ are CC0 and committed; audio/ is never committed)
+- dt2/ — 0x72 16x16 DungeonTileset II v1.7 (CC0). Individual frame PNGs in
+  `dt2/0x72_DungeonTilesetII_v1.7/frames/`.
+- dtx/v1.1/ — Dungeon Tileset II Extended by Niji (CC0). One sheet; regions are
+  mapped in `sprites.js` (torches, braziers, arched doors, gold bag).
+- audio/ — Minifantasy Dungeon Audio Pack by Leohpaz. Allowed in personal and
+  commercial games; the pack itself may NOT be redistributed. Keep `audio/` out of
+  any public repo. Credit appreciated (it's on the splash screen).
+  When audio/ exists on the server the game uses it; otherwise it uses sounds/.
+- sounds/ — CC0 fallback set that IS committed: Kenney RPG Audio + Impact Sounds,
+  OpenGameArt music by yd and MintoDog. Sources in `sounds/CREDITS.md`.
+- The side-door sprite in the Extended sheet is front-facing, so side doors are
+  drawn in code (`drawSideDoor` in room.js). Barrels are also drawn in code.
+
+## Hardware notes
+- Server: Ubuntu, Docker. Ollama runs in a container on network `llm-net` with an
+  AMD RX 590 (8 GB, Vulkan). qwen3:8b fits on the GPU only at num_ctx <= 8192.
+- Controllers: Chrome/Edge block the Gamepad API on plain http LAN addresses. The
+  laptop uses the flag `unsafely-treat-insecure-origin-as-secure` for the
+  server's `http://<lan-ip>:<port>` origin. Max 4 controllers. Browsers need one key press or
+  click before audio can play.
+
+## Working style the owner prefers
+Direct, concise answers. Make changes, run the test, report what changed in a few lines.

@@ -1,0 +1,86 @@
+// Game data. Edit values here; engine code reads from GameData.
+const GameData = {
+  // Hero looks from DungeonTileset II (frame prefix). Note the pack spells "wizzard".
+  looks: [
+    "knight_m", "knight_f", "elf_m", "elf_f", "wizzard_m",
+    "wizzard_f", "lizard_m", "lizard_f", "dwarf_m", "dwarf_f"
+  ],
+
+  classOrder: ["warrior", "ranger", "mage"],
+  // resource: what the class's bar tracks.
+  //   armor: absorbs hits before health, regenerates after a few seconds without damage
+  //   mana:  each attack costs mana, regenerates over time
+  //   ammo:  arrows in the quiver, reload when empty (or press skill to reload early)
+  classes: {
+    warrior: { name: "Warrior", weapon: "weapon_rusty_sword",     hp: 8, speed: 70, attack: "melee", cooldown: 0.35, damage: 3,
+               resource: "armor", resMax: 2, armorRegen: 3 },
+    ranger:  { name: "Ranger",  weapon: "weapon_bow",             hp: 6, speed: 85, attack: "arrow", cooldown: 0.30, damage: 2,
+               resource: "ammo",  resMax: 6, reloadTime: 1.4 },
+    mage:    { name: "Mage",    weapon: "weapon_red_magic_staff", hp: 5, speed: 75, attack: "bolt",  cooldown: 0.50, damage: 4,
+               resource: "mana",  resMax: 30, manaCost: 10, manaRegen: 5 }
+  },
+
+  // Shop between levels. Price = base + step * times already bought.
+  shop: {
+    health:   { base: 25, step: 20 },   // +1 heart (2 hp)
+    resource: { base: 25, step: 20 },   // armor +1 / mana +10 / quiver +2
+    heal:     { base: 10, step: 0 }     // refill health
+  },
+
+  maxLevel: 100,
+  barrel: { count: [3, 5], blast: 34, damage: 6, heroDamage: 2 },  // damage grows +1 per level
+  healthCrateChance: 1 / 11,           // 1 health crate for every 10 gold crates
+
+  // Enemy types. sprite = DT2 frame prefix. speed in px/sec, sight in px.
+  enemies: {
+    goblin:      { sprite: "goblin",      hp: 4, speed: 45, damage: 1, sight: 160 },
+    tiny_zombie: { sprite: "tiny_zombie", hp: 3, speed: 30, damage: 1, sight: 140 },
+    imp:         { sprite: "imp",         hp: 3, speed: 60, damage: 1, sight: 170 },
+    skelet:      { sprite: "skelet",      hp: 6, speed: 40, damage: 1, sight: 160 },
+    wogol:       { sprite: "wogol",       hp: 5, speed: 55, damage: 1, sight: 160 },
+    orc_warrior: { sprite: "orc_warrior", hp: 9, speed: 40, damage: 2, sight: 150 },
+    masked_orc:  { sprite: "masked_orc",  hp: 8, speed: 50, damage: 2, sight: 160 },
+    chort:       { sprite: "chort",       hp: 7, speed: 65, damage: 2, sight: 180 },
+    // Bosses (only placed by hand-made levels with "X"). hp grows +50% per extra player.
+    big_demon:   { sprite: "big_demon",   hp: 90, speed: 32, damage: 3, sight: 140, boss: true },
+    ogre:        { sprite: "ogre",        hp: 110, speed: 26, damage: 3, sight: 140, boss: true },
+    big_zombie:  { sprite: "big_zombie",  hp: 80, speed: 30, damage: 3, sight: 140, boss: true }
+  },
+
+  // Which enemies can appear, by floor. A tier is added once floor >= from.
+  floorEnemies: [
+    { from: 1, types: ["goblin", "tiny_zombie", "imp"] },
+    { from: 2, types: ["skelet", "wogol"] },
+    { from: 3, types: ["orc_warrior", "masked_orc", "chort"] }
+  ],
+
+  // Enemy spawns for the test room, in tile coordinates.
+  testSpawns: [
+    { type: "goblin", x: 4, y: 4 }, { type: "goblin", x: 25, y: 4 },
+    { type: "tiny_zombie", x: 4, y: 14 }, { type: "tiny_zombie", x: 25, y: 14 },
+    { type: "goblin", x: 14, y: 3 }
+  ],
+
+  playerColors: ["#ff5a4e", "#4ea8ff", "#5ee07a", "#ffd23f"],
+
+  // 30 x 17 tiles. "#" wall, "." floor, "C" column.
+  testRoom: [
+    "##############################",
+    "##############################",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#.....C..............C.......#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#.....C..............C.......#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "##############################"
+  ]
+};

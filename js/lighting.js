@@ -1,0 +1,80 @@
+// Darkness and fog of war.
+// Unexplored tiles are black. Explored tiles stay dimly visible.
+// Light sources cut holes in the darkness; fire lights add a warm glow.
+const Lighting = (() => {
+  const T = 16;
+  let explored = [], lights = [], layer = null, lctx = null;
+
+  function reset(w, h) { explored = Array.from({ length: h }, () => new Uint8Array(w)); }
+
+  function begin() { lights.length = 0; }
+
+  // r: radius in px. warm: adds an orange glow (fire). i: strength 0..1.
+  function add(x, y, r, warm = false, i = 1) { lights.push({ x, y, r, warm, i }); }
+
+  function isExplored(c, r) { return !!(explored[r] && explored[r][c]); }
+
+  // Mark tiles within radius r of (x, y) as explored.
+  function reveal(x, y, r) {
+    const c0 = Math.floor((x - r) / T), c1 = Math.floor((x + r) / T);
+    const r0 = Math.floor((y - r) / T), r1 = Math.floor((y + r) / T);
+    for (let row = r0; row <= r1; row++) {
+      if (!explored[row]) continue;
+      for (let c = c0; c <= c1; c++) {
+        if (c < 0 || c >= explored[row].length) continue;
+        const dx = c * T + 8 - x, dy = row * T + 8 - y;
+        if (dx * dx + dy * dy <= r * r) explored[row][c] = 1;
+      }
+    }
+  }
+
+  function draw(ctx, camX, camY, W, H) {
+    if (!layer) {
+      layer = document.createElement("canvas");
+      layer.width = W; layer.height = H;
+      lctx = layer.getContext("2d");
+    }
+    lctx.globalCompositeOperation = "source-over";
+    lctx.clearRect(0, 0, W, H);
+
+    // Base darkness, then solid black over unexplored tiles.
+    lctx.fillStyle = "rgba(6, 3, 10, 0.86)";
+    lctx.fillRect(0, 0, W, H);
+    lctx.fillStyle = "#000";
+    const c0 = Math.floor(camX / T), r0 = Math.floor(camY / T);
+    for (let r = r0; r <= r0 + Math.ceil(H / T) + 1; r++) {
+      for (let c = c0; c <= c0 + Math.ceil(W / T) + 1; c++) {
+        if (!isExplored(c, r)) lctx.fillRect(c * T - camX, r * T - camY - 8, T, T + 8);
+      }
+    }
+
+    // Cut light holes.
+    lctx.globalCompositeOperation = "destination-out";
+    for (const l of lights) {
+      const x = l.x - camX, y = l.y - camY;
+      const g = lctx.createRadialGradient(x, y, 0, x, y, l.r);
+      g.addColorStop(0, `rgba(0,0,0,${l.i})`);
+      g.addColorStop(0.55, `rgba(0,0,0,${l.i * 0.7})`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      lctx.fillStyle = g;
+      lctx.fillRect(x - l.r, y - l.r, l.r * 2, l.r * 2);
+    }
+    ctx.drawImage(layer, 0, 0);
+
+    // Warm glow from fire.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const l of lights) {
+      if (!l.warm) continue;
+      const x = l.x - camX, y = l.y - camY, r = l.r * 0.6;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,120,30,${0.22 * l.i})`);
+      g.addColorStop(1, "rgba(255,120,30,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  return { reset, begin, add, reveal, isExplored, draw };
+})();
