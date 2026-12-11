@@ -11,7 +11,7 @@
 // The sticks are fixed (left = move, right = aim); only buttons, triggers and the D-pad can change.
 // Custom bindings are saved in localStorage (try/catch: the game works without storage).
 // Input.get(device) -> { x, y, ax, ay, attack, skill, start, pause, attackPressed, skillPressed,
-//                        startPressed, pausePressed, controlsPressed (C / Select: fixed), leftPressed, rightPressed, upPressed, downPressed }
+//                        startPressed, pausePressed, controlsPressed (C / Select: fixed), scoresPressed (H / Y: fixed), leftPressed, rightPressed, upPressed, downPressed }
 const Input = (() => {
   const ACTIONS = ["up", "down", "left", "right", "attack", "skill", "start", "pause"];
   const DEFAULTS = {
@@ -55,14 +55,15 @@ const Input = (() => {
     if (d === "touch") {                       // on-screen controls (js/touch.js); only on devices with a touch screen
       if (typeof Touch === "undefined" || !Touch.available) return null;
       const t = Touch.state;
-      return { x: t.x, y: t.y, ax: 0, ay: 0, attack: t.attack, skill: t.skill, start: t.start, pause: t.pause, controls: false };
+      return { x: t.x, y: t.y, ax: 0, ay: 0, attack: t.attack, skill: t.skill, start: t.start, pause: t.pause, controls: false, scores: false };
     }
     const B = bindings[kindOf(d)];
     if (kindOf(d) !== "pad") {
       const down = a => B[a].some(c => keys.has(c)) ? 1 : 0;
       return { x: down("right") - down("left"), y: down("down") - down("up"), ax: 0, ay: 0,
                attack: !!down("attack"), skill: !!down("skill"), start: !!down("start"), pause: !!down("pause"),
-               controls: keys.has("KeyC") };   // C opens the Controls page from the lobby (fixed key)
+               controls: keys.has("KeyC"),     // C opens the Controls page from the lobby (fixed key)
+               scores: keys.has("KeyH") };     // H opens High Scores from the lobby (fixed key)
     }
     const p = pads()[+d.slice(3)];
     if (!p || !p.connected) return null;
@@ -72,7 +73,8 @@ const Input = (() => {
     if (down("left")) x = -1; if (down("right")) x = 1; if (down("up")) y = -1; if (down("down")) y = 1;
     return { x, y, ax: dz(p.axes[2] || 0), ay: dz(p.axes[3] || 0),
              attack: down("attack"), skill: down("skill"), start: down("start"), pause: down("pause"),
-             controls: padButton(p, 8) };   // Select opens the Controls page from the lobby (fixed button)
+             controls: padButton(p, 8),     // Select opens the Controls page from the lobby (fixed button)
+             scores: padButton(p, 3) };     // Y opens High Scores from the lobby (fixed button)
   }
 
   function update() {
@@ -85,6 +87,7 @@ const Input = (() => {
       r.startPressed = r.start && !p.start;
       r.pausePressed = r.pause && !p.pause;
       r.controlsPressed = r.controls && !p.controls;
+      r.scoresPressed = r.scores && !p.scores;
       r.leftPressed = r.x < -0.5 && !(p.x < -0.5);
       r.rightPressed = r.x > 0.5 && !(p.x > 0.5);
       r.upPressed = r.y < -0.5 && !(p.y < -0.5);

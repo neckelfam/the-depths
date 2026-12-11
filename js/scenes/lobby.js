@@ -22,7 +22,7 @@ function wrapText(str, x, y, maxW, color, size) {
 }
 
 const Lobby = {
-  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); Touch.takeTaps(); Sound.level({}); Sound.music("explore"); },
+  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); HighScores.close(); Touch.takeTaps(); Sound.level({}); Sound.music("explore"); },
 
   // Panel geometry (shared by drawing and taps).
   PW: 110, GAP: 6, PY: 49, PH: 192,
@@ -32,6 +32,7 @@ const Lobby = {
   // class, the bar at the bottom to ready up (tap it again to undo), the x in the corner to leave.
   tap(t) {
     if (t.x >= W - 92 && t.x <= W - 4 && t.y >= 242 && t.y <= 258) { Controls.open("touch"); return; }
+    if (t.x >= 4 && t.x <= 92 && t.y >= 242 && t.y <= 258) { HighScores.open(); return; }
     const mine = Game.players.find(p => p.device === "touch");
     for (let i = 0; i < 4; i++) {
       const x = this.panelX(i);
@@ -57,10 +58,12 @@ const Lobby = {
     this.t += dt;
     // The Controls page (C or Select) takes over the lobby while it is open.
     if (Controls.active) { Controls.update(dt, Input.devices().filter(d => Input.get(d))); return; }
-    for (const t of Touch.takeTaps()) { this.tap(t); if (Controls.active) return; }
+    if (HighScores.active) { HighScores.update(dt); return; }
+    for (const t of Touch.takeTaps()) { this.tap(t); if (Controls.active || HighScores.active) return; }
     for (const d of Input.devices()) {
       const i = Input.get(d);
       if (i && i.controlsPressed) { Controls.open(d); return; }
+      if (i && i.scoresPressed) { HighScores.open(); return; }
     }
     for (const d of Input.devices()) {
       const inp = Input.get(d);
@@ -182,9 +185,14 @@ const Lobby = {
     text("Left/Right: hero    Up/Down: class    Attack: ready    Back: " + D("skill") + "    M: mute", W / 2, 259, "#5a4d63", 6);
     text("Pause: " + Input.describe("kb1", "pause") + " | " + Input.describe("pad", "pause") + "    Reload: " + D("start") + "    C / Select: Controls", W / 2, 267, "#5a4d63", 6);
     // The Controls option.
-    ctx.fillStyle = "rgba(18,12,22,0.88)"; ctx.fillRect(W - 92, 244, 88, 12);
-    ctx.strokeStyle = "#ffd23f"; ctx.strokeRect(W - 91.5, 244.5, 87, 11);
-    text("Controls (C)", W - 48, 253, "#ffd23f", 7);
+    ctx.fillStyle = "rgba(18,12,22,0.88)"; ctx.fillRect(W - 92, 242, 88, 11);
+    ctx.strokeStyle = "#ffd23f"; ctx.strokeRect(W - 91.5, 242.5, 87, 10);
+    text("Controls (C)", W - 48, 250, "#ffd23f", 7);
+    // The High Scores option.
+    ctx.fillStyle = "rgba(18,12,22,0.88)"; ctx.fillRect(4, 242, 88, 11);
+    ctx.strokeStyle = "#ffd23f"; ctx.strokeRect(4.5, 242.5, 87, 10);
+    text("High Scores (H)", 48, 250, "#ffd23f", 7);
+    if (HighScores.active) HighScores.draw();
     if (Controls.active) Controls.draw();
   }
 };

@@ -593,7 +593,7 @@ const Dungeon = {
   update(dt) {
     if (Pause.update(this)) return;   // paused: nothing moves, no timer runs
     this.banner = Math.max(0, this.banner - dt);
-    if (this.over > 0) { this.over -= dt; if (this.over <= 0) setScene(Lobby); return; }
+    if (this.over > 0) { this.over -= dt; if (this.over <= 0) setScene(GameOver); return; }
     if (this.shop) { Shop.update(this); return; }
 
     this.time += dt;

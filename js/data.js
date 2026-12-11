@@ -37,7 +37,11 @@ const GameData = {
 
   maxLevel: 100,
   // Team score = deepest level x perLevel + kills x perKill + gold picked up x perGold + bosses x perBoss.
-  score: { perLevel: 1000, perKill: 10, perGold: 1, perBoss: 500 },
+  score: { perLevel: 1000, perKill: 10, perGold: 1, perBoss: 500,
+           board: 10,                            // entries on the high score board
+           // Initials that can't be entered (digit look-alikes like A55 are caught too).
+           blocked: ["ASS", "FUK", "FUC", "FUQ", "FCK", "FUX", "CUM", "SEX", "TIT", "CNT", "COC", "COK", "DIC", "DIK", "DCK",
+                     "PIS", "JIZ", "VAG", "SHT", "FAG", "FGT", "NIG", "NGR", "NGA", "KKK", "KYS", "JEW", "GAY", "HOE"] },
   barrel: { count: [3, 5], blast: 34, damage: 6, heroDamage: 2,   // damage grows +1 per level
             launchMin: 16, launchMax: 72, bossDizzy: 0.5 },            // throw distance (px) by closeness
   // Floor traps per random level ([min, max]). Trap doors drop a hero next to the

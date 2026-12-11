@@ -791,7 +791,7 @@ const steps = [
      try {
        Input.update();
        const src = __read("js/input.js").split("function raw")[1].split("// ---- Rebinding")[0];
-       if (/"(Key[ABD-Z]|Space|Enter|Arrow\\w+|Backslash)"/.test(src)) throw new Error("input.js raw()/update() still have fixed key codes");
+       if (/"(Key[ABD-GI-Z]|Space|Enter|Arrow\\w+|Backslash)"/.test(src)) throw new Error("input.js raw()/update() still have fixed key codes");
        // Keyboard rebinding: the new key works, the old one does not; movement keys rebind individually.
        let r = Input.setBinding("kb1", "attack", "KeyF");
        if (B.kb1.attack.join() !== "KeyF" || r.swapped) throw new Error("rebind failed " + JSON.stringify(r));
@@ -1109,6 +1109,82 @@ const steps = [
      if (Dungeon.run.kills !== 3) throw new Error("a trap door kill should count once, kills " + Dungeon.run.kills);
      let shown = false; ctx.fillText = s => { if (s === "Score " + Dungeon.score()) shown = true; }; Dungeon.draw(); delete ctx.fillText;
      if (!shown) throw new Error("score not in the HUD"); }`],
+  ["high score board: top 10, best first, saved, survives blocked or broken storage, blocked words", `{
+     const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+     const add = score => Scores.submit({ names: ["ABC", "DEF"], score, level: 3, date: Scores.today() });
+     if (Scores.load().length) throw new Error("board should start empty");
+     for (let i = 1; i <= 12; i++) add(i * 100);
+     let l = Scores.load();
+     if (l.length !== 10 || l[0].score !== 1200 || l[9].score !== 300) throw new Error("board wrong: " + l.map(e => e.score));
+     if (add(100) !== -1 || add(300) !== -1) throw new Error("a score that doesn't beat 10th got in");
+     if (add(1200) !== 1) throw new Error("a tie should go below the older entry");
+     if (!/^\\d{4}-\\d\\d-\\d\\d$/.test(Scores.load()[0].date)) throw new Error("date format");
+     store["depths.scores.v1"] = "{broken"; Scores.load();
+     store["depths.scores.v1"] = JSON.stringify([null, { names: ["<b>"], score: 1, level: 1, date: "x" }]);
+     if (Scores.load().length) throw new Error("bad entries were not dropped");
+     this.localStorage = { getItem: () => null, setItem() { throw new Error("full"); } };
+     add(500); if (Scores.load().length !== 1) throw new Error("entry lost when saving fails");
+     this.localStorage = undefined; Scores.load(); add(600); if (Scores.load().length !== 2) throw new Error("board broke without storage");
+     for (const w of ["ASS", "A55", "F4G", "N1G", "KKK"]) if (Scores.allowed(w)) throw new Error(w + " should be blocked");
+     for (const w of ["ABC", "AAA", "BOB", "Z99"]) if (!Scores.allowed(w)) throw new Error(w + " should be allowed"); }`],
+  ["game over: count-up, everyone enters initials at once (keys, controller, touch), then the board", `{
+     const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+     const realGet = Input.get, now = {}; Input.get = d => now[d] || null;
+     const idle = () => { for (const d of ["kb1", "pad0", "touch"]) now[d] = {}; };
+     const step = (dev, key) => { idle(); if (dev) now[dev] = { [key]: true }; GameOver.update(1 / 60); GameOver.draw(); idle(); };
+     const wait = s => { for (let i = 0; i < s * 60 && Game.scene === GameOver; i++) step(); };
+     try {
+       idle();
+       Game.players = ["kb1", "pad0", "touch"].map(device => ({ device, look: "knight_m", cls: "warrior", ready: true })); setScene(Dungeon);
+       Dungeon.run = { kills: 7, gold: 50, bosses: 1 }; Dungeon.heroes.forEach(h => h.dead = true);
+       Dungeon.update(1 / 60); for (let i = 0; i < 300 && Game.scene === Dungeon; i++) Dungeon.update(1 / 60);
+       if (Game.scene !== GameOver) throw new Error("game over did not show the score screen");
+       if (GameOver.score !== 1620) throw new Error("final score " + GameOver.score);
+       wait(1); if (!(GameOver.shown > 0 && GameOver.shown < 1620)) throw new Error("no count-up: " + GameOver.shown);
+       wait(3); if (GameOver.phase !== "entry" || GameOver.shown !== 1620) throw new Error("phase " + GameOver.phase);
+       wait(1);
+       const [a, b, c] = GameOver.players;
+       // Keyboard: B, move right, Z (down wraps), move left twice (wraps to slot 3), 9.
+       step("kb1", "upPressed"); step("kb1", "rightPressed"); step("kb1", "downPressed");
+       step("kb1", "leftPressed"); step("kb1", "leftPressed"); step("kb1", "downPressed");
+       if (GameOver.initials(a) !== "B99") throw new Error("keyboard entry " + GameOver.initials(a));
+       // Controller types a blocked word (ASS) and is refused.
+       b.chars = [0, 18, 18]; step("pad0", "attackPressed");
+       if (b.done || !(b.warn > 0)) throw new Error("blocked word was accepted");
+       step("pad0", "downPressed"); step("pad0", "attackPressed"); if (!b.done) throw new Error("controller could not confirm");
+       step("pad0", "skillPressed"); if (b.done) throw new Error("ability should undo");
+       step("pad0", "attackPressed");
+       // Touch: tap above the first letter (next), below the second (previous), then OK.
+       const y = GameOver.PY;
+       Touch.taps.push({ x: GameOver.slotX(2, 0), y: y + 40 }); step();
+       Touch.taps.push({ x: GameOver.slotX(2, 1), y: y + 95 }); step();
+       if (GameOver.initials(c) !== "B9A") throw new Error("touch entry " + GameOver.initials(c));
+       Touch.taps.push({ x: GameOver.panelX(2) + 50, y: y + 130 }); step(); if (!c.done) throw new Error("touch OK");
+       wait(2); if (Game.scene !== GameOver) throw new Error("did not wait for the keyboard player");
+       step("kb1", "attackPressed"); wait(2);
+       if (Game.scene !== Lobby || !HighScores.active || HighScores.flash !== 0) throw new Error("board did not open with the new entry");
+       const e = Scores.load()[0];
+       if (e.names.join("-") !== "B99-9SS-B9A" || e.score !== 1620 || e.level !== 1) throw new Error("saved " + JSON.stringify(e));
+       let shown = false; ctx.fillText = s => { if (s === "B99-9SS-B9A") shown = true; }; Lobby.draw(); delete ctx.fillText;
+       if (!shown) throw new Error("entry not on the board");
+       for (let i = 0; i < 60; i++) Lobby.update(1 / 60);
+       now.kb1 = { attackPressed: true }; Lobby.update(1 / 60); idle();
+       if (HighScores.active || Game.players.length) throw new Error("closing the board should not also join");
+       // Lobby option: H / Y, or a tap.
+       now.kb1 = { scoresPressed: true }; Lobby.update(1 / 60); idle(); if (!HighScores.active) throw new Error("H did not open High Scores");
+       HighScores.close(); Touch.taps.push({ x: 40, y: 250 }); Lobby.update(1 / 60); if (!HighScores.active) throw new Error("tap did not open High Scores");
+       HighScores.close();
+       // A score that misses the board skips initials; an unplugged controller doesn't block entry.
+       for (let i = 0; i < 10; i++) Scores.submit({ names: ["TOP"], score: 999999, level: 99, date: "2026-01-01" });
+       Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
+       wait(4); if (GameOver.phase !== "done") throw new Error("low score should not ask for initials: " + GameOver.phase);
+       wait(1); step("kb1", "attackPressed"); if (Game.scene !== Lobby || !HighScores.active) throw new Error("no board after a low score");
+       delete store["depths.scores.v1"];
+       Game.players = [{ device: "pad0", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
+       wait(4); delete now.pad0; for (let i = 0; i < 180 && Game.scene === GameOver; i++) GameOver.update(1 / 60);
+       if (Game.scene !== Lobby || Scores.load()[0].names[0] !== "AAA") throw new Error("unplugged controller held up the entry");
+     } finally { Input.get = realGet; delete ctx.fillText; this.localStorage = undefined; HighScores.close(); }
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 

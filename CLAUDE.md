@@ -35,7 +35,8 @@ Script load order is set in `index.html` (globals, no modules):
 
 | File | Owner | Purpose |
 |---|---|---|
-| js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap |
+| js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap, score |
+| js/scores.js | engine | `Scores`: team score, local top 10 (`load()`, `submit(entry)`, localStorage in try/catch), blocked initials |
 | js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw` (tint/outline), `Sprites.frameName`, tinted creatures (TINTED) |
 | js/touch.js | engine | Phones: the `touch` input device (floating stick, Attack/Ability/Reload/Pause buttons drawn on the `#touch` overlay canvas), tap queue (`Touch.takeTaps()`), fullscreen button |
 | js/perf.js | engine | Frame-time measurement and low-detail mode (`Perf.low`: fewer particles, flat lighting/fog, plainer void); pause menu toggles Auto/Low/High |
@@ -66,6 +67,8 @@ Script load order is set in `index.html` (globals, no modules):
 | js/scenes/splash.js | engine | Studio card and credits |
 | js/scenes/lobby.js | engine | Join, pick look + class |
 | js/scenes/shop.js | engine | Shop between levels (overlay on the dungeon) |
+| js/scenes/gameover.js | engine | Game over: score count-up, simultaneous initials entry (keys / controller / touch) |
+| js/scenes/highscores.js | engine | Top 10 board overlay on the lobby: after game over, or H / Y / tap in the lobby |
 | js/scenes/controls.js | engine | Controls page overlay (lobby: C / Select; pause menu): tabs Keyboard 1 / Keyboard 2 / Controller, gamepad diagram, rebinding with swap on conflict |
 | js/scenes/pause.js | engine | Pause menu overlay (Esc/P/Menu), auto-pause on blur or controller disconnect; `Pause.update` freezes `Dungeon.update` |
 | js/scenes/dungeon.js | engine | Level setup, game update, hit resolution, bosses, blockers, HUD |
