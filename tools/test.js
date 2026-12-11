@@ -1185,7 +1185,153 @@ const steps = [
        if (Game.scene !== Lobby || Scores.load()[0].names[0] !== "AAA") throw new Error("unplugged controller held up the entry");
      } finally { Input.get = realGet; delete ctx.fillText; this.localStorage = undefined; HighScores.close(); }
    }`],
-  ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
+  ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
+  ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
+     const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");
+     for (const r of [2, 3, 4]) ROWS[r] = ROWS[r].slice(0, 5) + "#" + ROWS[r].slice(6);
+     globalThis.__arena = (cls, pos) => { Levels[998] = { torches: "none", map: ROWS }; Game.players = [{ device: "kb1", look: "elf_m", cls, ready: true }]; setScene(Dungeon);
+       Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.pickups = []; Dungeon.projectiles = []; Dungeon.effects = [];
+       const h = Dungeon.heroes[0]; h.x = pos ? pos[0] : 150; h.y = pos ? pos[1] : 140; h.aim = { x: 1, y: 0 }; h.face = 1; h.hp = h.maxHp = 50; return h; };
+     globalThis.__frames = s => { for (let i = 0, n = Math.round(s * 60); i < n; i++) { Input.update(); Dungeon.update(1 / 60); } };
+     globalThis.__dummy = (type, x, y, hp) => { const e = Dungeon.makeEnemy(type, x, y); e.hp = e.maxHp = hp || 100; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+     globalThis.__heard = fn => { const heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); }; try { fn(); } finally { Sound.play = sp; } return heard; };
+     const near = (a, b, e, what) => { if (Math.abs(a - b) > e) throw new Error(what + ": " + a + ", expected about " + b); };
+     const h = __arena("ranger");
+     if (GameData.power.holdDelay !== 0.25 || GameData.power.chargeTime !== 1 || GameData.power.cooldown !== 2 || GameData.power.moveMul !== 0.5) throw new Error("power settings changed");
+     // A press fires a normal arrow at once; holding does not repeat it.
+     Input.keyDown("Space"); __frames(1 / 60); if (Dungeon.projectiles.length !== 1 || Dungeon.projectiles[0].kind !== "arrow") throw new Error("pressing attack did not fire a normal arrow at once");
+     __frames(0.2); if (Dungeon.projectiles.filter(p => p.kind === "arrow").length !== 1 || h.res !== 5) throw new Error("holding attack repeated the normal attack (arrows left " + h.res + ")");
+     if (h.charge > 0) throw new Error("charging started before 0.25 s");
+     // Charging: starts after 0.25 s, fills over 1 s, hum rises in pitch, a ping at full.
+     let heard = __heard(() => __frames(0.3)); if (!(h.charge > 0 && h.charge < 0.3)) throw new Error("charge after 0.5 s of holding: " + h.charge);
+     heard = heard.concat(__heard(() => __frames(0.35))); near(h.charge, 0.67, 0.12, "charge after 0.85 s");
+     if (!/hum[0-3]/.test(heard.join())) throw new Error("no rising hum while charging: " + heard);
+     if (heard.includes("chargeReady")) throw new Error("ready ping before the bar was full");
+     heard = __heard(() => __frames(0.5)); if (h.charge !== 1) throw new Error("bar not full after 1.35 s of holding: " + h.charge);
+     if (heard.filter(n => n === "chargeReady").length !== 1) throw new Error("expected one ready ping, heard " + heard.filter(n => n === "chargeReady").length);
+     const humIdx = n => +n.slice(3); if (heard.filter(n => /^hum/.test(n)).some((n, i, a) => i && humIdx(n) < humIdx(a[i - 1]))) throw new Error("hum fell in pitch");
+     // The bar is drawn above the hero in the player color, pulsing when full.
+     { const rects = []; ctx.fillRect = (x, y, w, hh) => rects.push([x, y, w, hh, ctx.fillStyle]); try { Power.drawCharge(ctx, h, 0.1); } finally { delete ctx.fillRect; }
+       if (!rects.some(r => r[2] === 24 && r[4] === GameData.playerColors[0])) throw new Error("the charge bar is not drawn in the player color"); }
+     // Release when full: Fire Arrow.
+     Input.keyUp("Space"); const before = h.res; __frames(1 / 60);
+     const fire = Dungeon.projectiles.find(p => p.kind === "fire"); if (!fire) throw new Error("releasing a full bar did not fire the Fire Arrow");
+     if (h.res !== before - 1) throw new Error("Fire Arrow should cost 1 arrow (" + before + " -> " + h.res + ")"); if (h.charge !== 0) throw new Error("charge not cleared");
+     near(h.powerCd, 2, 0.1, "power cooldown");
+     // 2 s lockout: holding again does not charge until it is over.
+     Dungeon.projectiles = []; Input.keyDown("Space"); __frames(1.5); if (h.charge > 0) throw new Error("charged during the 2 s lockout");
+     if (Power.usable(h)) throw new Error("the HUD icon says usable during the lockout");
+     __frames(0.7); if (!(h.charge > 0)) throw new Error("could not charge after the lockout"); Input.keyUp("Space"); __frames(0.1);
+     // Early release: nothing extra, nothing spent.
+     h.powerCd = 0; h.cd = 0; h.res = 6; Dungeon.projectiles = []; Input.keyDown("Space"); __frames(1 / 60); Dungeon.projectiles = []; __frames(0.8); const mid = h.charge; if (!(mid > 0.3 && mid < 1)) throw new Error("expected a half charge, got " + mid);
+     Input.keyUp("Space"); __frames(0.1); if (Dungeon.projectiles.some(p => p.kind === "fire") || h.powerCd > 0 || h.res !== 5) throw new Error("an early release fired or cost something (res " + h.res + ")");
+     Input.keyUp("Space");
+   }`],
+  ["charging: half speed, and hits / freezing / stuns / swallowing cancel it (hold has to be released first)", `{
+     const h = __arena("warrior"); h.powerCd = 0;
+     const dist = hold => { h.x = 150; h.y = 140; if (hold) Input.keyDown("Space"); Input.keyDown("KeyD"); __frames(hold ? 0.5 : 0.0); const x0 = h.x; __frames(0.4); Input.keyUp("KeyD"); Input.keyUp("Space"); __frames(0.05); return h.x - x0; };
+     const free = dist(false), charging = dist(true); if (!(charging > 0 && Math.abs(charging / free - 0.5) < 0.12)) throw new Error("charging speed should be half (" + charging.toFixed(1) + " vs " + free.toFixed(1) + ")");
+     __frames(0.5); h.powerCd = 0;
+     const charged = () => { Input.keyDown("Space"); __frames(0.7); if (!(h.charge > 0)) throw new Error("could not start charging"); };
+     const holdOn = what => { __frames(1.2); if (h.charge > 0) throw new Error(what + ": charging came back while the button was still held"); Input.keyUp("Space"); __frames(0.05); h.powerCd = 0; };
+     charged(); h.inv = 0; h.hurt(1); if (h.charge > 0) throw new Error("damage did not cancel the charge"); holdOn("damage");
+     charged(); h.frozen = 0; h.freeze(1); if (h.charge > 0) throw new Error("freezing did not cancel the charge"); h.frozen = 0; holdOn("freeze");
+     charged(); h.dizzy = 0.5; __frames(0.05); if (h.charge > 0) throw new Error("a stun (dizzy) did not cancel the charge"); h.dizzy = 0; holdOn("stun");
+     charged(); h.swallowed = {}; __frames(0.05); if (h.charge > 0) throw new Error("being swallowed did not cancel the charge"); h.swallowed = null; holdOn("swallowed");
+     charged(); h.buffs.shield = 5; h.inv = 0; h.hurt(1); if (!(h.charge > 0)) throw new Error("a blocked hit (Stone Skin) cancelled the charge"); h.buffs.shield = 0; Input.keyUp("Space"); __frames(0.05);
+     // After a cancel the next hold charges again.
+     h.powerCd = 0; charged(); Input.keyUp("Space"); __frames(0.05);
+   }`],
+  ["Fire Arrow: pierces 3 enemies for double damage, sets them on fire (1/s for 3 s), flames drawn, lights the dark, sets off barrels and bombs, breaks crates", `{
+     const h = __arena("ranger"), fire = () => { h.powerCd = 0; h.cd = 0; h.res = 6; h.aim = { x: 1, y: 0 }; Dungeon.projectiles = []; h.cd = 99; Input.keyDown("Space"); __frames(1.4); Input.keyUp("Space"); __frames(1 / 60); };
+     const row = [0, 1, 2, 3].map(i => __dummy("goblin", 190 + i * 25, 140)); fire();
+     const arrow = Dungeon.projectiles.find(p => p.kind === "fire"); if (!arrow) throw new Error("no fire arrow");
+     // It lights up the dark as it flies.
+     Dungeon.draw(); if (!Dungeon.lightCircles().some(c => Math.hypot(c.x - arrow.x, c.y - arrow.y) < 1)) throw new Error("the fire arrow gives no light");
+     const lit = []; const la = Lighting.add; Lighting.add = (x, y, r, w, i) => { lit.push([x, y]); return la(x, y, r, w, i); }; try { Dungeon.draw(); } finally { Lighting.add = la; } if (!lit.some(l => Math.hypot(l[0] - arrow.x, l[1] - arrow.y) < 1)) throw new Error("the fire arrow does not light the fog of war");
+     __frames(0.7);
+     const dmg = row.map(e => 100 - e.hp); if (dmg.slice(0, 3).some(d => Math.abs(d - 4) > 0.01) || dmg[3] !== 0) throw new Error("expected 4 damage to the first three only, got " + dmg);
+     if (!row.slice(0, 3).every(e => e.burn > 0) || row[3].burn > 0) throw new Error("the first three should burn, the fourth not: " + row.map(e => e.burn));
+     if (Dungeon.projectiles.some(p => p.kind === "fire")) throw new Error("the arrow should be gone after 3 enemies");
+     // Burning: 1 damage a second for 3 seconds, then it stops. No stun from the burn.
+     const flames = []; const df = Power.drawFlames; Power.drawFlames = (c, e, t) => { flames.push(e); return df(c, e, t); }; try { Dungeon.draw(); } finally { Power.drawFlames = df; } if (flames.length !== 3) throw new Error("flames drawn on " + flames.length + " enemies, expected 3");
+     const hp0 = row.map(e => e.hp); __frames(1.1); const hp1 = row.map(e => e.hp); if (row.slice(0, 3).some((e, i) => Math.abs(hp0[i] - hp1[i] - 1) > 0.01)) throw new Error("burn should do 1 damage in the first second: " + hp0 + " -> " + hp1);
+     row[0].stun = 0; __frames(1 / 60); if (row[0].stun > 0.05) throw new Error("burning stunned an enemy");
+     __frames(3); if (row.slice(0, 3).some(e => Math.abs(e.hp - 93) > 0.01) || row.some(e => e.burn > 0)) throw new Error("burn should total 3 damage and then stop: " + row.map(e => e.hp + "/" + e.burn));
+     // Fire kills.
+     const w = __dummy("goblin", 190, 140, 6); h.x = 150; fire(); __frames(5); if (!(w.dying > 0 || w.removed)) throw new Error("a burning goblin with 4 HP left should have burned to death (hp " + w.hp + ")");
+     // Wraiths take half from the arrow and the fire; walls still stop it.
+     Dungeon.enemies = []; const wr = __dummy("wraith", 190, 140, 20); fire(); __frames(0.5); near2(20 - wr.hp, 2, "wraith arrow damage");
+     function near2(a, b, what) { if (Math.abs(a - b) > 0.01) throw new Error(what + ": " + a + ", expected " + b); }
+     Dungeon.enemies = []; const behind = __dummy("goblin", 110, 60); const hh = __arena("ranger", [70, 60]); const b2 = __dummy("goblin", 110, 60); fire(); __frames(1); if (b2.hp !== 100 || b2.burn > 0) throw new Error("the fire arrow reached an enemy behind a wall");
+     // Barrels blow, crates break, bombs go off.
+     const h3 = __arena("ranger"); const barrel = Dungeon.makeBlocker("barrel", 12, 8); const crate = Dungeon.makeBlocker("crate", 14, 8);
+     h3.aim = { x: 1, y: 0 }; h3.cd = 99; Input.keyDown("Space"); __frames(1.4); Input.keyUp("Space"); __frames(0.8); if (Room.blockerList("barrel").length) throw new Error("the fire arrow did not set off the barrel");
+     const h4 = __arena("ranger"); Dungeon.makeBlocker("crate", 12, 8); h4.cd = 99; Input.keyDown("Space"); __frames(1.4); Input.keyUp("Space"); __frames(0.5); if (Room.blockerList("crate").length) throw new Error("the fire arrow did not break the crate");
+     const h5 = __arena("ranger"); const bomb = new Bomb(200, 140, 200, 140); bomb.landed = true; bomb.h = 0; bomb.fuse = 1; Dungeon.bombs.push(bomb); h5.cd = 99; Input.keyDown("Space"); __frames(1.4); Input.keyUp("Space"); __frames(0.3);
+     if (bomb.fuse > 0.2 && !bomb.removed) throw new Error("the fire arrow did not set off the bomb (fuse " + bomb.fuse + ")");
+   }`],
+  ["Lightning Storm: 20 mana, bolts on up to 6 enemies within 70 px (line of sight), 2x fireball damage, 0.5 s stun, flash, thunder, light", `{
+     const h = __arena("mage"); h.res = 5; Input.keyDown("Space"); __frames(0.02); h.res = 5; __frames(1.5); if (h.charge > 0) throw new Error("the mage charged without 20 mana"); if (Power.usable(h)) throw new Error("icon says usable without mana"); Input.keyUp("Space"); __frames(0.05);
+     h.res = 30; h.cd = 99; h.powerCd = 0; const ring = [];
+     for (let i = 0; i < 8; i++) { const a = i * 0.8, d = 20 + i * 5; ring.push(__dummy("goblin", 150 + Math.cos(a) * d, 140 + Math.sin(a) * d)); }
+     const far = __dummy("goblin", 150, 140 + 90);
+     for (const e of ring) e.x = Math.round(e.x); const hearing = __heard(() => { h.cd = 99; Input.keyDown("Space"); __frames(0.02); h.res = 30; __frames(1.3); Input.keyUp("Space"); __frames(1 / 60); });
+     const hit = ring.filter(e => e.hp < 100); if (hit.length !== 6) throw new Error(hit.length + " enemies struck, expected 6 of 8 in range");
+     if (ring.slice(0, 6).some(e => Math.abs(100 - e.hp - 8) > 0.01)) throw new Error("bolt damage should be 8 (2x the fireball): " + ring.map(e => e.hp));
+     if (ring.slice(6).some(e => e.hp < 100) || far.hp < 100) throw new Error("enemies past the 6 closest, or out of range, were struck");
+     if (hit.some(e => e.stun < 0.45)) throw new Error("bolts should stun for 0.5 s: " + hit.map(e => e.stun.toFixed(2)));
+     if (Dungeon.effects.filter(f => f instanceof Bolt).length !== 6) throw new Error("expected 6 bolt effects, got " + Dungeon.effects.filter(f => f instanceof Bolt).length);
+     if (!(Dungeon.flash > 0.5)) throw new Error("no screen flash"); if (!hearing.includes("thunder") || !hearing.includes("crackle")) throw new Error("no thunder / crackle: " + hearing);
+     if (Math.abs(h.res - (30 - 20)) > 2) throw new Error("Lightning Storm should cost 20 mana (mana now " + h.res + ")");
+     // Bolts are drawn, and give a burst of light.
+     const lit = []; const la = Lighting.add; Lighting.add = (x, y, r, w, i) => { lit.push(r); return la(x, y, r, w, i); }; try { Dungeon.draw(); } finally { Lighting.add = la; } if (!lit.some(r => r > 60)) throw new Error("bolts give no burst of light");
+     const lines = []; const ln = ctx.lineTo; ctx.lineTo = (x, y) => lines.push([x, y]); try { Dungeon.draw(); } finally { delete ctx.lineTo; } if (lines.length < 20) throw new Error("jagged bolts not drawn");
+     __frames(1); if (Dungeon.effects.some(f => f instanceof Bolt) || Dungeon.flash > 0) throw new Error("bolts / flash did not fade");
+     // Full damage on the wraith (it floats through walls, but is still struck when in sight).
+     { Dungeon.enemies = []; const wr = __dummy("wraith", 180, 140, 20); h.cd = 99; h.res = 30; h.powerCd = 0; Input.keyDown("Space"); __frames(0.02); h.res = 30; __frames(1.3); Input.keyUp("Space"); __frames(1 / 60);
+       if (Math.abs(20 - wr.hp - 8) > 0.01) throw new Error("wraith should take the full 8 from lightning, took " + (20 - wr.hp)); }
+     // Line of sight: a wall between the mage and an enemy shields it.
+     const h2 = __arena("mage", [70, 60]); h2.res = 30; h2.cd = 99; const shield = __dummy("goblin", 110, 60); Input.keyDown("Space"); __frames(0.02); h2.res = 30; __frames(1.3); Input.keyUp("Space"); __frames(1 / 60); if (shield.hp !== 100) throw new Error("lightning struck an enemy behind a wall");
+   }`],
+  ["Whirlwind: free, two spins in 0.5 s hit everything within 30 px for 2x sword damage with knockback; slow movement while spinning", `{
+     const h = __arena("warrior"); h.cd = 0; h.powerCd = 0; const res0 = h.res;
+     const a = __dummy("goblin", 150 + 14, 140), b = __dummy("goblin", 150, 140 + 26), c = __dummy("goblin", 150 - 44, 140), wr = __dummy("wraith", 150 + 20, 140 - 10, 20);
+     const sounds = __heard(() => { h.cd = 99; Input.keyDown("Space"); __frames(0.02); __frames(1.3); Input.keyUp("Space"); __frames(1 / 60); h.__spin = h.spin; __frames(0.6); });
+     h.spin = h.__spin; if (!(h.spin > 0.3)) throw new Error("no spin after releasing a full charge"); if (h.res !== res0) throw new Error("Whirlwind should be free");
+     __frames(0.6); if (h.spin > 0) throw new Error("the spin did not end after 0.5 s");
+     if (Math.abs(100 - a.hp - 12) > 0.01 || Math.abs(100 - b.hp - 12) > 0.01) throw new Error("two spins of 6 (2x sword) should do 12: " + (100 - a.hp) + ", " + (100 - b.hp));
+     if (c.hp !== 100) throw new Error("an enemy 44 px away was hit"); if (Math.abs(20 - wr.hp - 6) > 0.01) throw new Error("wraith should take half sword damage twice: " + (20 - wr.hp));
+     if (Math.hypot(a.x - 164, a.y - 140) < 3 && Math.hypot(b.x - 150, b.y - 166) < 3) throw new Error("no knockback");
+     if (sounds.filter(n => n === "whoosh").length < 2 || !sounds.includes("hit")) throw new Error("whoosh x2 and impact sounds expected: " + sounds);
+     // Moving while spinning is slow, and the swing is drawn as a circular trail.
+     h.powerCd = 0; h.cd = 99; Dungeon.enemies = []; h.x = 150; Input.keyDown("Space"); __frames(1.4); Input.keyDown("KeyD"); Input.keyUp("Space"); __frames(1 / 60); const x0 = h.x, t0 = h.spin;
+     __frames(0.3); const moved = h.x - x0; Input.keyUp("KeyD"); if (!(moved > 3 && moved < 0.3 * 70 * 0.6)) throw new Error("spin movement should be slow: " + moved.toFixed(1) + " px in 0.3 s");
+     h.x = 150; h.powerCd = 0; h.cd = 99; Input.keyDown("Space"); __frames(1.4); Input.keyUp("Space"); __frames(0.1); const arcs = []; const el = ctx.ellipse; ctx.ellipse = (...args) => arcs.push(args); try { Dungeon.draw(); } finally { delete ctx.ellipse; } if (arcs.filter(r => r[2] > 20).length < 5) throw new Error("no circular slash trail drawn");
+     // The spin works with the wall rule: nothing is hit behind a wall.
+     const h2 = __arena("warrior", [70, 60]); h2.powerCd = 0; h2.cd = 99; const behind = __dummy("goblin", 98, 60); Input.keyDown("Space"); __frames(1.4); Input.keyUp("Space"); __frames(0.6); if (behind.hp !== 100) throw new Error("the whirlwind hit an enemy behind a wall");
+   }`],
+  ["power attacks: HUD icon (grey when unusable), lobby and Controls page text, network snapshot carries charge, burn, flash and bolts", `{
+     for (const cls of ["warrior", "ranger", "mage"]) { const h = __arena(cls); h.powerCd = 0; h.res = h.resMax;
+       const icons = []; const di = Power.drawIcon; Power.drawIcon = (c, k, x, y, on) => { icons.push([k, on]); return di(c, k, x, y, on); };
+       try { Dungeon.draw(); h.powerCd = 1; Dungeon.draw(); if (cls === "mage") { h.powerCd = 0; h.res = 5; Dungeon.draw(); } if (cls === "ranger") { h.powerCd = 0; h.res = 0; Dungeon.draw(); } } finally { Power.drawIcon = di; }
+       if (icons[0][0] !== cls || icons[0][1] !== true || icons[1][1] !== false) throw new Error(cls + " icon: bright when ready, grey in cooldown " + JSON.stringify(icons));
+       if (cls !== "warrior" && icons[2][1] !== false) throw new Error(cls + " icon not grey without mana / arrows"); }
+     Game.players = []; setScene(Lobby); for (const cls of GameData.classOrder) { Game.players = [{ device: "kb1", look: "knight_m", cls, ready: false }]; const texts = []; const ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); Lobby.draw(); delete ctx.fillText;
+       if (!texts.some(s => s === "Hold: " + GameData.power[cls].name)) throw new Error("the lobby panel does not mention the " + cls + " power attack"); }
+     Controls.open(); { const texts = []; const ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); Controls.draw(); delete ctx.fillText;
+       if (!texts.some(s => /Power attack: hold Attack/.test(s)) || !texts.some(s => /Whirlwind/.test(s)) || !texts.some(s => /Fire Arrow/.test(s)) || !texts.some(s => /Lightning Storm/.test(s))) throw new Error("the Controls page does not explain the power attacks");
+       if (texts.some(s => /hold to repeat/i.test(s))) throw new Error("Controls page still says hold to repeat"); Controls.tab = Controls.TABS.findIndex(t => t.kind === "touch"); const t2 = []; ctx.fillText = s => t2.push(String(s)); Controls.draw(); delete ctx.fillText;
+       if (!t2.some(s => /charge a power attack/.test(s)) || t2.some(s => /hold to repeat/i.test(s))) throw new Error("touch tab text"); Controls.close(); Controls.tab = 0; }
+     if (/hold to repeat/i.test(__read("README.md")) || /hold to repeat/i.test(__read("js/touch.js"))) throw new Error("docs still mention hold to repeat");
+     // Network: the snapshot carries what other screens draw.
+     const h = __arena("mage"); h.charge = 0.6; h.powerCd = 1.5; const e = __dummy("goblin", 190, 140); e.burn = 2; Dungeon.flash = 0.7; Dungeon.effects.push(new Bolt(190, 141, 12345));
+     const s = JSON.parse(JSON.stringify(NetState.snapshot())), sh = s.heroes[0], se = s.enemies[0], sb = s.effects.find(f => f.fx === "bolt");
+     if (sh.charge !== 0.6 || sh.powerCd !== 1.5 || se.burn !== 2 || s.world.flash !== 0.7 || !sb || sb.seed !== 12345) throw new Error("snapshot is missing power attack state: " + JSON.stringify([sh.charge, sh.powerCd, se.burn, s.world.flash, sb]));
+     const fp = new Projectile("fire", 100, 100, 1, 0, 4); fp.t = 0.3; Dungeon.projectiles = [fp]; const sp = JSON.parse(JSON.stringify(NetState.snapshot())).projectiles[0]; if (sp.kind !== "fire" || sp.t !== 0.3 || !(sp.vx > 100)) throw new Error("fire arrow not in the snapshot");
+     h.spin = 0.3; if (NetState.snapshot().heroes[0].spin !== 0.3) throw new Error("spin not in the snapshot");
+     delete globalThis.__arena; delete globalThis.__frames; delete globalThis.__dummy; delete globalThis.__heard;
+   }`],
 ];
 
 // Runs sw.js against fakes (async, so it lives outside the vm steps): install caches the core files,

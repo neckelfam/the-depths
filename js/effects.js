@@ -58,6 +58,35 @@ class Ring {
     ctx.restore();
   }
 }
+// A lightning bolt striking the ground at (x, y) from the sky (the mage's Lightning Storm).
+// The jagged shape is drawn from the seed and the animation frame, so every screen shows the same bolt.
+class Bolt {
+  constructor(x, y, seed) {
+    Object.assign(this, { x, y, seed: seed || 1 + Math.floor(Math.random() * 1e9), t: 0, dur: 0.5, removed: false, netKind: "bolt" });
+  }
+  update(dt) { this.t += dt; if (this.t >= this.dur) this.removed = true; }
+  draw(ctx) {
+    const k = Math.min(1, this.t / this.dur), a = k < 0.15 ? 1 : Math.max(0, 1 - (k - 0.15) / 0.85);
+    let s = (this.seed + Math.floor(this.t * 20) * 7919) >>> 0;
+    const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let z = s; z = Math.imul(z ^ (z >>> 15), z | 1); z ^= z + Math.imul(z ^ (z >>> 7), z | 61); return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
+    const top = this.y - 150, segs = 9, pts = [[this.x + (rnd() - 0.5) * 36, top]];
+    for (let i = 1; i < segs; i++) { const f = i / segs; pts.push([this.x + (pts[0][0] - this.x) * (1 - f) + (rnd() - 0.5) * 16 * (1 - f * 0.4), top + (this.y - top) * f]); }
+    pts.push([this.x, this.y]);
+    const path = list => { ctx.beginPath(); list.forEach(([x, y], i) => i ? ctx.lineTo(Math.round(x), Math.round(y)) : ctx.moveTo(Math.round(x), Math.round(y))); };
+    const fork = pts[3 + Math.floor(rnd() * 3)], branch = [fork, [fork[0] + (rnd() - 0.5) * 40, fork[1] + 18], [fork[0] + (rnd() - 0.5) * 50, fork[1] + 38]];
+    ctx.save();
+    ctx.lineJoin = "round";
+    for (const [w, c] of [[6, `rgba(120,160,255,${a * 0.28})`], [3, `rgba(170,205,255,${a * 0.7})`], [1.2, `rgba(255,255,255,${a})`]]) {
+      ctx.strokeStyle = c; ctx.lineWidth = w; path(pts); ctx.stroke();
+      ctx.lineWidth = Math.max(1, w * 0.6); path(branch); ctx.stroke();
+    }
+    // Burst where it lands.
+    ctx.fillStyle = `rgba(190,215,255,${a * 0.55})`; ctx.beginPath(); ctx.ellipse(this.x, this.y, 5 + 12 * k, 2.5 + 6 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.beginPath(); ctx.ellipse(this.x, this.y, 3 * (1 - k * 0.5), 1.5, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 5; i++) { const an = rnd() * Math.PI * 2, d = 4 + rnd() * 14 * k + 3; ctx.fillRect(Math.round(this.x + Math.cos(an) * d), Math.round(this.y + Math.sin(an) * d * 0.5), 1, 1); }
+    ctx.restore();
+  }
+}
 // Small puff of dust at the feet (a hero stopping after a run). dir: -1 / 1, the
 // way the hero was running; the dust rolls on a little in that direction.
 class Dust {

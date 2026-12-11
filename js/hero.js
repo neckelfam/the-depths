@@ -12,6 +12,7 @@ class Hero {
     this.bought = { health: 0, resource: 0, heal: 0 };
     this.face = 1; this.aim = { x: 1, y: 0 }; this.moving = false;
     this.t = 0; this.cd = 0; this.swing = 0; this.use = 0; this.inv = 0; this.dead = false;
+    this.charge = 0; this.powerCd = 0; this.spin = 0; this.holdT = 0; this.holdLock = false; this.buf = 0; this.humT = 0;
     this.refill();
   }
 
@@ -21,6 +22,7 @@ class Hero {
     this.reloading = 0;
     this.sinceHit = 99;
     this.armorTimer = 0;
+    this.charge = 0; this.powerCd = 0; this.spin = 0; this.holdT = 0; this.buf = 0;
   }
 
   // 0..1 for the HUD bar.
@@ -38,6 +40,7 @@ class Hero {
       this.res -= absorbed; dmg -= absorbed;
     }
     this.hp = Math.max(0, this.hp - dmg);
+    this.cancelCharge(true);
     this.inv = 1.0;
     this.sinceHit = 0;
     if (this.hp <= 0) { this.dead = true; this.air = null; this.z = 0; this.dizzy = 0; Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
@@ -49,6 +52,7 @@ class Hero {
   freeze(seconds) {
     if (this.dead || this.fall || this.buffs.shield > 0 || this.blink > 0) return false;
     this.frozen = Math.max(this.frozen || 0, seconds);
+    this.cancelCharge(true);
     this.moving = false;
     Sound.play("freeze", this);
     Input.rumble(this.p.device, 0.6, 300);
@@ -72,7 +76,8 @@ class Hero {
     this.frozen = Math.max(0, (this.frozen || 0) - dt);
     this.noSwallow = Math.max(0, (this.noSwallow || 0) - dt);
     const busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall || this.frozen > 0 || !!this.swallowed;   // swallowed: inside a Gulper
-    const inp = busy ? { x: 0, y: 0 } : Input.get(this.p.device) || { x: 0, y: 0 };
+    const raw = Input.get(this.p.device) || { x: 0, y: 0 };
+    const inp = busy ? { x: 0, y: 0 } : raw;
     let dx = inp.x, dy = inp.y;
     const len = Math.hypot(dx, dy);
     if (len > 1) { dx /= len; dy /= len; }
@@ -91,7 +96,10 @@ class Hero {
       this.aim = { x: dx / l, y: dy / l };
       if (dx) this.face = dx < 0 ? -1 : 1;
     }
-    const sp = this.cls.speed * this.speedMult * dt;
+    const PW = GameData.power;
+    this.spin = Math.max(0, this.spin - dt);
+    this.powerCd = Math.max(0, this.powerCd - dt);
+    const sp = this.cls.speed * this.speedMult * (this.charge > 0 ? PW.moveMul : 1) * (this.spin > 0 ? PW.warrior.moveMul : 1) * dt;
     const nx = this.x + dx * sp;
     if (!Room.boxBlocked(nx, this.y, 10, 6)) this.x = nx;
     const ny = this.y + dy * sp;
@@ -114,10 +122,54 @@ class Hero {
       catch (e) { console.error("Ability failed:", this.race, e); }
     }
 
-    if (inp.attack && this.cd <= 0 && this.canAttack()) {
+    this.updateCharge(dt, raw, busy, world);
+  }
+
+  // Attack: a press fires a normal attack at once (a press just before the cooldown ends still counts).
+  // Holding past holdDelay starts charging; releasing with a full bar fires the power attack, releasing
+  // early does nothing. Being hurt, frozen, stunned, launched or swallowed cancels the charge, and the
+  // button has to be let go before another one can start.
+  updateCharge(dt, raw, busy, world) {
+    const P = GameData.power;
+    if (!raw.attack) { this.holdLock = false; this.holdT = 0; }
+    this.buf = Math.max(0, this.buf - dt);
+    if (busy) {
+      this.cancelCharge(true);
+      this.buf = 0;
+      return;
+    }
+    if (this.spin > 0) Power.spinStep(this, world);
+    if (raw.attackPressed) this.buf = 0.12;
+    if (this.buf > 0 && this.cd <= 0 && !(this.spin > 0) && this.canAttack()) {
+      this.buf = 0;
       this.cd = this.cls.cooldown;
       this.attack(world);
     }
+    const held = !!raw.attack && !this.holdLock;
+    if (held) this.holdT += dt;
+    if (!(this.charge > 0) && held && this.holdT >= P.holdDelay && Power.usable(this)) { this.charge = 0.0001; this.full = false; this.humT = 0; }
+    if (!(this.charge > 0)) return;
+    if (held) {
+      if (!Power.hasResources(this)) { this.cancelCharge(true); return; }     // e.g. the quiver ran dry
+      this.charge = Math.min(1, this.charge + dt / P.chargeTime);
+      if (this.charge >= 1) {
+        if (!this.full) { this.full = true; Sound.play("chargeReady", this); }
+      } else {
+        this.humT -= dt;
+        if (this.humT <= 0) { this.humT = 0.11; Sound.play("hum" + Math.min(4, Math.floor(this.charge * 5)), this); }
+      }
+      return;
+    }
+    // Let go.
+    const fire = this.charge >= 1 && Power.hasResources(this);
+    this.cancelCharge(false);
+    if (fire) { Power.fire(this, world); this.powerCd = P.cooldown; this.cd = Math.max(this.cd, 0.3); }
+  }
+
+  cancelCharge(lock) {
+    if (this.charge > 0) { this.charge = 0; this.full = false; }
+    if (lock) this.holdLock = true;
+    this.holdT = 0;
   }
 
   updateResource(dt, inp) {
@@ -201,9 +253,12 @@ class Hero {
     // Weapons rest upright at the hero's side and only turn toward the aim
     // direction while being used. Weapon sprites point up, hence +PI/2.
     const ang = Math.atan2(this.aim.y, this.aim.x);
-    const kind = this.cls.attack, using = this.swing > 0 || this.use > 0;
+    const kind = this.cls.attack, spinning = this.spin > 0, using = this.swing > 0 || this.use > 0 || spinning;
     let rot, hx, hy, flip = false;
-    if (!using) {
+    const sa = spinning ? Power.spinAngle(this) : 0;
+    if (spinning) {                        // whirlwind: the sword goes round the hero
+      rot = sa + Math.PI / 2; hx = this.x + Math.cos(sa) * 9; hy = this.y - 9 + Math.sin(sa) * 7;
+    } else if (!using) {
       rot = kind === "arrow" ? 0 : this.face * 0.12;
       flip = kind === "arrow" && this.face < 0;
       hx = this.x + this.face * 6; hy = this.y - 6;
@@ -218,7 +273,7 @@ class Hero {
       hx = this.x + this.aim.x * 6; hy = this.y - 9 + this.aim.y * 5;
     }
     const weapon = () => Sprites.draw(ctx, this.cls.weapon, hx, hy, { rot, flip, ay: kind === "arrow" ? 0.5 : 0.85 });
-    const behind = using && this.aim.y < -0.5; // aiming up: weapon behind the body
+    const behind = spinning ? Math.sin(sa) < -0.3 : using && this.aim.y < -0.5; // aiming up: weapon behind the body
 
     if (behind) weapon();
     const f = Math.floor(this.t * 8);
@@ -233,7 +288,9 @@ class Hero {
       for (const [cx, cy] of [[-4, -6], [3, -14], [-2, -20], [5, -4]]) if (Math.floor(this.t * 6 + cx) % 3) ctx.fillRect(this.x + cx, this.y + cy, 1, 1);
     }
     if (!behind) weapon();
+    if (spinning) Power.drawSpin(ctx, this);
 
+    if (this.charge > 0) { Power.drawCharge(ctx, this, this.t); return; }    // the charge bar takes the place of the name
     ctx.fillStyle = col; ctx.font = "6px monospace"; ctx.textAlign = "center";
     ctx.fillText("P" + (this.slot + 1), this.x, this.y - 31);
   }
@@ -241,17 +298,29 @@ class Hero {
 
 class Projectile {
   constructor(kind, x, y, vx, vy, dmg) {
-    const sp = kind === "arrow" ? 220 : 150;
-    Object.assign(this, { kind, x, y, dmg, vx: vx * sp, vy: vy * sp, life: 1.5, dead: false });
+    const sp = kind === "arrow" ? 220 : kind === "fire" ? GameData.power.ranger.speed : 150;
+    Object.assign(this, { kind, x, y, dmg, vx: vx * sp, vy: vy * sp, life: 1.5, dead: false, t: 0 });
+    if (kind === "fire") { this.pierce = GameData.power.ranger.pierce; this.hits = new Set(); }   // enemies it can still go through
   }
 
   update(dt) {
+    this.t += dt;
     this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt;
     if (this.life <= 0 || Room.solidAt(this.x, this.y)) this.dead = true;
   }
 
   draw(ctx) {
-    if (this.kind === "arrow") {
+    if (this.kind === "fire") {           // burning arrow with a flame trail (drawn from position and time, so every screen matches)
+      const l = Math.hypot(this.vx, this.vy) || 1, ux = this.vx / l, uy = this.vy / l;
+      for (let i = 9; i >= 1; i--) {
+        const k = i / 9, wob = Math.sin(this.t * 40 + i * 1.9) * 1.6 * k, px = this.x - ux * i * 3.2 - uy * wob, py = this.y - uy * i * 3.2 + ux * wob;
+        const s = Math.max(1, Math.round(4 * (1 - k) + 1));
+        ctx.fillStyle = `rgba(255,${Math.round(220 - 170 * k)},40,${0.9 * (1 - k)})`; ctx.fillRect(Math.round(px) - (s >> 1), Math.round(py) - (s >> 1), s, s);
+      }
+      ctx.fillStyle = "rgba(255,150,40,0.35)"; ctx.beginPath(); ctx.arc(this.x, this.y, 5 + Math.sin(this.t * 30), 0, Math.PI * 2); ctx.fill();
+      Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });
+      ctx.fillStyle = "#fff3b0"; ctx.fillRect(Math.round(this.x + ux * 4) - 1, Math.round(this.y + uy * 4) - 1, 2, 2);
+    } else if (this.kind === "arrow") {
       Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });
     } else {
       ctx.fillStyle = "#ff6b3d"; ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI * 2); ctx.fill();

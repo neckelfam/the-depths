@@ -1,6 +1,6 @@
 // Touch: on-screen controls for phones and tablets (one player per phone).
 // "touch" is its own input device (Input.get("touch")): a floating joystick on the left half of the
-// screen (it appears where the thumb lands), and buttons on the right: Attack (big, hold to repeat),
+// screen (it appears where the thumb lands), and buttons on the right: Attack (big: tap to attack, hold to charge a power attack; a ring fills while charging),
 // Ability (a ring fills as the cooldown ends), Reload (rangers only) and a small Pause in a corner.
 // The controls are drawn on their own full-window canvas (#touch) so they sit on the black bars
 // around the game too. Menus (lobby, shop, pause, controls) use taps: Touch.takeTaps() returns the
@@ -140,9 +140,9 @@ const Touch = (() => {
   T.heroInfo = () => {
     const d = typeof Dungeon !== "undefined" ? Dungeon : null;
     const h = d && d.heroes ? d.heroes.find(x => x.p && x.p.device === "touch") : null;
-    if (!h) return { ready: 1, reloading: 0 };
+    if (!h) return { ready: 1, reloading: 0, charge: 0 };
     const ab = h.ability && h.ability();
-    return { ready: ab && ab.cooldown ? 1 - Math.max(0, Math.min(1, h.abilityCd / ab.cooldown)) : 1, reloading: h.reloading > 0 ? 1 - h.reloading / h.cls.reloadTime : 0, reload: h.cls.resource === "ammo" };
+    return { ready: ab && ab.cooldown ? 1 - Math.max(0, Math.min(1, h.abilityCd / ab.cooldown)) : 1, reloading: h.reloading > 0 ? 1 - h.reloading / h.cls.reloadTime : 0, reload: h.cls.resource === "ammo", charge: h.charge || 0 };
   };
 
   T.draw = () => {
@@ -165,7 +165,7 @@ const Touch = (() => {
       glyph(octx, kind, b.x, b.y, b.r);
       if (ringFrac !== null) ring(octx, b, ringFrac, ringColor);
     };
-    button(B.attack, "attack", "attack", null);
+    button(B.attack, "attack", "attack", info.charge > 0 ? info.charge : null, info.charge >= 1 ? "#ffffff" : PALETTE.gold);
     button(B.skill, "skill", "skill", info.ready, info.ready >= 1 ? PALETTE.gold : PALETTE.blue);
     if (T.reload) button(B.start, "start", "start", info.reloading > 0 ? info.reloading : null, PALETTE.blue);
     disc(octx, B.pause.x, B.pause.y, B.pause.r, PALETTE.panel + (press("pause") ? "0.8)" : "0.4)"), "rgba(255,210,63,0.5)", 1.5);

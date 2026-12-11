@@ -129,6 +129,7 @@ const Controls = {
     const ry = rowAt() + 2, on = sel === "reset";
     if (on) { ctx.fillStyle = "rgba(255,210,63,0.14)"; ctx.fillRect(lx - 4, ry - 8, 176, 11); }
     text("Reset " + this.TABS[this.tab].name + " to defaults", lx, ry, on ? "#ffd23f" : "#e8dcc8", 7, "left");
+    this.drawPower(lx, y + 201);
 
     // Right side: gamepad diagram, or a few notes for keyboards.
     if (kind === "pad") this.drawPad(sel);
@@ -153,15 +154,25 @@ const Controls = {
     }
   },
 
+  // Power attacks: how to charge them, and what each class does (all keyboards, controllers and touch).
+  drawPower(lx, y) {
+    text("Power attack: hold Attack, release when the bar is full", lx, y, "#ffd23f", 6, "left");
+    [["warrior", "Warrior: Whirlwind, free"], ["ranger", "Ranger: Fire Arrow, 1 arrow"], ["mage", "Mage: Lightning Storm, 20 mana"]].forEach(([c, label], i) => {
+      Power.drawIcon(ctx, c, lx, y + 3 + i * 9, true);
+      text(label, lx + 12, y + 9 + i * 9, "#e8dcc8", 6, "left");
+    });
+  },
+
   // The touch layout (js/touch.js): what is on the screen of a phone and what each part does.
   drawTouch() {
     const x = 20, y = 14, lx = x + 12;
-    [["Move", "Left thumb: a joystick appears"], ["Attack", "Big button, hold to repeat"], ["Ability", "Button; the ring fills when ready"],
+    [["Move", "Left thumb: a joystick appears"], ["Attack", "Tap: attack.  Hold: charge a power attack"], ["Ability", "Button; the ring fills when ready"],
      ["Reload", "Rangers only"], ["Pause", "Small button, top right"], ["Fullscreen", "Button next to it (if supported)"]]
       .forEach(([a, d], i) => { text(a, lx, y + 50 + i * 20, "#e8dcc8", 7, "left"); text(d, lx, y + 59 + i * 20, "#9fd6ff", 6, "left"); });
-    text("Menus: tap panels, arrows and buttons", lx, y + 178, "#8c7d94", 6, "left");
-    text("The controls hide when a keyboard or", lx, y + 194, "#6b5d73", 6, "left");
-    text("controller is used.  Not rebindable.", lx, y + 202, "#6b5d73", 6, "left");
+    this.drawPower(lx, y + 162);
+    text("Menus: tap panels, arrows and buttons", lx, y + 206, "#8c7d94", 6, "left");
+    text("The controls hide when a keyboard or", lx, y + 214, "#6b5d73", 6, "left");
+    text("controller is used.  Not rebindable.", lx, y + 222, "#6b5d73", 6, "left");
     // A phone in landscape.
     const px = x + 226, py = y + 48, pw = 200, ph = 110;
     ctx.fillStyle = "#1c1424"; ctx.fillRect(px, py, pw, ph); ctx.strokeStyle = "#8c7d94"; ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);

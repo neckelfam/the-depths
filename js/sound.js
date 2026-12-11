@@ -140,8 +140,16 @@ const Sound = (() => {
     spit:     o => { noise(0.18, 0.22, 600, 2200, "bandpass", 0, o); tone(140, 420, 0.14, 0.12, "sine", 0, o); noise(0.1, 0.12, 1200, 300, "lowpass", 0.12, o); },
     gulperGroan: o => { for (let i = 0; i < 6; i++) tone(110 + i * 22 + (i % 2) * 14, 140 + i * 30 - (i % 2) * 20, 0.2, 0.07, "sawtooth", i * 0.16, o); noise(0.95, 0.04, 300, 700, "lowpass", 0, o); },
     gulperPop: o => { noise(0.14, 0.4, 1800, 300, "lowpass", 0, o); tone(260, 60, 0.12, 0.3, "sine", 0, o); noise(0.35, 0.22, 800, 120, "lowpass", 0.06, o); tone(140, 50, 0.25, 0.14, "sine", 0.08, o); },
-    ready:    o => [659, 784, 1047].forEach((f, i) => tone(f, f, 0.1, 0.09, "square", i * 0.07, o))
+    ready:    o => [659, 784, 1047].forEach((f, i) => tone(f, f, 0.1, 0.09, "square", i * 0.07, o)),
+    // Charged power attacks: a hum that rises in pitch while charging (hum0..hum4), a ping when full, then the attacks.
+    chargeReady: o => { tone(1319, 1319, 0.1, 0.1, "triangle", 0, o); tone(1976, 1976, 0.3, 0.11, "triangle", 0.07, o); tone(2637, 2637, 0.25, 0.05, "sine", 0.12, o); },
+    fireArrow: o => { noise(0.4, 0.22, 500, 3000, "bandpass", 0, o); tone(260, 700, 0.3, 0.05, "sawtooth", 0, o); },
+    ignite:   o => { noise(0.3, 0.2, 800, 3500, "bandpass", 0, o); tone(200, 520, 0.18, 0.06, "triangle", 0, o); },
+    sizzle:   o => { noise(0.18, 0.12, 5000, 2500, "highpass", 0, o); noise(0.1, 0.1, 3500, 1800, "bandpass", 0.07, o); },
+    thunder:  o => { noise(1.2, 0.7, 700, 40, "lowpass", 0, o); tone(70, 28, 0.9, 0.35, "sine", 0, o); noise(0.6, 0.35, 500, 60, "lowpass", 0.25, o); },
+    crackle:  o => { for (let i = 0; i < 9; i++) noise(0.04, 0.3, 6000, 2500, "bandpass", i * 0.045 + Math.random() * 0.03, o); tone(2400, 300, 0.14, 0.08, "sawtooth", 0, o); }
   };
+  for (let i = 0; i < 5; i++) SYNTH["hum" + i] = o => { const f = 150 + i * 70; tone(f, f * 1.12, 0.17, 0.06, "sawtooth", 0, o); tone(f * 2, f * 2.3, 0.15, 0.025, "sine", 0, o); };
 
   // ---- Setup (on the first key press or click) ----
   // Use audio/ if the Leohpaz pack is on the server, otherwise the committed CC0 set.

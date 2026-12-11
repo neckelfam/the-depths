@@ -226,6 +226,53 @@ const tests = [
     host(`NetHost.stop()`);
     await pumpUntil(both, () => guest(`Game.scene === Lobby`), "the guest to return to the lobby");
   }],
+  ["network game: a guest's charge and power attacks reach the host, and the same bar, arrow, fire, bolts and flash show on both screens", async port => {
+    const { host, guest, both } = await twoPlayers(port);
+    await press(both, host, "Space");
+    await press(both, guest, "Enter");
+    await pumpUntil(both, () => host(`Game.players.length`) === 2 && guest(`Game.players.length`) === 2, "two players in the lobby");
+    host(`Game.players[0].cls = "ranger"; Game.players[1].cls = "mage"; for (const p of Game.players) p.ready = true; Lobby.countdown = 0.01;`);
+    await pumpUntil(both, () => guest(`NetClient.inDungeon() && Dungeon.heroes.length === 2`), "the level on the guest", 8000);
+    // An open arena with enemies that stand still.
+    const rows = ["####################################"]; for (let r = 1; r < 11; r++) rows.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); rows.push("####################################");
+    host(`Levels[998] = { torches: "none", map: ${JSON.stringify(rows)} }; Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+          for (const h of Dungeon.heroes) { h.inv = 999; h.cd = 99; h.res = h.resMax; }
+          Dungeon.heroes[0].x = 100; Dungeon.heroes[0].y = 140; Dungeon.heroes[1].x = 300; Dungeon.heroes[1].y = 140;
+          var still = (t, x, y) => { const e = Dungeon.makeEnemy(t, x, y); e.hp = e.maxHp = 100; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+          for (let i = 0; i < 3; i++) still("goblin", 140 + i * 25, 140);
+          for (let i = 0; i < 3; i++) still("skelet", 300 + 30 * Math.cos(i * 2), 140 + 30 * Math.sin(i * 2));`);
+    await pumpUntil(both, () => guest(`Dungeon.enemies.length`) === 6 && guest(`Math.round(Dungeon.heroes[1].x)`) === 300, "the arena on the guest");
+    guest(`var bars = 0, flames = 0, spins = 0, heard2 = []; { const d = Power.drawCharge; Power.drawCharge = (c, h, t) => { if (h.charge > 0) bars++; return d.call(Power, c, h, t); };
+           const f = Power.drawFlames; Power.drawFlames = (c, e, t) => { flames++; return f.call(Power, c, e, t); };
+           const sp = Power.drawSpin; Power.drawSpin = (c, h) => { if (h.spin > 0) spins++; return sp.call(Power, c, h); }; }
+           heard.length = 0;`);
+    // The guest holds attack: the host charges the guest's mage, and the guest draws the bar over it.
+    guest(`Input.keyDown("Enter")`);
+    await pumpUntil(both, () => host(`Dungeon.heroes[1].charge`) > 0.4 && guest(`Dungeon.heroes[1].charge`) > 0.2, "the guest's hero to charge on both screens");
+    check(guest(`bars`) > 0, "the guest did not draw the charge bar");
+    await pumpUntil(both, () => host(`Dungeon.heroes[1].charge`) >= 1 && guest(`Dungeon.heroes[1].charge`) >= 1, "a full bar");
+    check(guest(`heard.includes("chargeReady") && heard.some(n => /^hum/.test(n))`), "charge sounds did not reach the guest: " + guest(`heard`));
+    guest(`Input.keyUp("Enter")`);
+    await pumpUntil(both, () => guest(`Dungeon.effects.some(f => f instanceof Bolt)`) && guest(`Dungeon.flash`) > 0.2, "bolts and the flash on the guest");
+    check(host(`Dungeon.enemies.filter(e => e.hp < 100).length`) === 3 && host(`Dungeon.enemies.filter(e => e.hp === 92).length`) === 3, "lightning on the host: " + host(`Dungeon.enemies.map(e => e.hp)`));
+    check(host(`Dungeon.heroes[1].powerCd`) > 1, "no cooldown after the power attack");
+    check(guest(`heard.includes("thunder") && heard.includes("crackle")`), "no thunder on the guest");
+    await pumpUntil(both, () => guest(`Dungeon.enemies.filter(e => e.hp === 92).length`) === 3, "the damage on the guest");
+    // The host's own ranger: Fire Arrow flies, burns, and the guest sees the arrow and the flames.
+    host(`Input.keyDown("Space"); Dungeon.heroes[0].cd = 99;`);
+    await pumpUntil(both, () => guest(`Dungeon.heroes[0].charge`) > 0.3 && guest(`bars`) > 3, "the host's hero to charge on the guest");
+    await pumpUntil(both, () => host(`Dungeon.heroes[0].charge`) >= 1, "a full bar on the host");
+    host(`Input.keyUp("Space")`);
+    await pumpUntil(both, () => guest(`Dungeon.projectiles.some(p => p.kind === "fire")`), "the fire arrow on the guest");
+    await pumpUntil(both, () => guest(`Dungeon.enemies.some(e => e.burn > 0)`) && guest(`flames`) > 0, "burning enemies and flames on the guest");
+    await pumpUntil(both, () => host(`Dungeon.enemies.filter(e => e.burn > 0).length`) === 3, "three burning enemies");
+    check(host(`Dungeon.enemies.filter(e => e.burn > 0).length`) === 3, "three enemies should burn: " + host(`Dungeon.enemies.map(e => e.burn)`));
+    // Whirlwind: the spin and its slash show on the guest too.
+    host(`Dungeon.heroes[0].spin = 0.4; Dungeon.heroes[0].spinHits = 2;`);
+    await pumpUntil(both, () => guest(`Dungeon.heroes[0].spin > 0 && spins > 0`), "the spin on the guest");
+    host(`NetHost.stop()`);
+    await pumpUntil(both, () => guest(`Game.scene === Lobby`), "the guest to return to the lobby");
+  }],
   ["network game: a guest who drops loses their hero; if the host leaves, guests go to the lobby", async port => {
     const { host, guest, both, code } = await twoPlayers(port);
     // A phone joins by tapping an empty panel.

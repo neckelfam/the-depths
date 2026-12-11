@@ -51,11 +51,12 @@ Script load order is set in `index.html` (globals, no modules):
 | js/lighting.js | engine | Darkness, fog of war, light sources (clipped to the level mask) |
 | js/logo.js | engine | Title art (THE DEPTHS emblem, ribbon, studio card) baked at game resolution and posterized into pixel art (hard edges, palette-snapped colors) |
 | js/void.js | engine | Starry void background behind the level (pre-rendered parallax layers) |
-| js/effects.js | engine | Explosion, Ring effect, `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
+| js/effects.js | engine | Explosion, Ring effect, `Bolt` (lightning), `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
 | js/bomb.js | engine | `Bomb`: arc over walls, landing shadow, 1 s blinking fizz, barrel-style explosion (updated by `Dungeon.updateBombs`) |
 | js/pickups.js | engine | Gold, gold bags, health potions |
 | js/traps.js | engine | Floor features: trap doors (R), arrow plates (Y), conveyors (> < ^ v) |
-| js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input), Projectile, HostileShot (trap arrows, enemy fireballs) |
+| js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input, `updateCharge`: press = attack, hold = charge), Projectile (arrow, bolt, `fire`), HostileShot (trap arrows, enemy fireballs) |
+| js/power.js | engine | `Power`: charged power attacks (ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind): costs, firing, burning, charge bar / slash / flames / HUD icon drawing. Numbers in `GameData.power` |
 | js/enemies.js | qwen | `class Enemy` — movement and reactions only |
 | js/caster.js | qwen | `class Caster extends Enemy` — ranged caster AI; `shot` in GameData picks fireball (orc_shaman) or ice (frost_caster) |
 | js/slime.js | qwen | `class Slime extends Enemy` — splitter slime chase/bite; the engine splits it (`Dungeon.splitSlime`) |
@@ -107,6 +108,16 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
 - Menus must treat a device by `Input.kindOf(device)`, not by name (`net:1:touch` is a touch player).
   Taps from guests carry `t.device`.
 - Hosting is laptop / desktop only (a phone stops the game when its screen locks), and the lobby says so.
+
+## Charged power attacks
+- Attack: a press fires the normal attack at once; there is no hold-to-repeat (keyboard, controller, touch). Holding past
+  `GameData.power.holdDelay` starts a charge bar (fills in `chargeTime`); release when full fires `Power.fire`, an early
+  release does nothing. Charging moves at half speed; damage taken, freeze, stun (dizzy), swallow cancel it; a power
+  attack locks charging for `cooldown` s. All numbers are in `GameData.power`.
+- Hero state for drawing / the HUD icon: `charge` (0..1), `powerCd`, `spin`; enemy: `burn`; world: `flash`. They are in the lists in
+  js/netstate.js, so joined devices draw the same bar, flames, bolts and flash. Lightning bolts are `Bolt` effects (`netKind`).
+- Damage types: Fire Arrow and burning count as "arrow" and Whirlwind as "melee" (wraiths take half), lightning is "magic" (full).
+  Every hit follows the wall line-of-sight rule (`Dungeon.reaches`).
 
 ## Key design rules
 - Coordinates: pixels, 16x16 tiles, 480x272 screen scaled up. Entity (x, y) is the

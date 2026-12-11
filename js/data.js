@@ -20,6 +20,16 @@ const GameData = {
                resource: "mana",  resMax: 30, manaCost: 10, manaRegen: 5 }
   },
 
+  // Charged power attacks (hold attack past holdDelay, fills over chargeTime, release when full).
+  //   moveMul: speed while charging; cooldown: seconds before the next charge can start.
+  // Per class (js/power.js): ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind. Damage is a multiple of the class's normal hit.
+  power: {
+    holdDelay: 0.25, chargeTime: 1, moveMul: 0.5, cooldown: 2,
+    ranger:  { name: "Fire Arrow",       arrows: 1, dmgMul: 2, pierce: 3, speed: 260, burnTime: 3, burnDmg: 1 },
+    mage:    { name: "Lightning Storm",  mana: 20, dmgMul: 2, radius: 70, targets: 6, stun: 0.5 },
+    warrior: { name: "Whirlwind",        dmgMul: 2, radius: 30, spins: 2, time: 0.5, moveMul: 0.4 }
+  },
+
   // Shop between levels. Price = base + step * times already bought.
   shop: {
     health:   { base: 25, step: 20 },   // +1 heart (2 hp)

@@ -7,14 +7,14 @@
 // A new field that an entity's draw() needs must be added to the lists below.
 const NetState = (() => {
   const HERO = ["x", "y", "z", "face", "aim", "moving", "t", "swing", "use", "inv", "blink", "dead", "fall", "frozen", "dizzy",
-    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought"];
+    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin"];
   const ENEMY = ["x", "y", "z", "t", "face", "moving", "flash", "dying", "slowTime", "scale", "hp", "maxHp", "boss", "bossName", "sight",
-    "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed"];
+    "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn"];
   const SHOT = ["kind", "x", "y", "vx", "vy", "t"];
   const BOMB = ["x", "y", "h", "t", "dur", "tx", "ty", "landed", "blinkT", "spin"];
   const PICKUP = ["kind", "x", "y", "t", "pop"];
   const WORLD = ["level", "run", "camX", "camY", "time", "banner", "over", "won", "gathering", "clearTimer", "shakeAmp", "battleTimer",
-    "startEnemies", "exitMode", "levelName"];
+    "startEnemies", "exitMode", "levelName", "flash"];
   const OVER = ["phase", "t", "shown", "score", "level", "won", "run", "qualifies"];
   const PAUSE = ["active", "screen", "sel", "confirmSel", "reason"];
 
@@ -64,7 +64,7 @@ const NetState = (() => {
     s.bombs = d.bombs.map(b => pack(b, BOMB));
     s.pickups = d.pickups.map(p => pack(p, PICKUP));
     s.explosions = d.explosions.map(x => pack(x, ["x", "y", "r", "t"], { color: x.opts.color }));
-    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color"], { dust: f instanceof Dust ? 1 : 0 }));
+    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
     s.traps = Traps.list().filter(t => t.kind !== "belt").map(t => t.kind === "door" ? [round(t.t)] : [round(t.cd), round(t.warn), t.warn > 0 ? t.shot : 0]);
     s.doors = Room.doorStates();
     return s;
@@ -80,7 +80,7 @@ const NetState = (() => {
       let o = objects.get(data.id);
       if (!o) o = make(data);
       seen.set(data.id, o);
-      const { id, type, color, dust, slot, device, look, cls, holding, swallowed, ...fields } = data;
+      const { id, type, color, dust, fx, slot, device, look, cls, holding, swallowed, ...fields } = data;
       Object.assign(o, fields);
       return o;
     });
@@ -118,7 +118,7 @@ const NetState = (() => {
     d.bombs = sync(s.bombs, b => new Bomb(b.x, b.y, b.tx, b.ty), seen);
     d.pickups = sync(s.pickups, p => new Pickup(p.kind, p.x, p.y, 0), seen);
     d.explosions = sync(s.explosions, x => new Explosion(x.x, x.y, 0, { r: x.r, color: x.color, silent: true }), seen);
-    d.effects = sync(s.effects, f => f.dust ? new Dust(f.x, f.y, 1) : new Ring(f.x, f.y, f.r, f.color), seen);
+    d.effects = sync(s.effects, f => f.fx === "bolt" ? new Bolt(f.x, f.y, f.seed) : f.dust ? new Dust(f.x, f.y, 1) : new Ring(f.x, f.y, f.r, f.color), seen);
     objects = seen;
 
     if (s.blockers) {
@@ -142,7 +142,7 @@ const NetState = (() => {
 
   // Smooth movement between snapshot a (applied) and the next one b. k: 0..1.
   const SMOOTH = ["x", "y", "z", "t", "h"];
-  const LISTS = ["heroes", "enemies", "projectiles", "hostile", "bombs", "pickups"];
+  const LISTS = ["heroes", "enemies", "projectiles", "hostile", "bombs", "pickups", "effects"];
   function blend(a, b, k) {
     if (a.view !== "Dungeon" || b.view !== "Dungeon" || a.seq !== b.seq) return;
     const mix = (p, q) => p + (q - p) * k;

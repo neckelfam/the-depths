@@ -46,6 +46,22 @@ These are the **default** bindings. Every one of them can be changed on the **Co
 | Mute | M | M | — |
 | Open Controls (lobby) | C | C | Select |
 
+**Attack:** press it for a normal attack. **Hold** it (past a quarter of a second) to charge a
+**power attack**: a bar in your player color fills above your hero in 1 second, then glows and pulses.
+Let go when it is full to fire; let go early and nothing happens. There is no hold-to-repeat any more: tap to keep attacking.
+While charging you move at half speed, and being hit, frozen, stunned or swallowed cancels the charge
+(let go of the button to start again). After a power attack you can't charge again for 2 seconds.
+
+| Class | Power attack | Cost | What it does |
+|---|---|---|---|
+| Ranger | **Fire Arrow** | 1 arrow | A burning arrow that goes through up to 3 enemies for double damage and sets each on fire (1 damage a second for 3 seconds). Lights up the dark, sets off barrels and powder goblin bombs, breaks crates. |
+| Mage | **Lightning Storm** | 20 mana | Bolts strike up to 6 enemies within 70 px (they need to be in sight): double fireball damage and a half-second stun, with a screen flash and thunder. |
+| Warrior | **Whirlwind** | free | Spins twice in half a second, hitting everything within 30 px each time for double sword damage with knockback. You can still move slowly while spinning. |
+
+Wraiths take full damage from lightning and half from the other two. The panel under your hero shows the
+class's power icon next to the ability name; it is grey when you can't use it (no mana or arrows, or cooling down).
+Power attacks work the same in network games.
+
 ### Controls page and rebinding
 
 Open it from the lobby (**C**, **Select**, or the Controls button) or from the pause menu.
@@ -71,7 +87,7 @@ game also pauses when the browser tab loses focus or a controller in use disconn
 
 Open the game's address on a phone (landscape). On a touch screen the on-screen controls appear
 in game: a floating joystick on the left half (it appears where your thumb lands), and on the right a
-big **Attack** button (hold to repeat), **Ability** (a ring fills as the cooldown ends), **Reload**
+big **Attack** button (tap to attack, hold to charge a power attack), **Ability** (a ring fills as the cooldown ends), **Reload**
 (rangers only) and a small **Pause** button in the top-right corner. Touch is its own player device
 ("Touch"): in the lobby tap an empty panel to join, tap the arrows to change hero and class, tap the bar
 at the bottom to get ready. The shop and the pause menu work with taps too. The controls hide when a

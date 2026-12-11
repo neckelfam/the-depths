@@ -300,7 +300,7 @@ const Dungeon = {
     });
     this.projectiles = []; this.hostile = []; this.attacks = []; this.explosions = []; this.bombs = []; this.effects = []; this.pickups = [];
     this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
-    this.summonT = 6; this.battleTimer = 0; this.shakeAmp = 0;
+    this.summonT = 6; this.battleTimer = 0; this.shakeAmp = 0; this.flash = 0;
   },
 
   // Called when an attack, arrow, or explosion hits a blocker.
@@ -372,7 +372,7 @@ const Dungeon = {
         const inCircle = Math.hypot(bx - a.x, by - a.y) < a.r + 10 + big;
         const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
         if ((inCircle || touching) && this.reaches(a, bx, by, e)) {
-          this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic");
+          this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic", a.noKnock);
           if (a.melee) Sound.play("hit", e);
           Sound.play(this.hurtSound(e), e);
         }
@@ -380,6 +380,16 @@ const Dungeon = {
       }
       for (const p of this.projectiles) {
         if (p.dead || e.dying > 0) continue;
+        if (p.kind === "fire") {      // Fire Arrow: goes through up to 3 enemies, burns each one (walls still block it)
+          if (p.hits.has(e) || Math.hypot(bx - p.x, by - p.y) >= 12 + big || !this.reaches({ x: p.x, y: p.y }, bx, by, e)) continue;
+          p.hits.add(e);
+          if (--p.pierce <= 0) p.dead = true;
+          const l = Math.hypot(p.vx, p.vy) || 1;
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "arrow");
+          Sound.play(this.hurtSound(e), e);
+          if (!(e.dying > 0)) Power.ignite(e);
+          continue;
+        }
         if (Math.hypot(bx - p.x, by - p.y) < 12 + big) {
           p.dead = true;
           const l = Math.hypot(p.vx, p.vy) || 1;
@@ -496,13 +506,15 @@ const Dungeon = {
   // Bosses ignore knockback and stun. type: "melee" | "arrow" | "magic" | "explosion".
   // Enemies with halfFrom in GameData take half damage from those types (wraith).
   // Explosions kill a splitter slime outright, and it does not split.
-  hurtEnemy(e, dmg, fx, fy, type = "melee") {
+  // noKnock: damage without pushing the enemy (the first spin of the Whirlwind).
+  hurtEnemy(e, dmg, fx, fy, type = "melee", noKnock = false) {
     const x = e.x, y = e.y, G = GameData.enemies[e.type] || {};
     if (G.halfFrom && G.halfFrom.includes(type)) dmg *= 0.5;
     e.lastHit = type;
     if (G.ai === "slime" && type === "explosion") dmg = Math.max(dmg, e.hp);
     e.hurt(dmg, fx, fy);
     if (e.boss) { e.x = x; e.y = y; e.stun = 0; }
+    else if (noKnock) { e.x = x; e.y = y; }
   },
 
   score() { return Scores.compute(this.level, this.run); },
@@ -613,6 +625,7 @@ const Dungeon = {
 
     this.time += dt;
     this.shakeAmp = Math.max(0, (this.shakeAmp || 0) - GameData.shake.decay * dt);
+    this.flash = Math.max(0, (this.flash || 0) - dt * 3.5);
     // Battle music when any enemy is close to a living hero.
     const fighting = this.enemies.some(e => !(e.dying > 0) && this.heroes.some(h => !h.dead && Math.hypot(h.x - e.x, h.y - e.y) < 140));
     this.battleTimer = fighting ? 4 : Math.max(0, this.battleTimer - dt);
@@ -624,6 +637,7 @@ const Dungeon = {
     for (const pr of this.projectiles) pr.update(dt);
     this.updateHostile(dt);
     this.resolveHits();
+    Power.burnUpdate(this, dt);
     this.updateBoss(dt);
     for (const a of this.attacks) {
       if (!a.hurtsHeroes) continue;
@@ -662,10 +676,12 @@ const Dungeon = {
     }
     this.updateChests(dt);
     this.updateBarrels(dt);
+    Power.touchBombs(this);
     this.updateBombs(dt);
 
     // Fireballs explode wherever they stop (wall, crate, or enemy).
     for (const p of this.projectiles) {
+      if (p.dead && p.kind === "fire") { Fx.ring(this, p.x, p.y + 4, 10, "#ff9a2e"); Sound.play("sizzle", p); }
       if (p.dead && p.kind === "bolt") { const bs = this.blastSpot(p); this.explosions.push(new Explosion(bs.x, bs.y, Math.max(1, Math.ceil(p.dmg / 2)))); this.addShake("fireball"); }
     }
     this.projectiles = this.projectiles.filter(p => !p.dead);
@@ -758,6 +774,7 @@ const Dungeon = {
         Launch.drawShadow(ctx, e);
         ctx.save(); ctx.translate(0, -Math.round(e.z)); e.draw(ctx); ctx.restore();
       } else e.draw(ctx);
+      if (e.burn > 0 && !(e.dying > 0)) Power.drawFlames(ctx, e, this.time);
       if (e.dizzy > 0 && !e.dead && !(e.dying > 0)) Launch.drawDizzy(ctx, e, this.time, e.boss ? 40 : e instanceof Hero ? 27 : 21);
     }
     ctx.restore();
@@ -765,6 +782,7 @@ const Dungeon = {
     // Fog of war over everything: unexplored floor, walls and void are the same
     // black, with a soft round edge around what has been revealed.
     Lighting.drawFog(ctx, Math.round(this.camX), Math.round(this.camY), W, H);
+    if (this.flash > 0) { ctx.fillStyle = `rgba(225,235,255,${Math.min(1, this.flash) * 0.6})`; ctx.fillRect(0, 0, W, H); }   // lightning
     this.drawHud();
     if (this.shop) Shop.draw(this);
   },
@@ -774,7 +792,9 @@ const Dungeon = {
   lightCircles() {
     const c = [];
     for (const h of this.heroes) if (!h.dead) c.push({ x: h.x, y: h.y - 10, r: 70 });
-    for (const p of this.projectiles) if (p.kind === "bolt") c.push({ x: p.x, y: p.y, r: 52 });
+    for (const p of this.projectiles) if (p.kind === "bolt" || p.kind === "fire") c.push({ x: p.x, y: p.y, r: 52 });
+    for (const f of this.effects) if (f.netKind === "bolt") c.push({ x: f.x, y: f.y - 6, r: 70 * Math.max(0.3, 1 - f.t / f.dur) });
+    for (const e of this.enemies) if (e.burn > 0) c.push({ x: e.x, y: e.y - 8, r: 30 });
     for (const p of this.hostile) if (p.kind === "fireball" || p.kind === "ice") c.push({ x: p.x, y: p.y, r: 50 });
     for (const x of this.explosions) c.push({ x: x.x, y: x.y, r: (x.r * 2.5 + 20) * Math.max(0.3, x.power) });
     for (const b of this.bombs) if (b.landed) c.push({ x: b.x, y: b.y - 6, r: 24 });
@@ -791,6 +811,7 @@ const Dungeon = {
     for (const c of near) { ctx.moveTo(c.x + c.r, c.y); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); }
     ctx.clip();
     e.draw(ctx);
+    if (e.burn > 0 && !(e.dying > 0)) Power.drawFlames(ctx, e, this.time);
     ctx.restore();
   },
 
@@ -803,10 +824,19 @@ const Dungeon = {
       Lighting.reveal(h.x, h.y - 8, 60);
     }
     for (const p of this.projectiles) {
+      if (p.kind === "fire") { Lighting.add(p.x, p.y, 70 * flick(p.t * 9), true, 1); Lighting.reveal(p.x, p.y, 46); continue; }
       if (p.kind !== "bolt") continue;
       Lighting.add(p.x, p.y, 60 * flick(p.x), true);
       Lighting.reveal(p.x, p.y, 40);
     }
+    for (const f of this.effects) {          // lightning: a burst of cold light where each bolt lands
+      if (f.netKind !== "bolt") continue;
+      const k = Math.max(0, 1 - f.t / f.dur);
+      Lighting.add(f.x, f.y - 6, 40 + 70 * k, "cold", 0.5 + 0.5 * k);
+      Lighting.reveal(f.x, f.y - 6, 30 + 40 * k);
+    }
+    for (const e of this.enemies) if (e.burn > 0 && !(e.dying > 0)) { Lighting.add(e.x, e.y - 8, 34 * flick(e.x), true, 0.8); Lighting.reveal(e.x, e.y - 8, 24); }
+    for (const h of this.heroes) if (h.charge > 0 && !h.dead) Lighting.add(h.x, h.y - 10, 24 + 22 * h.charge, h.p.cls === "mage" ? "cold" : h.p.cls === "ranger" ? true : false, 0.4 + 0.4 * (h.charge >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 18) : h.charge));
     for (const p of this.hostile) {
       if (p.kind === "ice") { Lighting.add(p.x, p.y, 55, "cold"); Lighting.reveal(p.x, p.y, 36); continue; }
       if (p.kind !== "fireball") continue;
@@ -853,11 +883,22 @@ const Dungeon = {
       ctx.fillStyle = RES_COLORS[h.cls.resource] || "#fff";
       ctx.fillRect(x + 13, by, Math.round(bw * Math.max(0, Math.min(1, h.resFrac()))), 4);
       if (h.cls.resource === "ammo" && h.reloading <= 0) text(Math.ceil(h.res) + "", x + 15 + bw, by + 4, "#ffd23f", 6, "left");
-      text(h.gold + "g", x + 13, by + 12, "#ffd23f", 7, "left");
-      const ab = h.ability();
-      if (ab) {
-        const ready = h.abilityCd <= 0;
-        text(ready ? ab.name : ab.name + " " + Math.ceil(h.abilityCd), x + 40, by + 12, ready ? (ab.color || "#e8dcc8") : "#6b5d73", 7, "left");
+      // Bottom row: gold, then the ability with its power attack icon (grey while that can't be used).
+      // Right-hand panels mirror it (gold at the screen edge, the ability to its left) so long names stay on screen.
+      const ab = h.ability(), usable = !h.dead && Power.usable(h), gold = h.gold + "g";
+      ctx.font = "7px monospace";
+      const goldW = ctx.measureText(gold).width;
+      const label = ab ? (h.abilityCd <= 0 ? ab.name : ab.name + " " + Math.ceil(h.abilityCd)) : "", labelColor = ab && h.abilityCd <= 0 ? (ab.color || "#e8dcc8") : "#6b5d73";
+      if (right) {
+        text(gold, W - 6, by + 12, "#ffd23f", 7, "right");
+        const nameW = ctx.measureText(label).width, nx = W - 6 - goldW - 6;
+        if (ab) text(label, nx, by + 12, labelColor, 7, "right");
+        Power.drawIcon(ctx, h.p.cls, Math.round(nx - nameW - 10), by + 4.5, usable);
+      } else {
+        text(gold, x + 13, by + 12, "#ffd23f", 7, "left");
+        const ix = Math.max(x + 39, Math.round(x + 13 + goldW + 4));
+        Power.drawIcon(ctx, h.p.cls, ix, by + 4.5, usable);
+        if (ab) text(label, ix + 10, by + 12, labelColor, 7, "left");
       }
     });
     text("Level " + this.level + " / " + GameData.maxLevel, W / 2 - 6, 12, "#e8dcc8", 8, "right");

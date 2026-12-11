@@ -32,7 +32,8 @@ Hero                            one per player, in world.heroes
 
 Enemy                           in world.enemies (class written in js/enemies.js)
   enemy.x, enemy.y, enemy.dying, enemy.removed
-  enemy.hurt(dmg, fromX, fromY) called by the engine when the enemy is hit
+  enemy.hurt(dmg, fromX, fromY) called by the engine when the enemy is hit (also once a second while burning, from
+                                its own position: dist 0 must not divide by zero; lightning also sets enemy.stun)
   enemy.slow(seconds)           slows the enemy
   class Caster extends Enemy    (js/caster.js) ranged enemy; inherits hurt, slow, draw
   class Slime extends Enemy     (js/slime.js) splitter slime. enemy.size (0, 1, 2) and

@@ -165,12 +165,20 @@ const Lobby = {
       const hearts = Math.ceil(cls.hp / 2), RES = { armor: ["Armor", "#a9bccf"], mana: ["Mana", "#4ea8ff"], ammo: ["Arrows", "#ffd23f"] };
       for (let k = 0; k < hearts; k++) Sprites.draw(ctx, "ui_heart_full", hx - hearts * 5 + k * 10, py + 111, { ax: 0, ay: 0 });
       const rs = RES[cls.resource] || ["", "#fff"];
-      ctx.fillStyle = rs[1]; ctx.fillRect(hx - 24, py + 128, 48, 3);
-      text(rs[0], hx, py + 139, rs[1], 6);
+      ctx.fillStyle = rs[1]; ctx.fillRect(hx - 24, py + 124, 48, 3);
+      text(rs[0], hx, py + 133, rs[1], 6);
 
       // Ability.
-      text(ab ? ab.name : "Ability", hx, py + 154, ab ? (ab.color || "#e8dcc8") : "#6b5d73", 8);
-      wrapText(info.desc, hx, py + 164, pw - 12, "#8c7d94", 6);
+      text(ab ? ab.name : "Ability", hx, py + 145, ab ? (ab.color || "#e8dcc8") : "#6b5d73", 8);
+      wrapText(info.desc, hx, py + 154, pw - 12, "#8c7d94", 6);
+      // The class's charged attack (hold attack, release when the bar is full).
+      const pd = GameData.power[p.cls];
+      if (pd) {
+        ctx.font = "6px monospace";
+        const label = "Hold: " + pd.name, tw = ctx.measureText(label).width, lx = hx - (tw + 11) / 2;
+        Power.drawIcon(ctx, p.cls, Math.round(lx), py + 165, true);
+        text(label, lx + 11, py + 172, "#e8dcc8", 6, "left");
+      }
 
       if (p.ready) {
         ctx.fillStyle = col; ctx.fillRect(x + 1, py + ph - 18, pw - 2, 17);
