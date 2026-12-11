@@ -22,13 +22,14 @@ function frame(now) {
   const real = now - last, dt = Math.min(0.05, real / 1000); last = now;
   try {
     // Touch controls are live only while the dungeon is really being played (menus use taps).
-    const D = Game.scene === Dungeon;
+    const D = Game.scene === Dungeon || NetClient.inDungeon();   // a joined device plays through NetClient
     Touch.playing = D && !Pause.active && !Dungeon.shop && !(Dungeon.over > 0) && !Game.portrait;
     if (Touch.playing) Touch.reload = !!Touch.heroInfo().reload;
     if (D && Game.portrait) Pause.auto = true;                 // portrait: "Rotate your phone" screen, game paused
     if (Touch.playing) Perf.sample(real);                      // frame time -> automatic low-detail mode
     Input.update();
     Game.scene.update(dt);
+    NetHost.frame();                       // send joined devices what just happened
     Sound.update(Pause.active ? 0 : dt);   // music crossfade freezes while paused
     ctx.imageSmoothingEnabled = false;
     Game.scene.draw();
@@ -67,6 +68,7 @@ const fontReady = typeof document !== "undefined" && document.fonts && document.
   ? Promise.all([document.fonts.load('66px "Lilita One"'), document.fonts.load('20px "Lilita One"')]).catch(() => {})
   : Promise.resolve();
 Touch.init(); fit();
+Net.init();                    // shows "Network game" if a relay is set up and answering
 registerServiceWorker();
 Promise.all([Sprites.preload(spriteList()), fontReady]).then(() => {
   setScene(Splash);

@@ -240,5 +240,8 @@ const Traps = (() => {
     }
   }
 
-  return { load, update, draw, list: () => list, tileOf };
+  // Belt animation only (a joined network device doesn't run the traps itself).
+  const tick = dt => { time += dt; };
+
+  return { load, update, draw, tick, list: () => list, tileOf };
 })();

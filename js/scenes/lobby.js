@@ -22,7 +22,7 @@ function wrapText(str, x, y, maxW, color, size) {
 }
 
 const Lobby = {
-  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); HighScores.close(); Touch.takeTaps(); Sound.level({}); Sound.music("explore"); },
+  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); HighScores.close(); NetMenu.close(); Net.probe(); Touch.takeTaps(); Sound.level({}); Sound.music("explore"); },
 
   // Panel geometry (shared by drawing and taps).
   PW: 110, GAP: 6, PY: 49, PH: 192,
@@ -31,15 +31,18 @@ const Lobby = {
   // Taps (phones): tap an empty panel to join; on your own panel tap the arrows to change hero and
   // class, the bar at the bottom to ready up (tap it again to undo), the x in the corner to leave.
   tap(t) {
-    if (t.x >= W - 92 && t.x <= W - 4 && t.y >= 242 && t.y <= 258) { Controls.open("touch"); return; }
-    if (t.x >= 4 && t.x <= 92 && t.y >= 242 && t.y <= 258) { HighScores.open(); return; }
-    const mine = Game.players.find(p => p.device === "touch");
+    const dev = t.device || "touch", B = NetMenu.BUTTON;
+    // The buttons belong to the screen they are on: network players can't open them.
+    if (!t.device && (Net.available || NetHost.active) && t.x >= B.x && t.x <= B.x + B.w && t.y >= B.y && t.y <= B.y + B.h + 6) { NetMenu.open(); return; }
+    if (!t.device && t.x >= W - 92 && t.x <= W - 4 && t.y >= 242 && t.y <= 258) { Controls.open("touch"); return; }
+    if (!t.device && t.x >= 4 && t.x <= 92 && t.y >= 242 && t.y <= 258) { HighScores.open(); return; }
+    const mine = Game.players.find(p => p.device === dev);
     for (let i = 0; i < 4; i++) {
       const x = this.panelX(i);
       if (t.x < x || t.x > x + this.PW || t.y < this.PY || t.y > this.PY + this.PH) continue;
       const p = Game.players[i];
       if (!p) {
-        if (!mine && Game.players.length < 4) { Game.players.push({ device: "touch", look: GameData.looks[(Game.players.length * 2) % GameData.looks.length], cls: GameData.classOrder[0], ready: false }); Sound.play("join"); }
+        if (!mine && Game.players.length < 4) { Game.players.push({ device: dev, look: GameData.looks[(Game.players.length * 2) % GameData.looks.length], cls: GameData.classOrder[0], ready: false }); Sound.play("join"); }
         return;
       }
       if (p !== mine) return;
@@ -57,13 +60,15 @@ const Lobby = {
   update(dt) {
     this.t += dt;
     // The Controls page (C or Select) takes over the lobby while it is open.
-    if (Controls.active) { Controls.update(dt, Input.devices().filter(d => Input.get(d))); return; }
+    if (Controls.active) { Controls.update(dt, Input.devices().filter(d => !Input.isRemote(d) && Input.get(d))); return; }
     if (HighScores.active) { HighScores.update(dt); return; }
-    for (const t of Touch.takeTaps()) { this.tap(t); if (Controls.active || HighScores.active) return; }
+    if (NetMenu.active) { NetMenu.update(); return; }
+    for (const t of Touch.takeTaps()) { this.tap(t); if (Controls.active || HighScores.active || NetMenu.active) return; }
     for (const d of Input.devices()) {
       const i = Input.get(d);
       if (i && i.controlsPressed) { Controls.open(d); return; }
       if (i && i.scoresPressed) { HighScores.open(); return; }
+      if (i && i.networkPressed && (Net.available || NetHost.active)) { NetMenu.open(); return; }
     }
     for (const d of Input.devices()) {
       const inp = Input.get(d);
@@ -120,8 +125,9 @@ const Lobby = {
       ctx.strokeRect(x + 2.5, py + 2.5, pw - 5, ph - 5);
       ctx.fillStyle = p ? col : "#3a2f42"; ctx.fillRect(x, py, pw, 12);
       text("PLAYER " + (i + 1), x + pw / 2, py + 9, p ? "#120c16" : "#6b5d73", 7);
-      if (p && p.device === "touch" && !p.ready) text("x", x + pw - 8, py + 9, "#120c16", 8);       // tap to leave
+      if (p && Input.kindOf(p.device) === "touch" && !p.ready) text("x", x + pw - 8, py + 9, "#120c16", 8);       // tap to leave
       if (p) text(Input.label(p.device), x + pw / 2, py + 22, "#8c7d94", 6);
+      if (p && Input.isRemote(p.device)) NetMenu.icon(x + 5, py + 17, col);
 
       if (!p) {
         const a = 0.45 + 0.4 * Math.sin(t * 3 + i);
@@ -152,7 +158,7 @@ const Lobby = {
       }
 
       text(info.name + (p.look.endsWith("_f") ? " (F)" : " (M)"), hx, py + 92, "#e8dcc8", 8);
-      const horiz = p.device === "touch";            // touch: the class arrows are left / right, like the hero's
+      const horiz = Input.kindOf(p.device) === "touch";            // touch: the class arrows are left / right, like the hero's
       text((p.ready ? "" : horiz ? "\u25C0 " : "\u25B2 ") + cls.name + (p.ready ? "" : horiz ? " \u25B6" : " \u25BC"), hx, py + 106, col, 9);
 
       // Stats: hearts and the class bar.
@@ -169,7 +175,7 @@ const Lobby = {
       if (p.ready) {
         ctx.fillStyle = col; ctx.fillRect(x + 1, py + ph - 18, pw - 2, 17);
         text("READY", hx, py + ph - 6, "#120c16", 9);
-      } else if (p.device === "touch") {
+      } else if (Input.kindOf(p.device) === "touch") {
         ctx.fillStyle = col; ctx.fillRect(x + 1, py + ph - 18, pw - 2, 17);
         text("TAP: READY", hx, py + ph - 6, "#120c16", 9);
       } else {
@@ -192,6 +198,8 @@ const Lobby = {
     ctx.fillStyle = "rgba(18,12,22,0.88)"; ctx.fillRect(4, 242, 88, 11);
     ctx.strokeStyle = "#ffd23f"; ctx.strokeRect(4.5, 242.5, 87, 10);
     text("High Scores (H)", 48, 250, "#ffd23f", 7);
+    NetMenu.drawLobby();
+    if (NetMenu.active) NetMenu.draw();
     if (HighScores.active) HighScores.draw();
     if (Controls.active) Controls.draw();
   }

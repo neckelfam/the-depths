@@ -11,7 +11,7 @@ const HighScores = {
     this.t += dt;
     const tapped = Touch.takeTaps().length > 0;
     if (this.t < 0.8) return;
-    const pressed = Input.devices().some(d => { const i = Input.get(d); return i && (i.attackPressed || i.skillPressed || i.pausePressed || i.scoresPressed); });
+    const pressed = Input.devices().some(d => { const i = Input.get(d); return !Input.isRemote(d) && i && (i.attackPressed || i.skillPressed || i.pausePressed || i.scoresPressed); });
     if (tapped || pressed) { this.close(); Sound.play("tick"); }
   },
 

@@ -88,6 +88,26 @@ keyboard or controller is used and come back when you touch the screen. The Cont
 - **After changing game files** run `node tools/stamp-sw.js` (it changes the cache version in `sw.js`); the test
   checks it. `python3 tools/icon.py` redraws the icons.
 
+## Network play (home network only)
+Up to 4 players across several devices. **Hosting needs a laptop or desktop**; phones and tablets can join.
+
+One-time setup on the machine that serves the game:
+
+```
+docker build -t depths-relay server
+docker run -d --name depths-relay --restart unless-stopped -p <this machine's home network IP>:8097:8097 depths-relay
+cp js/netconfig.example.js js/netconfig.js
+```
+
+Then:
+1. On each device, open the game from that machine.
+2. On the laptop or desktop: **Network game** (N, or LB on a controller) > **Host network game**. A 4-letter room code appears.
+3. On the others: **Network game** > **Join game** and enter the code.
+4. Everyone presses attack (or taps a panel) to pick a hero, as usual.
+
+The relay is meant for your home network only. Don't forward its port on your router.
+The Network game button only appears when the relay is set up and reachable.
+
 ## Testing
 
 ```

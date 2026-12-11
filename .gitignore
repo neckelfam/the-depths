@@ -1,5 +1,6 @@
 audio/
 audio_off/
+js/netconfig.js
 *.bak
 __pycache__/
 .DS_Store

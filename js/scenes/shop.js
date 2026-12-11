@@ -42,7 +42,7 @@ const Shop = {
     // Taps (phones): tap an item of your panel to buy it, tap Continue to get ready (tap Ready to undo).
     const L = this.layout(d);
     for (const t of Touch.takeTaps()) {
-      const i = d.heroes.findIndex(h => h.p.device === "touch");
+      const i = d.heroes.findIndex(h => h.p.device === (t.device || "touch"));
       if (i < 0) continue;
       const x = L.x0 + i * (L.pw + L.gap);
       if (t.x < x || t.x > x + L.pw || t.y < L.y || t.y > L.y + 190) continue;
@@ -70,9 +70,9 @@ const Shop = {
     text("Spend your gold, then choose Continue", W / 2, 38, "#8c7d94", 7);
     const pw = 112, gap = 6, n = d.heroes.length, x0 = (W - (pw * n + gap * (n - 1))) / 2;
     d.heroes.forEach((h, i) => {
-      const x = x0 + i * (pw + gap), y = 50, col = GameData.playerColors[i];
+      const x = x0 + i * (pw + gap), y = 50, col = GameData.playerColors[h.slot];
       ctx.strokeStyle = col; ctx.strokeRect(x + 0.5, y + 0.5, pw - 1, 190);
-      text("P" + (i + 1) + "  " + h.cls.name, x + pw / 2, y + 14, col, 8);
+      text("P" + (h.slot + 1) + "  " + h.cls.name, x + pw / 2, y + 14, col, 8);
       text(h.gold + " gold", x + pw / 2, y + 28, "#ffd23f", 8);
       this.items(h).forEach((it, k) => {
         const iy = y + 50 + k * 30, selected = s.sel[i] === k && !s.ready[i];

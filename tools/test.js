@@ -791,7 +791,7 @@ const steps = [
      try {
        Input.update();
        const src = __read("js/input.js").split("function raw")[1].split("// ---- Rebinding")[0];
-       if (/"(Key[ABD-GI-Z]|Space|Enter|Arrow\\w+|Backslash)"/.test(src)) throw new Error("input.js raw()/update() still have fixed key codes");
+       if (/"(Key[ABD-GI-MO-Z]|Space|Enter|Arrow\\w+|Backslash)"/.test(src)) throw new Error("input.js raw()/update() still have fixed key codes");
        // Keyboard rebinding: the new key works, the old one does not; movement keys rebind individually.
        let r = Input.setBinding("kb1", "attack", "KeyF");
        if (B.kb1.attack.join() !== "KeyF" || r.swapped) throw new Error("rebind failed " + JSON.stringify(r));

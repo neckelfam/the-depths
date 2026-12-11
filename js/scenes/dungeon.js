@@ -286,6 +286,7 @@ const Dungeon = {
 
   // Shared reset when a level starts: heroes to the start, clear effects and timers.
   resetLevelState(st) {
+    this.levelSeq = (this.levelSeq || 0) + 1;       // network play: tells joined devices to load the new map
     this.startPos = { x: st.x * 16 + 8, y: st.y * 16 + 12 };
     Lighting.setMask(Room.width() * 16, Room.height() * 16, c => Room.drawStatic(c));
     Traps.load();
@@ -505,6 +506,20 @@ const Dungeon = {
   },
 
   score() { return Scores.compute(this.level, this.run); },
+
+  // A network player dropped out: their hero leaves the run.
+  removePlayer(device) {
+    const i = this.heroes.findIndex(h => h.p.device === device);
+    const p = Game.players.findIndex(p => p.device === device);
+    if (p >= 0) Game.players.splice(p, 1);
+    if (i < 0) return;
+    const h = this.heroes[i];
+    for (const e of this.enemies) if (e.holding && e.holding.hero === h) e.holding = null;
+    this.heroes.splice(i, 1);
+    if (this.shop) { this.shop.sel.splice(i, 1); this.shop.ready.splice(i, 1); }
+    if (Game.scene === GameOver) { const k = GameOver.players.findIndex(p => p.device === device); if (k >= 0) GameOver.players.splice(k, 1); }
+    if (!this.heroes.length) { Pause.reset(); setScene(Lobby); }
+  },
 
   countKill(e) {
     this.run.kills++;
@@ -821,8 +836,8 @@ const Dungeon = {
   // Player panels in the four corners; level in the top middle.
   drawHud() {
     const RES_COLORS = { armor: "#a9bccf", mana: "#4ea8ff", ammo: "#ffd23f" };
-    this.heroes.forEach((h, i) => {
-      const right = i % 2 === 1, bottom = i >= 2;
+    this.heroes.forEach(h => {
+      const i = h.slot, right = i % 2 === 1, bottom = i >= 2;
       const hearts = Math.ceil(h.maxHp / 2), panelW = 14 + hearts * 10;
       const x = right ? W - 6 - panelW : 6, y = bottom ? H - 30 : 4;
       const col = GameData.playerColors[i];

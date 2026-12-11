@@ -7,6 +7,7 @@
 - Any static file server works. The owner serves it with a static file server
   container (halverneus/static-file-server) from the parent folder of this repo,
   so the game is at `http://<server>:<port>/crawler/index.html`.
+- Network play (home network only) also needs the relay: see "Network play" below.
 - Test shortcut: `index.html?level=N` starts the party on level N (after the lobby), e.g. `?level=6` for wraiths.
 - There is no build. Edit a file, then hard-refresh the browser.
 - Phones: open the same address on the phone. The game, touch controls and audio work over plain http, but the
@@ -27,6 +28,9 @@ trap doors, arrow plates, conveyors, both casters, wall edge pieces, the void,
 stop dust, screen shake, and plays 10 levels.
 Each step has a 5-second limit to catch endless loops. Keep it passing; extend it
 when adding features.
+
+It ends by running `tools/test-net.js` (also runs alone): the relay's rooms and limits, then a
+headless host and a headless joined browser playing through the real relay.
 
 The game also shows an on-screen crash screen (file + line) if anything throws.
 
@@ -76,9 +80,33 @@ Script load order is set in `index.html` (globals, no modules):
 | tools/stamp-sw.js | engine | Writes `VERSION` + `PRECACHE` into sw.js (hash of the core files). **Run `node tools/stamp-sw.js` after changing any game file**; the test fails if sw.js is stale |
 | tools/remix.py | engine | Makes the new enemy frames in chars/ from CC0 dt2/dtx frames (stdlib only, uses tools/pngio.py) |
 | js/main.js | engine | Sprite preload, game loop, crash screen |
+| js/net.js | engine | `Net`: loads js/netconfig.js, checks the relay answers (`Net.available`), the connection, `Net.canHost()` (no phones or tablets) |
+| js/netstate.js | engine | `NetState`: the level message and ~20/s snapshots, and rebuilding them on a joined device (with smoothing) |
+| js/nethost.js | engine | `NetHost`: guests' inputs become devices `net:<id>:<device>`, sends snapshots, sounds and rumble, removes guests who drop |
+| js/netclient.js | engine | `NetClient` scene on a joined device: sends inputs, draws the host's state with the normal Lobby / Dungeon / GameOver drawing |
+| js/scenes/netmenu.js | engine | `NetMenu`: lobby "Network game" (N / LB / tap), host or join by room code, room code and hosting note |
+| js/netconfig.example.js | engine | Copy to `js/netconfig.js` (**never committed**): the relay address |
+| server/ | engine | `relay.js` (WebSocket relay, Node built-ins only) and its Dockerfile |
 
 `CONTRACT.md` documents the API the qwen-owned files must use. Keep it accurate
 when engine APIs change.
+
+## Network play (home network only)
+The host's browser runs the game; the relay only passes messages inside a room (4-letter code).
+```
+docker build -t depths-relay server
+docker run -d --name depths-relay --restart unless-stopped -p <home network IP>:8097:8097 depths-relay
+cp js/netconfig.example.js js/netconfig.js      # once; not committed
+```
+After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run again.
+- Never expose the relay to the internet. It refuses non-private addresses and public web origins.
+- Never commit `js/netconfig.js`, the server's IP address or the relay address.
+- No config file or no answer from the relay (GitHub Pages, https pages): the network options are hidden.
+- **If an entity's `draw()` starts using a new field, add it to the lists at the top of js/netstate.js**, or
+  joined devices won't see it. A new entity list or effect class needs handling there too.
+- Menus must treat a device by `Input.kindOf(device)`, not by name (`net:1:touch` is a touch player).
+  Taps from guests carry `t.device`.
+- Hosting is laptop / desktop only (a phone stops the game when its screen locks), and the lobby says so.
 
 ## Key design rules
 - Coordinates: pixels, 16x16 tiles, 480x272 screen scaled up. Entity (x, y) is the

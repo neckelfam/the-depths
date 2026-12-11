@@ -33,7 +33,7 @@ const Pause = {
     }
     this.t += 1 / 60;
     const present = devs.filter(dev => Input.get(dev));
-    if (Controls.active) { Controls.update(1 / 60, present); return true; }   // rebinding page is open
+    if (Controls.active) { Controls.update(1 / 60, present.filter(dev => !Input.isRemote(dev))); return true; }   // rebinding page is open
     for (const t of Touch.takeTaps()) this.tap(t);
     if (!this.active || Controls.active) return true;
     const gone = this.missing().length > 0;
@@ -54,7 +54,7 @@ const Pause = {
         if (dy || i.leftPressed || i.rightPressed) { this.confirmSel ^= 1; Sound.play("tick"); return true; }
         if (back) { this.screen = "menu"; return true; }
         if (ok) {
-          if (this.confirmSel === 1) { this.close(); setScene(Lobby); } else this.screen = "menu";
+          if (this.confirmSel === 1) this.quit(dev); else this.screen = "menu";
           return true;
         }
       }
@@ -65,10 +65,10 @@ const Pause = {
   // Taps (phones): tap a menu item. Tapping outside the panel goes back (resume / cancel).
   tap(t) {
     const w = 200, h = 150, x = (W - w) / 2, y = 55, by = y + 26;
-    this.actor = "touch";
+    this.actor = t.device || "touch";
     if (this.screen === "confirm") {
       for (let i = 0; i < 2; i++) if (t.x >= x + 8 && t.x <= x + w - 8 && t.y >= by + 41 + i * 18 && t.y <= by + 57 + i * 18) {
-        this.confirmSel = i; if (i === 1) { this.close(); setScene(Lobby); } else this.screen = "menu"; return;
+        this.confirmSel = i; if (i === 1) this.quit(this.actor); else this.screen = "menu"; return;
       }
       if (t.x < x || t.x > x + w || t.y < y || t.y > y + h) this.screen = "menu";
       return;
@@ -78,7 +78,15 @@ const Pause = {
     if ((t.x < x || t.x > x + w || t.y < y || t.y > y + h) && !this.missing().length) { Sound.play("tick"); this.close(); }
   },
 
+  // A network player who quits only leaves; anyone playing on the host ends the run.
+  quit(device) {
+    if (Input.isRemote(device)) { this.screen = "menu"; NetHost.dismiss(device); return; }
+    this.close(); setScene(Lobby);
+  },
+
   choose() {
+    // Controls, sound and detail are settings of the host's own screen.
+    if (Input.isRemote(this.actor) && this.sel > 0 && this.sel < this.QUIT) { Sound.play("deny"); return; }
     if (this.sel === 0) {
       // Can't resume while a controller is missing; the other players can still quit.
       if (this.missing().length) Sound.play("deny"); else { Sound.play("ready"); this.close(); }

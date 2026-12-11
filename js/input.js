@@ -11,7 +11,10 @@
 // The sticks are fixed (left = move, right = aim); only buttons, triggers and the D-pad can change.
 // Custom bindings are saved in localStorage (try/catch: the game works without storage).
 // Input.get(device) -> { x, y, ax, ay, attack, skill, start, pause, attackPressed, skillPressed,
-//                        startPressed, pausePressed, controlsPressed (C / Select: fixed), scoresPressed (H / Y: fixed), leftPressed, rightPressed, upPressed, downPressed }
+//                        startPressed, pausePressed, controlsPressed (C / Select: fixed), scoresPressed (H / Y: fixed),
+//                        networkPressed (N / LB: fixed), leftPressed, rightPressed, upPressed, downPressed }
+// Network play: players on other devices are extra devices named "net:<guest>:<their device>"
+// (fed by js/nethost.js through setRemote).
 const Input = (() => {
   const ACTIONS = ["up", "down", "left", "right", "attack", "skill", "start", "pause"];
   const DEFAULTS = {
@@ -40,9 +43,36 @@ const Input = (() => {
     addEventListener("blur", () => keys.clear());
   }
 
-  const kindOf = d => d === "kb1" || d === "kb2" || d === "touch" ? d : "pad";
+  const isRemote = d => String(d).startsWith("net:");
+  const kindOf = d => {
+    if (isRemote(d)) d = d.split(":")[2];
+    return d === "kb1" || d === "kb2" || d === "touch" ? d : "pad";
+  };
   const DEVICES = ["kb1", "kb2", "pad0", "pad1", "pad2", "pad3", "touch"];
   const state = {};
+  // Network players: what each remote device last sent, and how many presses we have seen from it.
+  const REMOTE_PRESSES = ["attack", "skill", "start", "pause", "left", "right", "up", "down"];
+  const remote = {};
+  const axis = v => Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
+  function setRemote(d, s) {
+    const r = remote[d] || (remote[d] = { seen: {} });
+    r.x = axis(s.x); r.y = axis(s.y); r.ax = axis(s.ax); r.ay = axis(s.ay);
+    for (const k of ["attack", "skill", "start", "pause"]) r[k] = !!s[k];
+    r.n = s.n || {};
+  }
+  function releaseRemote(d) { const r = remote[d]; if (r) { r.x = r.y = r.ax = r.ay = 0; r.attack = r.skill = r.start = r.pause = false; } }
+  function removeRemote(d) { delete remote[d]; delete state[d]; }
+  // Presses come as counters, so a tap shorter than a frame (or two messages) is not lost.
+  function updateRemote(d) {
+    const r = remote[d], s = { x: r.x, y: r.y, ax: r.ax, ay: r.ay, controls: false, scores: false, network: false };
+    for (const k of REMOTE_PRESSES) {
+      const n = +(r.n && r.n[k]) || 0;
+      s[k + "Pressed"] = n > (r.seen[k] || 0);
+      r.seen[k] = n;
+    }
+    for (const k of ["attack", "skill", "start", "pause"]) s[k] = r[k] || s[k + "Pressed"];
+    state[d] = s;
+  }
   const pads = () => (typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []) || [];
 
   // Is a gamepad button down? Triggers (6, 7) count by how far they are pulled.
@@ -55,7 +85,7 @@ const Input = (() => {
     if (d === "touch") {                       // on-screen controls (js/touch.js); only on devices with a touch screen
       if (typeof Touch === "undefined" || !Touch.available) return null;
       const t = Touch.state;
-      return { x: t.x, y: t.y, ax: 0, ay: 0, attack: t.attack, skill: t.skill, start: t.start, pause: t.pause, controls: false, scores: false };
+      return { x: t.x, y: t.y, ax: 0, ay: 0, attack: t.attack, skill: t.skill, start: t.start, pause: t.pause, controls: false, scores: false, network: false };
     }
     const B = bindings[kindOf(d)];
     if (kindOf(d) !== "pad") {
@@ -63,7 +93,8 @@ const Input = (() => {
       return { x: down("right") - down("left"), y: down("down") - down("up"), ax: 0, ay: 0,
                attack: !!down("attack"), skill: !!down("skill"), start: !!down("start"), pause: !!down("pause"),
                controls: keys.has("KeyC"),     // C opens the Controls page from the lobby (fixed key)
-               scores: keys.has("KeyH") };     // H opens High Scores from the lobby (fixed key)
+               scores: keys.has("KeyH"),       // H opens High Scores from the lobby (fixed key)
+               network: keys.has("KeyN") };    // N opens Network game from the lobby (fixed key)
     }
     const p = pads()[+d.slice(3)];
     if (!p || !p.connected) return null;
@@ -74,7 +105,8 @@ const Input = (() => {
     return { x, y, ax: dz(p.axes[2] || 0), ay: dz(p.axes[3] || 0),
              attack: down("attack"), skill: down("skill"), start: down("start"), pause: down("pause"),
              controls: padButton(p, 8),     // Select opens the Controls page from the lobby (fixed button)
-             scores: padButton(p, 3) };     // Y opens High Scores from the lobby (fixed button)
+             scores: padButton(p, 3),       // Y opens High Scores from the lobby (fixed button)
+             network: padButton(p, 4) };    // LB opens Network game from the lobby (fixed button)
   }
 
   function update() {
@@ -88,6 +120,7 @@ const Input = (() => {
       r.pausePressed = r.pause && !p.pause;
       r.controlsPressed = r.controls && !p.controls;
       r.scoresPressed = r.scores && !p.scores;
+      r.networkPressed = r.network && !p.network;
       r.leftPressed = r.x < -0.5 && !(p.x < -0.5);
       r.rightPressed = r.x > 0.5 && !(p.x > 0.5);
       r.upPressed = r.y < -0.5 && !(p.y < -0.5);
@@ -96,6 +129,7 @@ const Input = (() => {
       // A controller button or stick moved: hide the touch controls.
       if (d.startsWith("pad") && typeof Touch !== "undefined" && Touch.available && (r.attack || r.skill || r.start || r.pause || Math.abs(r.x) > 0.5 || Math.abs(r.y) > 0.5)) Touch.useOther();
     }
+    for (const d in remote) updateRemote(d);
     // Waiting for a new controller button: the first one newly pressed (not one already held).
     if (capture && capture.kind === "pad") {
       pads().forEach((p, n) => {
@@ -177,6 +211,7 @@ const Input = (() => {
 
   // Friendly device names for the lobby.
   function label(d) {
+    if (isRemote(d)) return "Network: " + ({ kb1: "keyboard", kb2: "keyboard", touch: "touch", pad: "controller" })[kindOf(d)];
     const stock = k => ["up", "down", "left", "right"].every(a => bindings[k][a].join() === DEFAULTS[k][a].join());
     if (d === "kb1") return "Keyboard 1 (" + (stock("kb1") ? "WASD" : "custom") + ")";
     if (d === "kb2") return "Keyboard 2 (" + (stock("kb2") ? "Arrows" : "custom") + ")";
@@ -184,7 +219,8 @@ const Input = (() => {
     return "Controller " + (+d.slice(3) + 1);
   }
 
-  return { update, get: d => state[d] || null, devices: () => DEVICES, rumble, label,
+  return { update, get: d => state[d] || null, devices: () => DEVICES.concat(Object.keys(remote)), rumble, label,
+           isRemote, setRemote, releaseRemote, removeRemote, REMOTE_PRESSES,
            ACTIONS, LABELS, KINDS, bindings, defaults: DEFAULTS, kindOf, describe, name, setBinding, reset, save, load,
            captureStart, captured, captureStop, keyDown, keyUp: c => keys.delete(c), keyHeld: c => keys.has(c) };
 })();

@@ -17,7 +17,8 @@ const GameOver = {
 
   initials(p) { return p.chars.map(c => this.CHARS[c]).join(""); },
   anyPressed() {
-    return Input.devices().some(d => { const i = Input.get(d); return i && i.attackPressed; });
+    // Only this device's controls move on; network players have their own board.
+    return Input.devices().some(d => { const i = Input.get(d); return !Input.isRemote(d) && i && i.attackPressed; });
   },
   go(phase) { this.phase = phase; this.t = 0; Touch.takeTaps(); },
 
@@ -36,7 +37,7 @@ const GameOver = {
 
   // Taps (phones): above a letter = next, below = previous, on it = select; OK confirms.
   tap(t) {
-    const i = this.players.findIndex(p => p.device === "touch");
+    const i = this.players.findIndex(p => p.device === (t.device || "touch"));
     if (i < 0) return;
     const p = this.players[i], x = this.panelX(i), ry = t.y - this.PY;
     if (t.x < x || t.x > x + this.PW || ry < 0 || ry > 160) return;
@@ -84,7 +85,9 @@ const GameOver = {
     // A short pause after the last OK, so it can still be undone.
     this.allDone = this.players.every(p => p.done) ? this.allDone + dt : 0;
     if (this.allDone > 1) {
-      this.finish(Scores.submit({ names: this.players.map(p => this.initials(p)), score: this.score, level: this.level, date: Scores.today() }));
+      const entry = { names: this.players.map(p => this.initials(p)), score: this.score, level: this.level, date: Scores.today() };
+      NetHost.score(entry);
+      this.finish(Scores.submit(entry));
     }
   },
 
@@ -125,7 +128,7 @@ const GameOver = {
       for (let k = 0; k < 3; k++) {
         const sx = this.slotX(i, k), on = !p.done && p.slot === k;
         if (on) { ctx.fillStyle = "rgba(255,210,63,0.15)"; ctx.fillRect(sx - 13, y + 52, 26, 28); }
-        if (!p.done && (on || p.device === "touch")) {
+        if (!p.done && (on || Input.kindOf(p.device) === "touch")) {
           text("▲", sx, y + 42, on ? "#ffd23f" : "#6b5d73", 10);
           text("▼", sx, y + 97, on ? "#ffd23f" : "#6b5d73", 10);
         }
@@ -133,7 +136,7 @@ const GameOver = {
         ctx.fillStyle = on && Math.floor(this.t * 4) % 2 ? "#ffd23f" : "#3a2f42"; ctx.fillRect(sx - 10, y + 79, 20, 2);
       }
       if (p.done) { ctx.fillStyle = col; ctx.fillRect(x + 8, y + 122, this.PW - 16, 20); text("DONE", x + this.PW / 2, y + 136, "#120c16", 10); }
-      else if (p.device === "touch") { ctx.strokeStyle = col; ctx.strokeRect(x + 8.5, y + 122.5, this.PW - 17, 19); text("TAP: OK", x + this.PW / 2, y + 136, col, 10); }
+      else if (Input.kindOf(p.device) === "touch") { ctx.strokeStyle = col; ctx.strokeRect(x + 8.5, y + 122.5, this.PW - 17, 19); text("TAP: OK", x + this.PW / 2, y + 136, col, 10); }
       else text(Input.describe(p.device, "attack") + ": OK", x + this.PW / 2, y + 136, "#8c7d94", 7);
       if (p.warn > 0) text("Pick other letters", x + this.PW / 2, y + 113, "#ff5a4e", 7);
     });

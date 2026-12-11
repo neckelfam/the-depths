@@ -11,12 +11,9 @@ const Room = (() => {
     grid = rows.map(r => r.split(""));
     floor = grid.map(r => r.map(() =>
       Math.random() < 0.75 ? "floor_1" : "floor_" + (2 + Math.floor(Math.random() * 7))));
-    props = []; torches = []; blockers = new Map(); doors = [];
+    torches = []; blockers = new Map(); doors = [];
+    buildColumns();
     grid.forEach((row, r) => row.forEach((ch, c) => {
-      if (ch === "C") {
-        const x = c * T + T / 2, y = (r + 1) * T;
-        props.push({ y, draw: ctx => Sprites.draw(ctx, "column", x, y) });
-      }
       // Torches on wall faces (wall with floor below), spaced apart.
       const roomy = isOpen(cell(c - 1, r + 1)) && isOpen(cell(c + 1, r + 1)) && isOpen(cell(c, r + 2));
       if (rule !== "none" && (rule === "all" || roomy) &&
@@ -27,6 +24,29 @@ const Room = (() => {
     }));
     buildWalls();
   }
+
+  function buildColumns() {
+    props = [];
+    grid.forEach((row, r) => row.forEach((ch, c) => {
+      if (ch !== "C") return;
+      const x = c * T + T / 2, y = (r + 1) * T;
+      props.push({ y, draw: ctx => Sprites.draw(ctx, "column", x, y) });
+    }));
+  }
+
+  // Network play: the map as data (without blockers, which change during a level) and back.
+  function exportMap() {
+    return { rows: grid.map(r => r.join("")), floor, torches, doors: doors.map(d => [d.c, d.r, d.side]) };
+  }
+  function importMap(m) {
+    grid = m.rows.map(r => r.split(""));
+    floor = m.floor; torches = m.torches; blockers = new Map(); doors = [];
+    buildColumns();
+    for (const [c, r, side] of m.doors) addDoor(c, r, side);
+    buildWalls();
+  }
+  const doorStates = () => doors.map(d => d.open ? 1 : 0);
+  function setDoorStates(list) { doors.forEach((d, i) => { d.open = !!(list && list[i]); }); }
 
   function cell(c, r) { return grid[r] ? grid[r][c] : undefined; }
   function isOpen(ch) { return ch !== undefined && ch !== "#"; }
@@ -225,6 +245,7 @@ const Room = (() => {
     width: () => (grid[0] || []).length, height: () => grid.length,
     props: () => props.concat(blockerList()), torches: () => torches,
     addBlocker, blockerAt, removeBlocker, blockerList,
-    findDoorSpots, addDoor, updateDoors
+    findDoorSpots, addDoor, updateDoors,
+    export: exportMap, import: importMap, doorStates, setDoorStates
   };
 })();
