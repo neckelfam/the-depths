@@ -172,7 +172,7 @@ const Traps = (() => {
     for (const e of world.enemies) {
       if (!e.fall) continue;
       e.fall.t += dt;
-      if (e.fall.t >= G.enemyFallTime) e.removed = true;
+      if (e.fall.t >= G.enemyFallTime && !e.removed) { e.removed = true; if (world.countKill) world.countKill(e); }
     }
   }
 

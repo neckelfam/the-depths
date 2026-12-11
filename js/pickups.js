@@ -15,6 +15,7 @@ class Pickup {
       if (h.dead || Math.hypot(h.x - this.x, h.y - this.y) > 12) continue;
       if (this.kind === "gold" || this.kind === "bag") {
         h.gold += this.amount; this.removed = true;
+        if (world.run) world.run.gold += this.amount;
         Sound.play("coin", this); if (this.kind === "bag") Sound.play("bag", this);
         return;
       }

@@ -21,6 +21,7 @@ const Dungeon = {
 
   enter() {
     this.level = this.startLevel() - 1;
+    this.run = { kills: 0, gold: 0, bosses: 0 };     // team totals for the score
     this.heroes = Game.players.map((p, i) => new Hero(i, p, 0, 0));
     this.shop = null;
     Pause.reset();
@@ -503,8 +504,16 @@ const Dungeon = {
     if (e.boss) { e.x = x; e.y = y; e.stun = 0; }
   },
 
+  score() { return Scores.compute(this.level, this.run); },
+
+  countKill(e) {
+    this.run.kills++;
+    if (e.boss) this.run.bosses++;
+  },
+
   // Runs once when an enemy starts dying (not when it falls through a trap door).
   enemyDied(e) {
+    this.countKill(e);
     const G = GameData.enemies[e.type] || {};
     if (G.ai === "mimic") {
       this.pickups.push(new Pickup("bag", e.x, e.y + 4, 20 + this.level * 3));
@@ -836,7 +845,8 @@ const Dungeon = {
         text(ready ? ab.name : ab.name + " " + Math.ceil(h.abilityCd), x + 40, by + 12, ready ? (ab.color || "#e8dcc8") : "#6b5d73", 7, "left");
       }
     });
-    text("Level " + this.level + " / " + GameData.maxLevel, W / 2, 12, "#e8dcc8", 8);
+    text("Level " + this.level + " / " + GameData.maxLevel, W / 2 - 6, 12, "#e8dcc8", 8, "right");
+    text("Score " + this.score(), W / 2 + 6, 12, "#ffd23f", 8, "left");
     if (this.banner > 0) {
       text("Level " + this.level, W / 2, H / 2 - 30, "#ffd23f", 16);
       if (this.levelName) text(this.levelName, W / 2, H / 2 - 14, "#e8dcc8", 9);

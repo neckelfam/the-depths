@@ -1094,6 +1094,21 @@ const steps = [
      if (!credits.includes("Spooky Dungeon") || !/not CC0/.test(credits)) throw new Error("the Spooky Dungeon exclusion is not documented");
      if (T.some(t => /spooky/i.test(t.file)) || __exists("sounds/music/spooky_dungeon.ogg")) throw new Error("the CC-BY Spooky Dungeon track is in the game");
    }`],
+  ["score: level x 1000 + kills x 10 + gold + 500 per boss, shown in the HUD", `{
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon);
+     if (Dungeon.score() !== 1000) throw new Error("a new run should score 1000, got " + Dungeon.score());
+     Dungeon.enemies = []; Dungeon.pickups = [];
+     const h = Dungeon.heroes[0], e = Dungeon.spawnEnemy(h.x + 60, h.y, "goblin"), b = Dungeon.spawnEnemy(h.x + 80, h.y, "ogre"); b.boss = true;
+     Dungeon.enemies = [e, b]; Dungeon.startEnemies = 0; Dungeon.stairs = null;
+     e.hurt(99999, 0, 0); b.hurt(99999, 0, 0); Dungeon.update(1 / 60); Dungeon.update(1 / 60);
+     if (Dungeon.run.kills !== 2 || Dungeon.run.bosses !== 1) throw new Error("kills " + JSON.stringify(Dungeon.run));
+     const p = new Pickup("gold", h.x, h.y, 37); p.pop = 0; p.update(1 / 60, Dungeon);
+     h.gold = 0;                                                  // spent in the shop: the score keeps it
+     if (Dungeon.score() !== 1000 + 20 + 37 + 500) throw new Error("score " + Dungeon.score());
+     const t = Dungeon.spawnEnemy(100, 100, "goblin"); t.fall = { t: 99 }; Dungeon.enemies = [t]; Traps.update(1 / 60, Dungeon); Traps.update(1 / 60, Dungeon);
+     if (Dungeon.run.kills !== 3) throw new Error("a trap door kill should count once, kills " + Dungeon.run.kills);
+     let shown = false; ctx.fillText = s => { if (s === "Score " + Dungeon.score()) shown = true; }; Dungeon.draw(); delete ctx.fillText;
+     if (!shown) throw new Error("score not in the HUD"); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`]
 ];
 
