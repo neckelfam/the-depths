@@ -1216,5 +1216,8 @@ async function serviceWorkerStep() {
   for (const [label, code] of steps) if (!run(label, code)) process.exit(1);
   try { await serviceWorkerStep(); console.log("OK    service worker: installs the core files, drops old caches, skips range / cross-origin requests"); }
   catch (e) { console.log("FAIL  service worker"); console.log("      " + e.message); process.exit(1); }
+  // The network tests need real sockets, so they run as their own program.
+  const net = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "test-net.js")], { stdio: "inherit", timeout: 60000 });
+  if (net.status !== 0) { console.log("FAIL  network tests"); process.exit(1); }
   console.log("\nAll checks passed.");
 })();
