@@ -1,0 +1,18 @@
+{
+  "name": "thedepths",
+  "productName": "The Depths",
+  "version": "1.0.0",
+  "description": "The Depths: 4-player local co-op dungeon crawler (Windows app)",
+  "author": "NeckelFam Games",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --config electron-builder.config.js --win"
+  },
+  "devDependencies": {
+    "electron": "41.7.1",
+    "electron-builder": "26.18.0"
+  }
+}

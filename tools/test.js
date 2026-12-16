@@ -1370,6 +1370,8 @@ async function serviceWorkerStep() {
     fs.rmSync(out, { recursive: true, force: true });
     console.log("OK    app bundle: " + r.files + " game files, no tools, tasks, audio/, service worker or net config");
   } catch (e) { console.log("FAIL  app bundle"); console.log("      " + e.message); process.exit(1); }
+  const apps = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "test-apps.js")], { stdio: "inherit", timeout: 60000 });
+  if (apps.status !== 0) { console.log("FAIL  app tests"); process.exit(1); }
   // The network tests need real sockets, so they run as their own program.
   const net = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "test-net.js")], { stdio: "inherit", timeout: 60000 });
   if (net.status !== 0) { console.log("FAIL  network tests"); process.exit(1); }
