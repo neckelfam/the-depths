@@ -32,6 +32,7 @@ async function createWindow() {
   win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(origin + "/")) e.preventDefault(); });
   win.on("closed", () => { win = null; });
   await win.loadURL(origin + "/index.html");
+  console.log("The Depths is running at " + origin);
 }
 
 // Only the game page itself may start the relay.

@@ -17,7 +17,8 @@ module.exports = {
   win: {
     icon: path.join(__dirname, "build", "icon.png"),
     target: [{ target: "nsis", arch: ["x64"] }, { target: "portable", arch: ["x64"] }],
-    signAndEditExecutable: true
+    // Editing the .exe's own icon and version info needs Wine on Linux. DEPTHS_NO_WINE=1 skips it (the exe keeps Electron's icon).
+    signAndEditExecutable: !process.env.DEPTHS_NO_WINE
   },
   nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, createDesktopShortcut: true, createStartMenuShortcut: true, shortcutName: "The Depths", artifactName: "TheDepths-Setup.${ext}" },
   portable: { artifactName: "TheDepths-Portable.${ext}" }
