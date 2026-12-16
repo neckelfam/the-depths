@@ -84,6 +84,54 @@ const tests = [
     check(/exposeInMainWorld\("DepthsApp"/.test(pre) && /startRelay/.test(pre) && /stopRelay/.test(pre), "preload bridge");
     check(JSON.parse(fs.readFileSync(win("package.json"), "utf8")).main === "main.js", "package main");
     check(fs.statSync(win("build/icon.png")).size > 1000, "icon");
+  }],
+  ["android app: landscape, full screen, cleartext, QR scanner; the game's scan bridge works and stays out of browsers", async () => {
+    const A = f => path.join(ROOT, "apps", "android", f), read = f => fs.readFileSync(f, "utf8");
+    const cfg = JSON.parse(read(A("capacitor.config.json")));
+    check(cfg.appId === "com.neckelfam.thedepths" && cfg.appName === "The Depths" && cfg.webDir === "www", "capacitor ids");
+    check(cfg.server.androidScheme === "http" && cfg.server.cleartext === true, "http scheme: a page on http://localhost may open ws:// connections");
+    const man = read(A("android/app/src/main/AndroidManifest.xml"));
+    check(/screenOrientation="sensorLandscape"/.test(man), "landscape");
+    check(/usesCleartextTraffic="true"/.test(man) && !/networkSecurityConfig/.test(man), "cleartext for the app, no per-network list");
+    check(/permission\.CAMERA/.test(man) && /barcode_ui/.test(man) && /permission\.INTERNET/.test(man), "scanner permissions");
+    check(!fs.existsSync(A("android/app/src/main/res/xml/network_security_config.xml")), "a network security config would hard-code networks");
+    const act = read(A("android/app/src/main/java/com/neckelfam/thedepths/MainActivity.java"));
+    check(/systemBars/.test(act) && /FLAG_KEEP_SCREEN_ON/.test(act), "full screen / keep screen on");
+    check(/windowFullscreen/.test(read(A("android/app/src/main/res/values/styles.xml"))), "full screen theme");
+    check(/applicationId "com\.neckelfam\.thedepths"/.test(read(A("android/app/build.gradle"))), "application id");
+    // The bridge: scanQr uses the Capacitor plugin only inside the native app.
+    const vm = require("vm"), code = read(path.join(ROOT, "js", "appbridge.js"));
+    const load = win => { const env = vm.createContext({ window: win }); vm.runInContext(code, env); return win.DepthsApp; };
+    check(load({}) === undefined && load({ Capacitor: { isNativePlatform: () => false } }) === undefined, "bridge defined outside the app");
+    const mine = {}; check(load({ DepthsApp: mine, Capacitor: { isNativePlatform: () => true } }) === mine, "bridge replaced another app's");
+    const calls = [];
+    const plugin = { available: false, isGoogleBarcodeScannerModuleAvailable: async () => ({ available: plugin.available }), installGoogleBarcodeScannerModule: async () => { calls.push("install"); },
+      scan: async o => { calls.push("scan " + o.formats); return plugin.result; } };
+    const app = load({ Capacitor: { isNativePlatform: () => true, Plugins: { BarcodeScanner: plugin } } });
+    check(app.app === "android" && typeof app.scanQr === "function" && !app.startRelay, "android bridge shape");
+    plugin.result = { barcodes: [{ rawValue: "depths://192.168.0.10:8097/ABCD" }] };
+    check((await app.scanQr()) === "depths://192.168.0.10:8097/ABCD" && calls.join() === "install,scan QR_CODE", "scan: " + calls);
+    plugin.result = { barcodes: [] }; let err = ""; try { await app.scanQr(); } catch (e) { err = e.message; } check(/No code/.test(err), "empty scan");
+    const bare = load({ Capacitor: { isNativePlatform: () => true, Plugins: {} } }); err = ""; try { await bare.scanQr(); } catch (e) { err = e.message; } check(/not available/.test(err), "no plugin");
+  }],
+  ["secrets: key, certificate and password files are ignored; no home network address or secret is in any committed file", async () => {
+    const ignore = fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8");
+    for (const p of ["*.jks", "*.keystore", "*.p12", "*.pfx", "*.pem", "*.key", "*.cer", "keystore.properties", "local.properties", ".env", "node_modules/", "js/netconfig.js", "audio/"]) check(ignore.split("\n").includes(p), p + " is not in .gitignore");
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT }).toString().split("\0").filter(Boolean);
+    check(!tracked.some(f => /\.(jks|keystore|p12|pfx|pem|key|cer|crt)$|keystore\.properties$|local\.properties$|(^|\/)\.env/.test(f)), "a key or certificate is committed");
+    check(!tracked.includes("js/netconfig.js") && !tracked.some(f => f.startsWith("audio/") || f.includes("node_modules/")), "netconfig, audio or node_modules committed");
+    const text = /\.(js|json|html|md|java|xml|gradle|properties|py|yml|webmanifest|txt)$/;
+    const ip = /\b(192\.168|10\.\d{1,3}|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/;
+    const allowed = new Set(["tools/test-net.js", "tools/test-apps.js", "tools/test.js", "js/qrcode.js"]);       // tests use example addresses
+    const EXAMPLE = /192\.168\.0\.10/g;                  // the one placeholder address the code and docs may show
+    const secret = /(password|passwd|storePassword|keyPassword|secret)\s*[=:]\s*["']?[^\s"']{4,}/i;
+    for (const f of tracked) {
+      if (!text.test(f) || f.startsWith("dt2/") || f.startsWith("dtx/") || f.endsWith("package-lock.json")) continue;
+      const t = fs.readFileSync(path.join(ROOT, f), "utf8");
+      if (!allowed.has(f)) { const m = t.replace(EXAMPLE, "").match(ip); check(!m, f + " contains a network address: " + (m && m[0])); }
+      if (!f.startsWith("tools/test")) { const m = t.match(secret); check(!m, f + " looks like it contains a password: " + (m && m[0].slice(0, 30))); }
+    }
+    for (const f of ["README.md", "CLAUDE.md", "js/netconfig.example.js"]) { const t = fs.readFileSync(path.join(ROOT, f), "utf8"); check(!ip.test(t.replace(EXAMPLE, "")), f + " contains a real-looking address"); }
   }]
 ];
 

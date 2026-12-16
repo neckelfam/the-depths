@@ -1,0 +1,13 @@
+{
+  "appId": "com.neckelfam.thedepths",
+  "appName": "The Depths",
+  "webDir": "www",
+  "backgroundColor": "#1d1622",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

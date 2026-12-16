@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the apps into ../builds/ (outside the repo).
 //   node tools/build-apps.js windows     installer + portable .exe  (apps/windows, Electron; needs Wine on Linux)
-//   node tools/build-apps.js android     debug APK                  (apps/android, Capacitor; needs the JDK 17 + Android SDK below)
+//   node tools/build-apps.js android     debug APK                  (apps/android, Capacitor; needs the JDK 21 + Android SDK below)
 //   node tools/build-apps.js all
 // Every app wraps the same bundle (tools/bundle.js): only the game files, CC0 sounds/, never audio/.
 const path = require("path"), fs = require("fs"), { spawnSync } = require("child_process"), { build, DEFAULT_OUT } = require("./bundle.js");
@@ -29,8 +29,8 @@ if (what === "windows" || what === "all") {
 if (what === "android" || what === "all") {
   const dir = path.join(ROOT, "apps", "android");
   need(path.join(dir, "node_modules"), "Run: cd apps/android && npm install");
-  need(path.join(TOOLCHAIN, "jdk-17"), "The JDK 17 and Android SDK go in " + TOOLCHAIN + " (see README.md, 'Building the apps')");
-  const env = { JAVA_HOME: path.join(TOOLCHAIN, "jdk-17"), ANDROID_HOME: path.join(TOOLCHAIN, "android-sdk"), ANDROID_SDK_ROOT: path.join(TOOLCHAIN, "android-sdk") };
+  need(path.join(TOOLCHAIN, "jdk-21"), "The JDK 21 and Android SDK go in " + TOOLCHAIN + " (see README.md, 'Building the apps')");
+  const env = { JAVA_HOME: path.join(TOOLCHAIN, "jdk-21"), ANDROID_HOME: path.join(TOOLCHAIN, "android-sdk"), ANDROID_SDK_ROOT: path.join(TOOLCHAIN, "android-sdk") };
   fs.rmSync(path.join(dir, "www"), { recursive: true, force: true });
   fs.cpSync(b.out, path.join(dir, "www"), { recursive: true });
   run("npx", ["cap", "sync", "android"], dir, env);

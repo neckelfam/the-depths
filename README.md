@@ -106,23 +106,70 @@ keyboard or controller is used and come back when you touch the screen. The Cont
 
 ## Network play (home network only)
 Up to 4 players across several devices. **Hosting needs a laptop or desktop**; phones and tablets can join.
+A host is a *relay* (a small program that passes messages inside a room) plus the game running on the host's device.
+Where the relay runs depends on how you play:
 
+| You play with | The relay is | Host's address |
+|---|---|---|
+| The Windows app | inside the app, started by **Host network game** | shown on the host screen (the PC's home network address and port) |
+| A browser, with a home server | `server/relay.js` in Docker on the server (below) | the server's address, set in **Network game > Relay server** |
+
+**Host:** Network game (N, or LB on a controller) > **Host network game**. The host screen shows the **room code**, the
+**address** (for example `192.168.0.10:8097`) and a **QR code**.
+
+**Join** (any device, any version): Network game > **Join game**.
+- **Address**: type the host's address (keyboard: just type; controller and touch: an on-screen number pad with digits,
+  `.`, `:` and backspace). Only home network addresses are accepted (`192.168.x.x`, `10.x.x.x`, `172.16-31.x.x`,
+  `localhost`, `name.local`); the default port is added if you leave it out.
+- **Room code**: the host's 4 letters (type them, or use the arrows).
+- **Test connection** says *Connected*, or why not: nothing answered at that address (wrong address or port, or the host has
+  not started a game), or it is not a Depths host.
+- **Recent hosts**: the last 5 addresses that worked are listed; one tap fills the address in.
+- **Scan QR code** (Android app): scan the host screen and join straight away.
+- Everyone then presses attack (or taps a panel) to pick a hero, as usual.
+
+Saved addresses (recent hosts, the relay server) live only on each device (browser storage), never in the repo.
+The GitHub Pages version (https) can't reach home network addresses, so its network options are hidden.
+
+### Home-server relay (browser play)
 One-time setup on the machine that serves the game:
 
 ```
 docker build -t depths-relay server
 docker run -d --name depths-relay --restart unless-stopped -p <this machine's home network IP>:8097:8097 depths-relay
-cp js/netconfig.example.js js/netconfig.js
 ```
 
-Then:
-1. On each device, open the game from that machine.
-2. On the laptop or desktop: **Network game** (N, or LB on a controller) > **Host network game**. A 4-letter room code appears.
-3. On the others: **Network game** > **Join game** and enter the code.
-4. Everyone presses attack (or taps a panel) to pick a hero, as usual.
+Then, on each device that hosts: **Network game > Relay server**, type `<server address>:8097`. (`js/netconfig.js`, copied
+from `js/netconfig.example.js`, still works as the default; the address saved in the menu replaces it.)
+The default port (8097) is `Net.DEFAULT_PORT` in `js/net.js` and `DEFAULT_PORT` in `server/relay.js` (a test checks they match).
 
-The relay is meant for your home network only. Don't forward its port on your router.
-The Network game button only appears when the relay is set up and reachable.
+The relay is meant for your home network only. It refuses public addresses and public websites. Don't forward its port on your router.
+
+## Apps (Windows and Android)
+Both apps wrap the same game files. `tools/bundle.js` copies only what the game needs (no `tools/`, `tasks/`, `server/`,
+dev files, `audio/`, service worker or `netconfig.js`; the CC0 `sounds/` set is used). The apps are named **The Depths**,
+id `com.neckelfam.thedepths`. Builds go **outside the repo**, to `../builds/`.
+
+```
+node tools/build-apps.js windows     # TheDepths-Setup.exe and TheDepths-Portable.exe  -> builds/windows/
+node tools/build-apps.js android     # TheDepths-debug.apk                              -> builds/android/
+node tools/build-apps.js all
+```
+
+**Windows** (Electron, `apps/windows/`): full screen by default, F11 toggles it, gamepads work. The game is served to the
+window from a file server on `127.0.0.1` only. **Host network game** starts the relay from `server/relay.js` inside the app,
+listening only on the PC's home network address. Needs `cd apps/windows && npm install` once, and **Wine** on the Linux
+build machine (`sudo apt install wine`; it edits the .exe's icon and builds the installer).
+The Windows build is not signed: SmartScreen shows "Windows protected your PC" (More info > Run anyway).
+
+**Android** (Capacitor 7, `apps/android/`): landscape, full screen, debug APK. Cleartext (`ws://`) connections are allowed in
+the app; the game itself only connects to home network addresses (see above), so no network is hard-coded.
+**Scan QR code** uses Google's code scanner (Google Play services). Hosting is not offered on phones. Needs
+`cd apps/android && npm install` once, JDK 21 and the Android SDK (platform 35, build-tools 34) in
+`../toolchain/` (override with `DEPTHS_TOOLCHAIN`). `python3 apps/android/make-icons.py` redraws the launcher icons.
+
+Never commit signing keys, keystores, certificates or passwords: `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.cer`,
+`keystore.properties`, `local.properties` and `.env*` are in `.gitignore`, and a test checks nothing like them (or a home network address) is committed.
 
 ## Testing
 

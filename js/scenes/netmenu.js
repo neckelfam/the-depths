@@ -137,7 +137,7 @@ const NetMenu = {
       if (l.error) { this.say(l.error, false); Sound.play("deny"); return; }
       this.addr = l.text; this.setCode(l.code);
       this.join();
-    }, () => { if (token === this.token) this.say("Scan cancelled", false); });
+    }, e => { if (token === this.token) this.say(/cancel/i.test(String(e && (e.message || e))) || !e ? "Scan cancelled" : String(e.message || e).slice(0, 60), false); });
   },
 
   // The address entry: for "join" the host's address, for "relay" a home-server relay (saved on this device).

@@ -29,7 +29,8 @@ stop dust, screen shake, and plays 10 levels.
 Each step has a 5-second limit to catch endless loops. Keep it passing; extend it
 when adding features.
 
-It ends by running `tools/test-net.js` (also runs alone): the relay's rooms and limits, then a
+It also runs `tools/test-apps.js` (bundle contents, Windows app modules, Android config and scan bridge, no secrets
+committed) and ends with `tools/test-net.js` (also runs alone): the relay's rooms and limits, the address menu, then a
 headless host and a headless joined browser playing through the real relay.
 
 The game also shows an on-screen crash screen (file + line) if anything throws.
@@ -81,33 +82,50 @@ Script load order is set in `index.html` (globals, no modules):
 | tools/stamp-sw.js | engine | Writes `VERSION` + `PRECACHE` into sw.js (hash of the core files). **Run `node tools/stamp-sw.js` after changing any game file**; the test fails if sw.js is stale |
 | tools/remix.py | engine | Makes the new enemy frames in chars/ from CC0 dt2/dtx frames (stdlib only, uses tools/pngio.py) |
 | js/main.js | engine | Sprite preload, game loop, crash screen |
-| js/net.js | engine | `Net`: loads js/netconfig.js, checks the relay answers (`Net.available`), the connection, `Net.canHost()` (no phones or tablets) |
+| js/net.js | engine | `Net`: address parsing + private-address check (`parseAddress`, `isPrivateHost`), `depths://host:port/CODE` links, recent hosts / saved relay (localStorage in try/catch), `Net.test` (connection test), `Net.canUse()` (hidden on https), the connection, `Net.canHost()` (no phones or tablets), `Net.app()` (the Windows / Android bridge). `Net.DEFAULT_PORT` is the one default port |
+| js/qrcode.js | vendored | qrcode-generator by Kazuhiko Arase (MIT, header kept): the host screen's QR code. Don't edit |
+| js/appbridge.js | engine | Android app only: defines `window.DepthsApp.scanQr()` over the Capacitor ML Kit scanner plugin; does nothing elsewhere |
 | js/netstate.js | engine | `NetState`: the level message and ~20/s snapshots, and rebuilding them on a joined device (with smoothing) |
 | js/nethost.js | engine | `NetHost`: guests' inputs become devices `net:<id>:<device>`, sends snapshots, sounds and rumble, removes guests who drop |
 | js/netclient.js | engine | `NetClient` scene on a joined device: sends inputs, draws the host's state with the normal Lobby / Dungeon / GameOver drawing |
-| js/scenes/netmenu.js | engine | `NetMenu`: lobby "Network game" (N / LB / tap), host or join by room code, room code and hosting note |
+| js/scenes/netmenu.js | engine | `NetMenu`: lobby "Network game" (N / LB / tap). Screens menu / join (address, room code, join, test, recent hosts, scan) / address (keyboard typing or number pad) / code / hostinfo (room code, address, QR) / relay. Built from widgets (`layout()`), so keyboard, controller and touch share one path |
 | js/netconfig.example.js | engine | Copy to `js/netconfig.js` (**never committed**): the relay address |
-| server/ | engine | `relay.js` (WebSocket relay, Node built-ins only) and its Dockerfile |
+| server/ | engine | `relay.js` (WebSocket relay, Node built-ins only; `DEFAULT_PORT`) and its Dockerfile |
+| apps/windows/ | engine | Electron app: `main.js` (full screen, F11, local file server `static.js`, `relayhost.js` runs server/relay.js on the LAN address from `lan.js`), `preload.js` (`DepthsApp.startRelay/stopRelay`), `electron-builder.config.js` (NSIS installer + portable) |
+| apps/android/ | engine | Capacitor 7 app: `capacitor.config.json`, the generated `android/` project (landscape, fullscreen, cleartext, camera for the scanner), `make-icons.py` |
+| tools/bundle.js | engine | Copies only the game files into the bundle both apps wrap (no tools/tasks/server/audio/sw.js/netconfig) |
+| tools/build-apps.js | engine | `node tools/build-apps.js windows\|android\|all` -> ../builds/ |
+| tools/test-apps.js | engine | Tests: LAN address, local file server, relay host, build configs, Android bridge, "no secrets or home addresses committed" |
 
 `CONTRACT.md` documents the API the qwen-owned files must use. Keep it accurate
 when engine APIs change.
 
 ## Network play (home network only)
-The host's browser runs the game; the relay only passes messages inside a room (4-letter code).
-```
-docker build -t depths-relay server
-docker run -d --name depths-relay --restart unless-stopped -p <home network IP>:8097:8097 depths-relay
-cp js/netconfig.example.js js/netconfig.js      # once; not committed
-```
-After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run again.
-- Never expose the relay to the internet. It refuses non-private addresses and public web origins.
-- Never commit `js/netconfig.js`, the server's IP address or the relay address.
-- No config file or no answer from the relay (GitHub Pages, https pages): the network options are hidden.
+The host's browser (or app) runs the game; a relay only passes messages inside a room (4-letter code). Guests connect to the
+relay's **address** (`host:port`, default port `Net.DEFAULT_PORT` 8097) and give the room code.
+- Windows app: the relay runs inside the app (`apps/windows/relayhost.js`), bound to the PC's home network address only.
+- Browser + home server: `docker build -t depths-relay server`, `docker run -d --name depths-relay --restart unless-stopped -p <home network IP>:8097:8097 depths-relay`.
+  Players set its address in Network game > Relay server (saved on that device); `js/netconfig.js` (copied from the example, **never committed**) is only the default.
+- After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run again.
+- Never expose the relay to the internet. It refuses non-private addresses and public web origins; the game only accepts
+  private addresses in the address box (10.x, 172.16-31.x, 192.168.x, 127.x, localhost, *.local).
+- Never commit `js/netconfig.js`, the server's IP address, the relay address, or any real home network address (docs and code use
+  the placeholder `192.168.0.10`; a test fails on any other private address in committed files). Saved addresses live in localStorage only.
+- https pages (GitHub Pages) can't open `ws://` to the home network: `Net.canUse()` is false and the network options are hidden.
 - **If an entity's `draw()` starts using a new field, add it to the lists at the top of js/netstate.js**, or
   joined devices won't see it. A new entity list or effect class needs handling there too.
 - Menus must treat a device by `Input.kindOf(device)`, not by name (`net:1:touch` is a touch player).
   Taps from guests carry `t.device`.
 - Hosting is laptop / desktop only (a phone stops the game when its screen locks), and the lobby says so.
+
+## Apps (Windows and Android)
+Build with `node tools/build-apps.js windows|android|all`; output goes to `../builds/` (outside the repo).
+App name "The Depths", id `com.neckelfam.thedepths`. Both wrap `tools/bundle.js`'s output (CC0 `sounds/`, never `audio/`).
+- Windows needs `cd apps/windows && npm install` and Wine on the build machine (icon editing + NSIS). Unsigned.
+- Android needs `cd apps/android && npm install`, JDK 21 and the Android SDK (platform 35) in `../toolchain/`
+  (no root there). Capacitor 7 is used because 8+ needs Node 22/24; the server has Node 20.
+- Never commit signing keys, keystores, certificates or passwords (patterns are in .gitignore; `tools/test-apps.js` checks).
+- Apps skip the service worker (`window.DepthsApp`), and `index.html` must load `js/qrcode.js` and `js/appbridge.js` before `js/net.js`.
 
 ## Charged power attacks
 - Attack: a press fires the normal attack at once; there is no hold-to-repeat (keyboard, controller, touch). Holding past

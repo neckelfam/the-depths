@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">The Depths</string>
+    <string name="title_activity_main">The Depths</string>
+    <string name="package_name">com.neckelfam.thedepths</string>
+    <string name="custom_url_scheme">com.neckelfam.thedepths</string>
+</resources>
