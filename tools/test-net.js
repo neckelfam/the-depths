@@ -32,7 +32,7 @@ async function connect(port) {
 
 // ---- A whole game in a fake browser (like tools/test.js), with a real WebSocket ----
 const ROOT = path.join(__dirname, "..");
-function browser(port, userAgent = "Mozilla/5.0 (X11; Linux x86_64)") {
+function browser(port, userAgent = "Mozilla/5.0 (X11; Linux x86_64)", extra = {}) {
   const ctx2d = new Proxy({ measureText: s => ({ width: String(s).length * 4 }) }, {
     get: (t, k) => k in t ? t[k] : (/^create(Radial|Linear)Gradient$/.test(k) ? () => ({ addColorStop() {} }) : () => {}),
     set: (t, k, v) => (t[k] = v, true)
@@ -47,7 +47,7 @@ function browser(port, userAgent = "Mozilla/5.0 (X11; Linux x86_64)") {
     document: { getElementById: canvas, createElement: canvas },
     localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = String(v); } },
     Image: function () { this.complete = true; this.naturalWidth = 16; this.naturalHeight = 16; },
-    NET_CONFIG: { relay: "ws://127.0.0.1:" + port }
+    NET_CONFIG: { relay: "ws://127.0.0.1:" + port }, location: { protocol: "http:", hostname: "127.0.0.1" }, ...extra
   });
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   for (const [, src] of html.matchAll(/<script src="([^"]+)"/g)) {
@@ -76,9 +76,11 @@ async function press(games, g, key) {
 
 async function twoPlayers(port) {
   const host = browser(port), guest = browser(port), both = [host, guest];
-  host(`NetMenu.open(); NetMenu.choose();`);
+  host(`NetMenu.open(); NetMenu.choose("Host network game");`);
   await pumpUntil(both, () => host(`NetHost.active`), "the room to open");
   const code = host(`NetHost.code`);
+  check(host(`NetMenu.screen === "hostinfo"`), "the host screen did not open: " + host(`NetMenu.screen`));
+  host(`NetMenu.close()`);
   guest(`NetClient.join("${code}", e => { if (e) throw new Error(e); })`);
   await pumpUntil(both, () => guest(`Game.scene === NetClient`) && host(`NetHost.peers.size`) === 1, "the guest to join");
   return { host, guest, both, code };
@@ -294,23 +296,192 @@ const tests = [
     await pumpUntil(both, () => guest(`Game.scene === Lobby`), "the guest to return to the lobby");
     check(/host left/i.test(guest(`NetMenu.message`)), "no message: " + guest(`NetMenu.message`));
   }],
-  ["network game: wrong code, phones can't host, nothing shows without a relay", async port => {
+  ["network game: wrong code, phones can't host, nothing shows on https pages", async port => {
     const g = browser(port);
     g(`var why = ""; NetClient.join("ZZZZ", e => { why = e; })`);
     await pumpUntil([g], () => g(`why`) !== "", "an answer");
     check(g(`why === "no such room" && Game.scene === Lobby`), "wrong code: " + g(`why`));
     const phone = browser(port, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile");
-    phone(`NetMenu.open(); NetMenu.sel = 0; NetMenu.choose();`);
+    phone(`NetMenu.open(); NetMenu.choose("Host network game");`);
     check(phone(`!Net.canHost() && !NetHost.active && /laptop or desktop/.test(NetMenu.error)`), "a phone could host");
     check(g(`Net.canHost()`), "a desktop can't host");
-    const off = browser(1);
-    off(`Net.available = false; Net.probe()`);
-    await pump([off], 20);
-    check(off(`!Net.available`), "relay reported as reachable");
-    off(`var drawn = []; ctx.fillText = s => drawn.push(s); Lobby.draw();`);
-    check(!off(`drawn.some(s => /network/i.test(s))`), "network options shown without a relay");
+    // GitHub Pages (https) cannot reach the home network: no network options there.
+    const pages = browser(port, undefined, { location: { protocol: "https:", hostname: "someone.github.io" } });
+    pages(`Net.init(); Net.probe(); setScene(Lobby)`);
+    check(pages(`!Net.available && !Net.canUse()`), "network options on an https page");
+    pages(`var drawn = []; ctx.fillText = s => drawn.push(s); Lobby.draw();`);
+    check(!pages(`drawn.some(s => /network/i.test(s))`), "network button shown on an https page");
     g(`var drawn = []; ctx.fillText = s => drawn.push(s); Lobby.draw();`);
-    check(g(`drawn.includes("Hosting needs a laptop or desktop")`), "no note about hosting");
+    check(g(`drawn.includes("Hosting needs a laptop or desktop") && drawn.includes("Network game (N)")`), "no network button or note on http: " + g(`drawn`));
+  }],
+  ["addresses: only home network addresses, ports, links, recent hosts (5, newest first, survive broken storage)", async port => {
+    const g = browser(port);
+    const ok = a => g(`Net.parseAddress(${JSON.stringify(a)})`);
+    for (const a of ["192.168.0.10", "192.168.0.10:8097", "10.0.0.2:9000", "172.16.5.5", "172.31.255.255:1", "127.0.0.1:" + port, "localhost:8097", "my-pc.local", "Game.LOCAL:8097", "ws://192.168.0.9:8097", "ws://192.168.0.9:8097/"]) check(!ok(a).error, a + " refused: " + ok(a).error);
+    check(ok("192.168.0.10").text === "192.168.0.10:" + g(`Net.DEFAULT_PORT`), "default port not added: " + ok("192.168.0.10").text);
+    check(ok("Game.LOCAL:8097").text === "game.local:8097", "names are not lower-cased");
+    for (const a of ["8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.1.1", "11.0.0.1", "192.168.1.256", "192.168.0.10.evil.com", "example.com", "evil.local.com", "192.168.1", "169.254.1.1", "", "   ", ":8097", "192.168.0.10:0", "192.168.0.10:70000", "192.168.0.10:abc", "-x.local", "a b.local"]) check(ok(a).error, a + " accepted");
+    check(/home network/.test(ok("8.8.8.8").error) && /port/.test(ok("192.168.0.10:0").error), "unclear messages: " + ok("8.8.8.8").error);
+    check(g(`Net.DEFAULT_PORT`) === relay.DEFAULT_PORT, "the game and the relay disagree about the default port");
+    // The QR link.
+    const link = g(`Net.makeLink("192.168.0.10:8097", "ABCD")`), l = g(`Net.parseLink(${JSON.stringify(link)})`);
+    check(link === "depths://192.168.0.10:8097/ABCD" && l.text === "192.168.0.10:8097" && l.code === "ABCD", "link " + link);
+    for (const bad of ["depths://8.8.8.8:8097/ABCD", "depths://192.168.0.10/ABC", "depths://192.168.0.10/ABIO", "http://192.168.0.10/ABCD", "hello"]) check(g(`!!Net.parseLink(${JSON.stringify(bad)}).error`), bad + " accepted");
+    // Recent hosts.
+    check(g(`Net.recent().length`) === 0, "recent hosts not empty");
+    for (let i = 1; i <= 7; i++) g(`Net.remember("192.168.1.${i}:8097")`);
+    g(`Net.remember("192.168.1.5")`);                       // already there with the default port: moves to the front
+    g(`Net.remember("8.8.8.8")`);                           // refused: never saved
+    check(g(`Net.recent().join(",")`) === "192.168.1.5:8097,192.168.1.7:8097,192.168.1.6:8097,192.168.1.4:8097,192.168.1.3:8097", "recent: " + g(`Net.recent().join(",")`));
+    check(g(`Net.defaultJoin()`) === "192.168.1.5:8097", "default join address " + g(`Net.defaultJoin()`));
+    const broken = browser(port, undefined, { localStorage: { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } } });
+    broken(`Net.remember("192.168.1.9"); Net.setRelay("192.168.1.9:8097")`);
+    check(broken(`Net.recent().length`) === 0, "broken storage");
+    // Garbage in storage is ignored.
+    const junk = browser(port); junk(`localStorage.setItem(Net.KEY.recent, "{not json"); localStorage.setItem(Net.KEY.last, "7")`);
+    check(junk(`Net.recent().length`) === 0, "junk storage");
+    // The saved relay replaces js/netconfig.js.
+    check(g(`Net.relayText()`) === "127.0.0.1:" + port, "relay from netconfig: " + g(`Net.relayText()`));
+    check(g(`!!Net.setRelay("8.8.8.8:1").error`) && g(`Net.relayText()`) === "127.0.0.1:" + port, "a public relay was saved");
+    g(`Net.setRelay("192.168.1.30:9100")`);
+    check(g(`Net.relayText()`) === "192.168.1.30:9100" && g(`Net.url()`) === "ws://192.168.1.30:9100", "saved relay not used: " + g(`Net.url()`));
+  }],
+  ["address menu: type or tap the address, number pad on controller and touch, test connection, recent hosts, join", async port => {
+    const free = await new Promise(r => { const s = require("net").createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+    // Something that talks WebSocket but is not a Depths host.
+    const crypto = require("crypto"), impostor = require("http").createServer();
+    impostor.on("upgrade", (req, socket) => {
+      const accept = crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+      socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+      socket.write(Buffer.from([0x81, 2, 0x68, 0x69])); socket.on("error", () => {});
+    });
+    await new Promise(r => impostor.listen(0, "127.0.0.1", r));
+    const fake = impostor.address().port;
+    try {
+      const host = browser(port), guest = browser(port, undefined, { NET_CONFIG: null }), both = [host, guest];
+      host(`NetMenu.open(); NetMenu.choose("Host network game");`);
+      await pumpUntil(both, () => host(`NetHost.active`), "the room to open");
+      const code = host(`NetHost.code`);
+      check(host(`NetHost.address`) === "127.0.0.1:" + port, "host address " + host(`NetHost.address`));
+      guest(`NetMenu.open(); NetMenu.choose("Join game");`);
+      check(guest(`NetMenu.screen`) === "join" && guest(`NetMenu.addr`) === "", "join screen: " + guest(`NetMenu.screen`));
+      const labels = () => guest(`NetMenu.layout().map(o => o.label)`);
+      check(!labels().includes("Scan QR code"), "scan offered outside the Android app");
+      // Keyboard: typing works directly. A public address is refused with a message.
+      const type = str => { for (const k of str) guest(`NetMenu.typed({ key: ${JSON.stringify(k)}, preventDefault() {} })`); };
+      guest(`NetMenu.edit("join")`);
+      check(guest(`NetMenu.screen`) === "address", "address screen");
+      type("8.8.8.8:80"); guest(`NetMenu.typed({ key: "Enter" })`);
+      check(guest(`NetMenu.screen === "address" && /home network/.test(NetMenu.error)`), "public address accepted: " + guest(`NetMenu.error`));
+      for (let i = 0; i < 20; i++) guest(`NetMenu.typed({ key: "Backspace" })`);
+      check(guest(`NetMenu.text`) === "", "backspace");
+      type("127.0.0.1:" + free); guest(`NetMenu.typed({ key: "Enter" })`);
+      check(guest(`NetMenu.screen === "join" && NetMenu.addr`) === "127.0.0.1:" + free, "typed address: " + guest(`NetMenu.addr`));
+      // Test connection: nothing there / not a game host / a real host.
+      const test = async addr => { guest(`NetMenu.addr = ${JSON.stringify(addr)}; NetMenu.status = null; NetMenu.test()`); await pumpUntil(both, () => guest(`NetMenu.status && !/^Testing/.test(NetMenu.status.text)`), "the test result"); return guest(`NetMenu.status`); };
+      let r = await test("127.0.0.1:" + free);
+      check(!r.ok && /Nothing answered/.test(r.text), "closed port: " + r.text);
+      r = await test("127.0.0.1:" + fake);
+      check(!r.ok && /not a Depths game host/.test(r.text), "impostor: " + r.text);
+      r = await test("127.0.0.1:99999");
+      check(!r.ok && /port/.test(r.text), "bad port: " + r.text);
+      r = await test("8.8.8.8:" + port);
+      check(!r.ok && /home network/.test(r.text), "public address tested: " + r.text);
+      check(guest(`Net.recent().length`) === 0, "a failed test was remembered");
+      r = await test("127.0.0.1:" + port);
+      check(r.ok && /Connected/.test(r.text) && guest(`Net.recent()[0]`) === "127.0.0.1:" + port, "real host: " + r.text);
+      // Number pad on a controller: d-pad moves over the keys, attack presses.
+      guest(`NetMenu.addr = ""; NetMenu.edit("join")`);
+      check(guest(`NetMenu.cur().label`) === "OK", "pad starts on OK");
+      const pad = k => { guest(`NetMenu.press(${JSON.stringify(k)})`); };
+      guest(`NetMenu.move(0, -1)`); check(guest(`NetMenu.cur().label`) === "Cancel", "left of OK");
+      guest(`NetMenu.move(-1, 0)`); check(guest(`NetMenu.cur().label`) === "3", "up from Cancel: " + guest(`NetMenu.cur().label`));
+      guest(`NetMenu.focus = 0; NetMenu.move(0, -1)`); check(guest(`NetMenu.cur().label`) === "⌫", "wraps to the right: " + guest(`NetMenu.cur().label`));
+      guest(`NetMenu.move(-1, 0)`); check(guest(`NetMenu.cur().label`) === "OK", "wraps to the bottom: " + guest(`NetMenu.cur().label`));
+      // Touch: tap every key of the address.
+      const tapKey = k => { const o = guest(`NetMenu.layout().find(o => o.label === ${JSON.stringify(k)})`); guest(`NetMenu.tap({ x: ${o.x + o.w / 2}, y: ${o.y + o.h / 2} })`); };
+      guest(`NetMenu.text = ""`);
+      for (const k of "127.0.0.1:" + port) tapKey(k);
+      tapKey("⌫"); tapKey(String(port).slice(-1));
+      check(guest(`NetMenu.text`) === "127.0.0.1:" + port, "tapped address: " + guest(`NetMenu.text`));
+      tapKey("Clear"); check(guest(`NetMenu.text`) === "", "clear");
+      for (const k of "10.1.1.1:9") tapKey(k);
+      tapKey("Cancel"); check(guest(`NetMenu.screen === "join" && NetMenu.addr`) === "", "cancel kept an address: " + guest(`NetMenu.addr`));
+      guest(`NetMenu.edit("join")`); for (const k of "127.0.0.1:" + port) tapKey(k); tapKey("OK");
+      check(guest(`NetMenu.screen === "join" && NetMenu.addr`) === "127.0.0.1:" + port, "OK keeps the address");
+      // Room code: type the letters, then join; the recent host is one tap away next time.
+      guest(`NetMenu.go("code", 0)`); type(code);
+      check(guest(`NetMenu.code4()`) === code, "typed code " + guest(`NetMenu.code4()`));
+      guest(`NetMenu.typed({ key: "Enter" })`);
+      guest(`NetMenu.layout().find(o => o.label === "Join").act()`);
+      await pumpUntil(both, () => guest(`Game.scene === NetClient`) && host(`NetHost.peers.size`) === 1, "to join with the typed address");
+      check(guest(`!NetMenu.active && Net.load("last", "")`) === "127.0.0.1:" + port, "the joined address was not remembered");
+      guest(`NetClient.leave()`); await pumpUntil(both, () => host(`NetHost.peers.size`) === 0, "the guest to leave");
+      guest(`NetMenu.addr = ""; NetMenu.open(); NetMenu.go("join", 0)`);
+      check(guest(`NetMenu.addr`) === "127.0.0.1:" + port, "last address not suggested: " + guest(`NetMenu.addr`));
+      const recent = guest(`NetMenu.layout().find(o => o.kind === "small")`);
+      guest(`NetMenu.addr = ""; NetMenu.tap({ x: ${recent.x + 5}, y: ${recent.y + 3} })`);
+      check(guest(`NetMenu.addr`) === "127.0.0.1:" + port && guest(`NetMenu.cur().label`) === "Room code", "one tap on a recent host: " + guest(`NetMenu.addr`));
+      // A wrong room code on a host that answers says so.
+      guest(`NetMenu.setCode("ZZZZ"); NetMenu.join()`);
+      await pumpUntil(both, () => guest(`NetMenu.screen === "join" && NetMenu.status`), "the wrong code message");
+      check(/No game with that code/.test(guest(`NetMenu.status.text`)), "wrong code message: " + guest(`NetMenu.status.text`));
+      // A controller: the d-pad moves over the join screen and attack presses.
+      guest(`NetMenu.go("join", 0)`);
+      guest(`NetMenu.move(1, 0)`); check(guest(`NetMenu.cur().label`) === "Room code", "pad down from Address");
+      guest(`NetMenu.move(1, 0)`); guest(`NetMenu.move(0, 1)`); check(guest(`NetMenu.cur().label`) === "Test connection", "pad right to Test connection: " + guest(`NetMenu.cur().label`));
+      // Every screen draws.
+      for (const scr of ["menu", "join", "address", "code", "hostinfo", "wait"]) guest(`NetMenu.screen = "${scr}"; NetMenu.draw()`);
+      host(`NetHost.stop()`);
+    } finally { impostor.close(); }
+  }],
+  ["host screen: room code, address and QR code; the Windows app's relay starts and stops; the Android app scans the code", async port => {
+    let started = 0, stopped = 0;
+    const winApp = { startRelay: () => { started++; return Promise.resolve({ address: "127.0.0.1:" + port }); }, stopRelay: () => { stopped++; } };
+    const host = browser(port, undefined, { NET_CONFIG: null, window: { DepthsApp: winApp } });
+    check(host(`Net.canUse() && !Net.relayText() && !NetMenu.items().includes("Relay server")`), "windows app menu");
+    host(`NetMenu.open(); NetMenu.choose("Host network game");`);
+    await pumpUntil([host], () => host(`NetHost.active`), "the room to open");
+    check(started === 1 && host(`NetMenu.screen`) === "hostinfo" && host(`NetHost.address`) === "127.0.0.1:" + port, "host screen " + host(`NetMenu.screen`));
+    host(`var drawn = [], rects = []; ctx.fillText = s => drawn.push(s); ctx.fillRect = (x, y, w, h) => rects.push([ctx.fillStyle, x, y, w, h]); NetMenu.draw();`);
+    check(host(`drawn.includes(NetHost.code) && drawn.includes(NetHost.address)`), "code and address not shown: " + host(`drawn`));
+    const dark = host(`rects.filter(r => r[0] === "#000000").length`), white = host(`rects.filter(r => r[0] === "#ffffff").length`);
+    check(white === 1 && dark > 150 && dark < 900, "QR code not drawn: " + dark + " dark, " + white + " white");
+    const modules = host(`(() => { const q = qrcode(0, "M"); q.addData(Net.makeLink(NetHost.address, NetHost.code)); q.make(); return q.getModuleCount(); })()`);
+    check(modules >= 25 && modules <= 41, "QR size " + modules);
+    host(`NetMenu.screen = "menu"; NetMenu.focus = 1;;`);
+    check(host(`NetMenu.items().join()`) === "Join info,Stop hosting,Back", "menu while hosting");
+    // A guest on the Android app: "Scan QR code" reads the host's code and joins.
+    const link = host(`Net.makeLink(NetHost.address, NetHost.code)`);
+    let scans = 0;
+    const android = browser(port, "Mozilla/5.0 (Linux; Android 14) Mobile", { NET_CONFIG: null, window: { DepthsApp: { scanQr: () => { scans++; return Promise.resolve(link); } } } });
+    android(`NetMenu.open(); NetMenu.choose("Join game");`);
+    check(android(`NetMenu.layout().some(o => o.label === "Scan QR code") && !Net.canHost()`), "no scan button in the Android app");
+    android(`NetMenu.layout().find(o => o.label === "Scan QR code").act()`);
+    await pumpUntil([host, android], () => android(`Game.scene === NetClient`) && host(`NetHost.peers.size`) === 1, "the scanned code to join");
+    check(scans === 1 && android(`Net.recent()[0]`) === "127.0.0.1:" + port, "scan and remember");
+    // A scan of something else is refused with a message.
+    const other = browser(port, "Mozilla/5.0 (Linux; Android 14) Mobile", { NET_CONFIG: null, window: { DepthsApp: { scanQr: () => Promise.resolve("https://example.com") } } });
+    other(`NetMenu.open(); NetMenu.choose("Join game"); NetMenu.scan()`);
+    await pumpUntil([host, other], () => other(`NetMenu.status && /not a game code/.test(NetMenu.status.text)`), "a message for a wrong QR code");
+    host(`NetHost.stop()`);
+    check(stopped >= 1 && !host(`NetHost.active`), "the app's relay was not stopped");
+    // Hosting needs the relay to answer: a failed start stops it again and says why.
+    const before = stopped, bad = browser(port, undefined, { NET_CONFIG: null, window: { DepthsApp: { startRelay: () => Promise.reject(new Error("port in use")), stopRelay: () => { stopped++; } } } });
+    bad(`NetMenu.open(); NetMenu.choose("Host network game");`);
+    await pumpUntil([bad], () => bad(`NetMenu.screen === "menu" && NetMenu.error`), "an error");
+    check(/port in use/.test(bad(`NetMenu.error`)) && stopped === before + 1, "failed start: " + bad(`NetMenu.error`));
+    // A plain browser needs a relay address first (Relay server in the menu).
+    const plain = browser(port, undefined, { NET_CONFIG: null });
+    plain(`NetMenu.open(); NetMenu.choose("Host network game");`);
+    check(plain(`/relay server/i.test(NetMenu.error) && NetMenu.items().includes("Relay server")`), "no hint about the relay: " + plain(`NetMenu.error`));
+    plain(`NetMenu.screen = "menu"; NetMenu.choose("Relay server")`);
+    for (const k of "127.0.0.1:" + port) plain(`NetMenu.press(${JSON.stringify(k)})`);
+    plain(`NetMenu.press("OK")`);
+    check(plain(`NetMenu.screen === "menu" && Net.relayText()`) === "127.0.0.1:" + port, "relay not saved: " + plain(`Net.relayText()`));
+    plain(`NetMenu.choose("Host network game")`);
+    await pumpUntil([plain], () => plain(`NetHost.active`), "hosting through the saved relay");
+    plain(`NetHost.stop()`);
   }]
 ];
 

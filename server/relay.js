@@ -12,6 +12,7 @@
 //                   to a guest:  { t: "msg", d }    { t: "closed" } (the host left)
 const http = require("http"), crypto = require("crypto");
 
+const DEFAULT_PORT = 8097;                         // the game (js/net.js) uses the same; a test checks they match
 const LIMITS = {
   rooms: 20, guests: 3, connections: 100,
   hostBytes: 256 * 1024, guestBytes: 4 * 1024,        // largest single message
@@ -50,7 +51,7 @@ function frame(opcode, payload) {
   return Buffer.concat([head, payload]);
 }
 
-function start({ port = 8097, host = "0.0.0.0", log = () => {} } = {}) {
+function start({ port = DEFAULT_PORT, host = "0.0.0.0", log = () => {} } = {}) {
   const rooms = new Map(), conns = new Set();
 
   function send(c, obj) {
@@ -186,10 +187,10 @@ function start({ port = 8097, host = "0.0.0.0", log = () => {} } = {}) {
   });
 }
 
-module.exports = { start, isPrivateAddress, isHomeOrigin, LIMITS };
+module.exports = { start, isPrivateAddress, isHomeOrigin, LIMITS, DEFAULT_PORT };
 
 if (require.main === module) {
-  const port = +process.env.PORT || 8097;
+  const port = +process.env.PORT || DEFAULT_PORT;
   start({ port, log: s => console.log(new Date().toISOString() + " " + s) }).then(() => console.log("The Depths relay is listening on port " + port));
   for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
 }

@@ -3,7 +3,7 @@
 // the lobby, heroes, shop and menus treat them like local players. About 20 times a second the
 // host sends everyone a snapshot (js/netstate.js).
 const NetHost = {
-  active: false, code: "",
+  active: false, code: "", address: "",    // address: where guests connect ("192.168.0.10:8097")
   peers: new Map(),          // guest id -> { devices: Set, seen: ms, seq: level it has }
   events: [],                // sounds played since the last snapshot
   sentAt: 0, blockers: "", hooked: false,
@@ -13,7 +13,7 @@ const NetHost = {
 
   // done(error) is called once: with nothing when the room is open.
   start(done) {
-    this.stop();
+    this.reset();
     this.hook();
     let answered = false;
     const answer = err => { if (!answered) { answered = true; done(err); } };
@@ -30,7 +30,13 @@ const NetHost = {
     });
   },
 
+  // Stop hosting, and the Windows app's own relay with it.
   stop() {
+    this.reset(); this.address = "";
+    const app = Net.app();
+    if (app && app.stopRelay) app.stopRelay();
+  },
+  reset() {
     for (const id of [...this.peers.keys()]) this.remove(id);
     const was = this.active;
     this.active = false; this.code = ""; this.events = []; this.blockers = "";
