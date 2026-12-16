@@ -46,7 +46,7 @@ function frame(now) {
 // Skipped on file:// and in tests. The page keeps working if registration fails.
 function registerServiceWorker() {
   try {
-    if (typeof navigator === "undefined" || !navigator.serviceWorker || typeof location === "undefined" || !/^https?:/.test(location.protocol)) return;
+    if (typeof navigator === "undefined" || !navigator.serviceWorker || typeof location === "undefined" || !/^https?:/.test(location.protocol) || window.DepthsApp) return;   // apps ship their own files
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(e => console.warn("Service worker not registered:", e));
   } catch (e) { console.warn("Service worker not registered:", e); }
 }

@@ -1362,6 +1362,14 @@ async function serviceWorkerStep() {
   for (const [label, code] of steps) if (!run(label, code)) process.exit(1);
   try { await serviceWorkerStep(); console.log("OK    service worker: installs the core files, drops old caches, skips range / cross-origin requests"); }
   catch (e) { console.log("FAIL  service worker"); console.log("      " + e.message); process.exit(1); }
+  try {
+    const os = require("os"), out = fs.mkdtempSync(path.join(os.tmpdir(), "depths-bundle-")), r = require("./bundle.js").build(out);
+    const has = f => fs.existsSync(path.join(out, f));
+    for (const f of ["index.html", "js/main.js", "sounds/CREDITS.md", "fonts/LilitaOne-Regular.ttf"]) if (!has(f)) throw new Error("bundle is missing " + f);
+    for (const f of ["tools", "tasks", "server", "audio", "build.py", "CLAUDE.md", "sw.js", ".git", "js/netconfig.js", "js/netconfig.example.js"]) if (has(f)) throw new Error("bundle contains " + f);
+    fs.rmSync(out, { recursive: true, force: true });
+    console.log("OK    app bundle: " + r.files + " game files, no tools, tasks, audio/, service worker or net config");
+  } catch (e) { console.log("FAIL  app bundle"); console.log("      " + e.message); process.exit(1); }
   // The network tests need real sockets, so they run as their own program.
   const net = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "test-net.js")], { stdio: "inherit", timeout: 60000 });
   if (net.status !== 0) { console.log("FAIL  network tests"); process.exit(1); }
