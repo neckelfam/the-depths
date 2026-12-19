@@ -813,20 +813,20 @@ const Dungeon = {
   // circles {x, y, r} slightly inside the real light so the edge of the glow shows nothing.
   lightCircles() {
     const c = [];
-    for (const h of this.heroes) if (!h.dead) c.push({ x: h.x, y: h.y - 10, r: 70 });
+    for (const h of this.heroes) if (!h.dead) c.push({ x: h.x, y: h.y - 10, r: 70, oy: h.y - 3 });
     for (const p of this.projectiles) if (p.kind === "bolt" || p.kind === "fire") c.push({ x: p.x, y: p.y, r: 52 });
-    for (const f of this.effects) if (f.netKind === "bolt") c.push({ x: f.x, y: f.y - 6, r: 70 * Math.max(0.3, 1 - f.t / f.dur) });
-    for (const e of this.enemies) if (e.burn > 0) c.push({ x: e.x, y: e.y - 8, r: 30 });
+    for (const f of this.effects) if (f.netKind === "bolt") c.push({ x: f.x, y: f.y - 6, oy: f.y - 3, r: 70 * Math.max(0.3, 1 - f.t / f.dur) });
+    for (const e of this.enemies) if (e.burn > 0) c.push({ x: e.x, y: e.y - 8, oy: e.y - 3, r: 30 });
     for (const p of this.hostile) if (p.kind === "fireball" || p.kind === "ice") c.push({ x: p.x, y: p.y, r: 50 });
     for (const x of this.explosions) c.push({ x: x.x, y: x.y, r: (x.r * 2.5 + 20) * Math.max(0.3, x.power) });
     for (const b of this.bombs) if (b.landed) c.push({ x: b.x, y: b.y - 6, r: 24 });
-    for (const t of Room.torches()) if (Lighting.isExplored(t.c, t.r + 1)) c.push({ x: t.x, y: t.y, r: 62 });
+    for (const t of Room.torches()) if (Lighting.isExplored(t.c, t.r + 1)) c.push({ x: t.x, y: t.y, oy: (t.r + 1) * 16 + 2, r: 62 });
     for (const b of Room.blockerList("brazier")) if (Lighting.isExplored(b.c, b.r)) c.push({ x: b.x, y: b.y - 14, r: 66 });
     return c;
   },
   // Draw an entity only inside the light circles (completely hidden elsewhere).
   drawInLight(e, circles) {
-    const near = circles.filter(c => Math.hypot(c.x - e.x, c.y - (e.y - 10)) < c.r + 16 && !Room.doorBetween(c.x, c.y, e.x, e.y - 8));
+    const near = circles.filter(c => Math.hypot(c.x - e.x, c.y - (e.y - 10)) < c.r + 16 && Sight.sees(c.x, c.oy === undefined ? c.y : c.oy, e.x, e.y - 8));
     if (!near.length) return;
     ctx.save();
     ctx.beginPath();
@@ -840,11 +840,10 @@ const Dungeon = {
   drawLights() {
     const flick = k => 1 + Math.sin(this.time * 13 + k) * 0.04 + Math.sin(this.time * 29 + k * 3) * 0.03;
     Lighting.begin();
-    Lighting.setViewers(this.heroes.filter(h => !h.dead));
     for (const h of this.heroes) {
       if (h.dead) continue;
-      Lighting.add(h.x, h.y - 10, 78);
-      Lighting.reveal(h.x, h.y - 8, 60);
+      Lighting.add(h.x, h.y - 10, 78, false, 1, h.x, h.y - 3);
+      Lighting.reveal(h.x, h.y - 8, 60, h.x, h.y - 3);
     }
     for (const p of this.projectiles) {
       if (p.kind === "fire") { Lighting.add(p.x, p.y, 70 * flick(p.t * 9), true, 1); Lighting.reveal(p.x, p.y, 46); continue; }
@@ -855,26 +854,26 @@ const Dungeon = {
     for (const f of this.effects) {          // lightning: a burst of cold light where each bolt lands
       if (f.netKind !== "bolt") continue;
       const k = Math.max(0, 1 - f.t / f.dur);
-      Lighting.add(f.x, f.y - 6, 40 + 70 * k, "cold", 0.5 + 0.5 * k);
-      Lighting.reveal(f.x, f.y - 6, 30 + 40 * k);
+      Lighting.add(f.x, f.y - 6, 40 + 70 * k, "cold", 0.5 + 0.5 * k, f.x, f.y - 3);
+      Lighting.reveal(f.x, f.y - 6, 30 + 40 * k, f.x, f.y - 3);
     }
-    for (const e of this.enemies) if (e.burn > 0 && !(e.dying > 0)) { Lighting.add(e.x, e.y - 8, 34 * flick(e.x), true, 0.8); Lighting.reveal(e.x, e.y - 8, 24); }
-    for (const h of this.heroes) if (h.charge > 0 && !h.dead) Lighting.add(h.x, h.y - 10, 24 + 22 * h.charge, h.p.cls === "mage" ? "cold" : h.p.cls === "ranger" ? true : false, 0.4 + 0.4 * (h.charge >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 18) : h.charge));
+    for (const e of this.enemies) if (e.burn > 0 && !(e.dying > 0)) { Lighting.add(e.x, e.y - 8, 34 * flick(e.x), true, 0.8, e.x, e.y - 3); Lighting.reveal(e.x, e.y - 8, 24, e.x, e.y - 3); }
+    for (const h of this.heroes) if (h.charge > 0 && !h.dead) Lighting.add(h.x, h.y - 10, 24 + 22 * h.charge, h.p.cls === "mage" ? "cold" : h.p.cls === "ranger" ? true : false, 0.4 + 0.4 * (h.charge >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 18) : h.charge), h.x, h.y - 3);
     for (const p of this.hostile) {
       if (p.kind === "ice") { Lighting.add(p.x, p.y, 55, "cold"); Lighting.reveal(p.x, p.y, 36); continue; }
       if (p.kind !== "fireball") continue;
       Lighting.add(p.x, p.y, 60 * flick(p.x), true);
       Lighting.reveal(p.x, p.y, 40);
     }
-    for (const e of this.enemies) if (e.windup > 0) Lighting.add(e.x, e.y - 14, 30, e.shot === "ice" ? "cold" : true, 0.8);
-    for (const h of this.heroes) if (h.frozen > 0) Lighting.add(h.x, h.y - 10, 30, "cold", 0.6);
+    for (const e of this.enemies) if (e.windup > 0) Lighting.add(e.x, e.y - 14, 30, e.shot === "ice" ? "cold" : true, 0.8, e.x, e.y - 3);
+    for (const h of this.heroes) if (h.frozen > 0) Lighting.add(h.x, h.y - 10, 30, "cold", 0.6, h.x, h.y - 3);
     for (const b of this.bombs) if (b.landed) Lighting.add(b.x, b.y - 6, 28, true, 0.7);
     for (const x of this.explosions) {
       Lighting.add(x.x, x.y, (100 * x.power + 20) * x.r / 20, true, x.power);
       Lighting.reveal(x.x, x.y, 70);
     }
     for (const t of Room.torches()) {
-      if (Lighting.isExplored(t.c, t.r + 1)) Lighting.add(t.x, t.y, 70 * flick(t.seed), true, 0.9);
+      if (Lighting.isExplored(t.c, t.r + 1)) Lighting.add(t.x, t.y, 70 * flick(t.seed), true, 0.9, t.x, (t.r + 1) * 16 + 2);
     }
     for (const b of Room.blockerList("brazier")) {
       if (Lighting.isExplored(b.c, b.r)) Lighting.add(b.x, b.y - 14, 75 * flick(b.seed), true, 0.9);

@@ -377,7 +377,7 @@ const steps = [
      const d = draws.find(([im]) => im === fog);
      if (!d || d[1][2] !== Room.width() * 16 || d[1][3] !== Room.height() * 16) throw new Error("fog not drawn over the map");
      // Only new spots are painted: the same reveal twice paints once.
-     const p0 = Lighting.fogPaints(); Lighting.reveal(h.x + 200, h.y, 60); Lighting.reveal(h.x + 200, h.y, 60);
+     const p0 = Lighting.fogPaints(); Lighting.reveal(h.x, h.y - 8, 90); Lighting.reveal(h.x, h.y - 8, 90);
      if (Lighting.fogPaints() !== p0 + 1) throw new Error("fog repainted an already revealed spot");
      const p1 = Lighting.fogPaints(); for (let i = 0; i < 30; i++) Dungeon.draw();
      if (Lighting.fogPaints() !== p1) throw new Error("standing still keeps repainting the fog");
@@ -1204,9 +1204,8 @@ const steps = [
      if (!Lighting.isExplored(5, 5)) throw new Error("the hero's own room is dark");
      if (Lighting.isExplored(8, 5)) throw new Error("saw through the side door");
      if (Lighting.isExplored(3, 1) || Lighting.isExplored(5, 2)) throw new Error("saw through the top door (or the wall beside it)");
-     if (!Lighting.isSealed(8, 5) || !Lighting.isSealed(3, 1) || Lighting.isSealed(5, 5)) throw new Error("wrong tiles sealed");
      Lighting.reveal(72, 82, 90); if (Lighting.isExplored(8, 5) || Lighting.isExplored(3, 1)) throw new Error("a big light revealed past a door");
-     if (!Room.doorBetween(80, 90, 140, 90) || Room.doorBetween(72, 90, 72, 120)) throw new Error("doorBetween is wrong");
+     if (Sight.sees(80, 90, 140, 90) || !Sight.sees(72, 90, 72, 120)) throw new Error("sight through a closed door is wrong");
      Room.closedDoors().forEach(d => d.open = true); at(88, 90); Dungeon.draw();
      if (!Lighting.isExplored(8, 5) || !Lighting.isExplored(3, 2)) throw new Error("still dark after the doors opened");
    }`],
@@ -1227,6 +1226,26 @@ const steps = [
        Dungeon.draw(); heard.length = 0; e.x = 232; run(3); if (thumps()) throw new Error("thumped for an enemy far behind the door");
        e.x = 104; run(3); if (thumps()) throw new Error("thumped for an enemy on the party's own side");
      } finally { Sound.play = sp; }
+   }`],
+  ["walls block sight and light; shapes are cached, and cheaper in low detail", `{
+     // Two rooms side by side, a wall between them, joined by a passage along the bottom.
+     Levels[998] = { torches: "none", map: [
+       "#############", "#.....#.....#", "#.....#.....#", "#..U..#.....#", "#.....#.....#", "#...........#", "#############"] };
+     Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     Lighting.reset(13, 7); Lighting.reveal(72, 40, 110);
+     if (!Lighting.isExplored(4, 2) || !Lighting.isExplored(6, 2)) throw new Error("own room or its wall not seen");
+     if (Lighting.isExplored(8, 2) || Lighting.isExplored(9, 1)) throw new Error("saw through a wall");
+     if (Sight.sees(72, 40, 136, 40) || !Sight.sees(72, 88, 136, 88)) throw new Error("sees() is wrong");
+     const inside = (s, x, y) => { let n = false; for (let i = 0, j = s.pts.length - 2; i < s.pts.length; j = i, i += 2) {
+       const [ax, ay, bx, by] = [s.pts[i], s.pts[i + 1], s.pts[j], s.pts[j + 1]]; if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) n = !n; } return n; };
+     const a = Sight.shape(72, 40, 112), low = Sight.shape(72, 40, 112, true);
+     for (const s of [a, low]) if (!inside(s, 40, 40) || inside(s, 136, 40)) throw new Error("light shape crosses the wall");
+     if (!a.rects.some(r => r[0] === 96) || a.rects.some(r => r[0] === 128 && r[1] === 32)) throw new Error("wall faces wrong");
+     if (Sight.shape(72, 40, 112) !== a) throw new Error("shape not cached");
+     if (!(low.pts.length < a.pts.length)) throw new Error("low detail is not cheaper");
+     const o = Sight.origin(104, 40); if (!o || Room.blocksSight(Math.floor(o.x / 16), Math.floor(o.y / 16))) throw new Error("origin inside a wall not moved out");
+     Room.load(["#####", "#...#", "#####"]); if (Sight.shape(72, 40, 112) === a) throw new Error("cache kept across levels");
+     Dungeon.level = 0; Dungeon.nextLevel(); Dungeon.draw(); Perf.low = true; Dungeon.draw(); Perf.low = false;
    }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{

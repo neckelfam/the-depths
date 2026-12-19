@@ -48,6 +48,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/music.js | engine | `Music.Director`: playlists (explore / battle / ambience pools), per-level explore track, boss track, ambience breaks, volume-matching math. Pure logic, tested |
 | js/sound.js | engine | Sample SFX (audio/ if present, else CC0 sounds/) + code-synthesized SFX, positional pan, music crossfade |
 | js/room.js | engine | Tile grid, collision, wall edge pieces, torches, doors, blockers (crates/barrels/chests/braziers) |
+| js/sight.js | engine | `Sight`: line-of-sight shapes for light and fog (cached by position until a door opens; fewer rays in low detail) |
 | js/lighting.js | engine | Darkness, fog of war, light sources (clipped to the level mask) |
 | js/logo.js | engine | Title art (THE DEPTHS emblem, ribbon, studio card) baked at game resolution and posterized into pixel art (hard edges, palette-snapped colors) |
 | js/void.js | engine | Starry void background behind the level (pre-rendered parallax layers) |
@@ -121,8 +122,8 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
 
 ## Key design rules
 - A closed door shakes and thumps when an enemy waits on its far side (`Dungeon.updateDoorWarnings`, `GameData.doorWarn`).
-- Closed doors block sight (not walls): floor reachable only through a closed door is never revealed
-  (`Room.sealedTiles`, `Lighting.setViewers`), and light circles are clipped along the door (`Room.sightLine`).
+- Fog and light follow line of sight: they stop at walls and closed doors (`Sight`, `Room.blocksSight`; columns and
+  crates don't block). Every `Lighting.add` / `reveal` takes an origin on the floor (ox, oy) for sources drawn high up.
 - Coordinates: pixels, 16x16 tiles, 480x272 screen scaled up. Entity (x, y) is the
   bottom-center of the feet; body center is (x, y - 8). Walk box is 10x6.
 - The ENGINE decides hits (`Dungeon.resolveHits`) and calls `enemy.hurt(dmg, fromX, fromY)`.
