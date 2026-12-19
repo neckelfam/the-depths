@@ -1227,18 +1227,18 @@ const steps = [
      Input.keyUp("Space"); __frames(0.1); if (Dungeon.projectiles.some(p => p.kind === "fire") || h.powerCd > 0 || h.res !== 5) throw new Error("an early release fired or cost something (res " + h.res + ")");
      Input.keyUp("Space");
    }`],
-  ["charging: half speed, and hits / freezing / stuns / swallowing cancel it (hold has to be released first)", `{
+  ["charging: half speed; hits don't cancel it, freezing / stuns / swallowing / trap doors do (hold has to be released first)", `{
      const h = __arena("warrior"); h.powerCd = 0;
      const dist = hold => { h.x = 150; h.y = 140; if (hold) Input.keyDown("Space"); Input.keyDown("KeyD"); __frames(hold ? 0.5 : 0.0); const x0 = h.x; __frames(0.4); Input.keyUp("KeyD"); Input.keyUp("Space"); __frames(0.05); return h.x - x0; };
      const free = dist(false), charging = dist(true); if (!(charging > 0 && Math.abs(charging / free - 0.5) < 0.12)) throw new Error("charging speed should be half (" + charging.toFixed(1) + " vs " + free.toFixed(1) + ")");
      __frames(0.5); h.powerCd = 0;
      const charged = () => { Input.keyDown("Space"); __frames(0.7); if (!(h.charge > 0)) throw new Error("could not start charging"); };
      const holdOn = what => { __frames(1.2); if (h.charge > 0) throw new Error(what + ": charging came back while the button was still held"); Input.keyUp("Space"); __frames(0.05); h.powerCd = 0; };
-     charged(); h.inv = 0; h.hurt(1); if (h.charge > 0) throw new Error("damage did not cancel the charge"); holdOn("damage");
+     charged(); h.inv = 0; const hp = h.hp; h.res = 0; h.hurt(1); if (h.hp !== hp - 1 || !(h.charge > 0)) throw new Error("an ordinary hit cancelled the charge (or did no damage)"); Input.keyUp("Space"); __frames(0.05); h.powerCd = 0;
+     charged(); h.fall = { t: 0, door: { x: h.x, y: h.y } }; h.updateCharge(1 / 60, { attack: true }, true, Dungeon); if (h.charge > 0) throw new Error("falling through a trap door did not cancel the charge"); h.fall = null; holdOn("trap door");
      charged(); h.frozen = 0; h.freeze(1); if (h.charge > 0) throw new Error("freezing did not cancel the charge"); h.frozen = 0; holdOn("freeze");
      charged(); h.dizzy = 0.5; __frames(0.05); if (h.charge > 0) throw new Error("a stun (dizzy) did not cancel the charge"); h.dizzy = 0; holdOn("stun");
      charged(); h.swallowed = {}; __frames(0.05); if (h.charge > 0) throw new Error("being swallowed did not cancel the charge"); h.swallowed = null; holdOn("swallowed");
-     charged(); h.buffs.shield = 5; h.inv = 0; h.hurt(1); if (!(h.charge > 0)) throw new Error("a blocked hit (Stone Skin) cancelled the charge"); h.buffs.shield = 0; Input.keyUp("Space"); __frames(0.05);
      // After a cancel the next hold charges again.
      h.powerCd = 0; charged(); Input.keyUp("Space"); __frames(0.05);
    }`],

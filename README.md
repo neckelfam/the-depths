@@ -49,7 +49,7 @@ These are the **default** bindings. Every one of them can be changed on the **Co
 **Attack:** press it for a normal attack. **Hold** it (past a quarter of a second) to charge a
 **power attack**: a bar in your player color fills above your hero in 1 second, then glows and pulses.
 Let go when it is full to fire; let go early and nothing happens. There is no hold-to-repeat any more: tap to keep attacking.
-While charging you move at half speed, and being hit, frozen, stunned or swallowed cancels the charge
+While charging you move at half speed, and being frozen, stunned, swallowed or dropped through a trap door cancels the charge (ordinary hits don't)
 (let go of the button to start again). After a power attack you can't charge again for 2 seconds.
 
 | Class | Power attack | Cost | What it does |

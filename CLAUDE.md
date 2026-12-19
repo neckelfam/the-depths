@@ -112,7 +112,7 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
 ## Charged power attacks
 - Attack: a press fires the normal attack at once; there is no hold-to-repeat (keyboard, controller, touch). Holding past
   `GameData.power.holdDelay` starts a charge bar (fills in `chargeTime`); release when full fires `Power.fire`, an early
-  release does nothing. Charging moves at half speed; damage taken, freeze, stun (dizzy), swallow cancel it; a power
+  release does nothing. Charging moves at half speed; freeze, stun (dizzy, launch), swallow and trap doors cancel it (ordinary hits don't); a power
   attack locks charging for `cooldown` s. All numbers are in `GameData.power`.
 - Hero state for drawing / the HUD icon: `charge` (0..1), `powerCd`, `spin`; enemy: `burn`; world: `flash`. They are in the lists in
   js/netstate.js, so joined devices draw the same bar, flames, bolts and flash. Lightning bolts are `Bolt` effects (`netKind`).

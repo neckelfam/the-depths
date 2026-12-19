@@ -40,10 +40,9 @@ class Hero {
       this.res -= absorbed; dmg -= absorbed;
     }
     this.hp = Math.max(0, this.hp - dmg);
-    this.cancelCharge(true);
     this.inv = 1.0;
     this.sinceHit = 0;
-    if (this.hp <= 0) { this.dead = true; this.air = null; this.z = 0; this.dizzy = 0; Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
+    if (this.hp <= 0) { this.dead = true; this.air = null; this.z = 0; this.dizzy = 0; this.cancelCharge(true); Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
     else { Sound.play(dmg > 0 ? "heroHurt" : "block", this); Input.rumble(this.p.device, dmg > 0 ? 0.7 : 0.3, 160); }
   }
 
@@ -127,8 +126,8 @@ class Hero {
 
   // Attack: a press fires a normal attack at once (a press just before the cooldown ends still counts).
   // Holding past holdDelay starts charging; releasing with a full bar fires the power attack, releasing
-  // early does nothing. Being hurt, frozen, stunned, launched or swallowed cancels the charge, and the
-  // button has to be let go before another one can start.
+  // early does nothing. Being frozen, stunned, launched, swallowed or dropped through a trap door cancels
+  // the charge (ordinary hits don't), and the button has to be let go before another one can start.
   updateCharge(dt, raw, busy, world) {
     const P = GameData.power;
     if (!raw.attack) { this.holdLock = false; this.holdT = 0; }
