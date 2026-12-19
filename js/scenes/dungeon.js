@@ -84,7 +84,9 @@ const Dungeon = {
     const spawns = (lvl.spawns || []).filter(sp =>
       dist[sp.y] && dist[sp.y][sp.x] > 6 && !(ex && sp.x === ex.x && sp.y === ex.y));
 
+    this.trapTiles = new Set();                       // floor the timed traps sweep: nothing else goes there
     this.placeTraps(rows, dist, st, ex, spawns);
+    this.placeHazards(rows, dist, st, ex);
     this.placeBelts(rows, dist, st, ex);
     Room.load(rows);
     Lighting.reset(Room.width(), Room.height());
@@ -101,7 +103,7 @@ const Dungeon = {
 
   placeDoors(st, ex) {
     const far = (s, p) => !p || Math.hypot(s.c - p.x, s.r - p.y) > 3;
-    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RY<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
+    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYA<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
     const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex) && !trapNear(s)).sort(() => Math.random() - 0.5);
     for (const s of spots.slice(0, 5)) Room.addDoor(s.c, s.r, s.side);
   },
@@ -142,6 +144,35 @@ const Dungeon = {
     return placed;
   },
 
+  // Timed traps (hazards.js): a few of each kind from GameData.hazards.from, never on or next to
+  // another trap, and away from the ladder and the stairs.
+  placeHazards(rows, dist, st, ex) {
+    const G = GameData.hazards, h = rows.length, w = rows[0].length;
+    if (this.level < G.from) return;
+    const wall = (x, y) => y < 0 || y >= h || x < 0 || x >= w || "#C".includes(rows[y][x]);
+    const near = (x, y) => [-2, -1, 0, 1, 2].some(dy => [-2, -1, 0, 1, 2].some(dx => !wall(x + dx, y + dy) && "RY".includes(rows[y + dy][x + dx]) || this.trapTiles.has((x + dx) + "," + (y + dy))));
+    const free = (x, y) => !wall(x, y) && rows[y][x] === "." && dist[y][x] > 0 && !near(x, y) &&
+      Math.hypot(x - st.x, y - st.y) >= 4 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3);
+    const floor = [];
+    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === ".") floor.push([x, y]); }));
+    // Where each kind fits: the tiles it would cover, or null.
+    const fits = {
+      A: (x, y) => { const s = Hazards.strip(x, y, G.axe.width + 1, wall); return s.tiles.length >= 2 && s.tiles.length <= G.axe.width ? s.tiles : null; }
+    };
+    for (const ch in fits) {
+      const want = G.count[0] + Math.floor(Math.random() * (G.count[1] - G.count[0] + 1));
+      for (let tries = 0, n = 0; tries < 600 && n < want; tries++) {
+        const [x, y] = floor[Math.floor(Math.random() * floor.length)];
+        if (!free(x, y)) continue;
+        const tiles = fits[ch](x, y);
+        if (!tiles || !tiles.every(([c, r]) => free(c, r))) continue;
+        rows[y] = rows[y].slice(0, x) + ch + rows[y].slice(x + 1);
+        tiles.forEach(([c, r]) => this.trapTiles.add(c + "," + r));
+        n++;
+      }
+    }
+  },
+
   // Conveyor strips: straight runs of 3-6 floor tiles, along a corridor or across
   // a room, never on or next to a trap and never near the ladder or stairs.
   placeBelts(rows, dist, st, ex) {
@@ -149,9 +180,9 @@ const Dungeon = {
     const B = GameData.belts;
     if (this.level < B.from) return;
     const h = rows.length, w = rows[0].length;
-    const ok = (x, y) => y > 0 && y < h - 1 && x > 0 && x < w - 1 && rows[y][x] === "." && dist[y][x] > 0 &&
+    const ok = (x, y) => y > 0 && y < h - 1 && x > 0 && x < w - 1 && rows[y][x] === "." && dist[y][x] > 0 && !this.trapTiles.has(x + "," + y) &&
       Math.hypot(x - st.x, y - st.y) >= 3 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3) &&
-      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RY<>^v".includes(rows[y + dy][x + dx])));
+      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RYA<>^v".includes(rows[y + dy][x + dx])));
     const want = B.count[0] + Math.floor(Math.random() * (B.count[1] - B.count[0] + 1));
     for (let tries = 0; tries < 400 && this.beltStrips.length < want; tries++) {
       const x = 1 + Math.floor(Math.random() * (w - 2)), y = 1 + Math.floor(Math.random() * (h - 2));
@@ -176,7 +207,7 @@ const Dungeon = {
   // Objects go inside rooms (tiles whose 8 neighbours are all open), never next to
   // each other, and away from the ladder, the stairs, and enemy spawns.
   placeCrates(rows, dist, st, ex, spawns) {
-    const open = (x, y) => rows[y] && rows[y][x] === "." && dist[y][x] >= 0;
+    const open = (x, y) => rows[y] && rows[y][x] === "." && dist[y][x] >= 0 && !this.trapTiles.has(x + "," + y);
     const cand = [], wallSide = [];
     for (let y = 2; y < rows.length - 1; y++) {
       for (let x = 1; x < rows[0].length - 1; x++) {
@@ -784,7 +815,7 @@ const Dungeon = {
     Room.drawFloor(ctx);
     Traps.draw(ctx);
     Room.drawWalls(ctx, this.time);
-    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.bombs, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects]
+    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.bombs, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects, ...Traps.sprites()]
       .sort((a, b) => a.y - b.y);
     const lit = ents.some(e => e.lightOnly) ? this.lightCircles() : null;
     for (const e of ents) {

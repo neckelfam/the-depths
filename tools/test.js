@@ -1247,6 +1247,29 @@ const steps = [
      Room.load(["#####", "#...#", "#####"]); if (Sight.shape(72, 40, 112) === a) throw new Error("cache kept across levels");
      Dungeon.level = 0; Dungeon.nextLevel(); Dungeon.draw(); Perf.low = true; Dungeon.draw(); Perf.low = false;
    }`],
+  ["swinging axe: swings across the corridor, 1 heart a hit, tinted floor, syncs, placed from level 4", `{
+     globalThis.__trap = (map, n = 1) => { Game.players = [["kb1", "knight_m"], ["kb2", "elf_f"]].slice(0, n).map(([device, look]) => ({ device, look, cls: "warrior", ready: true })); setScene(Dungeon); Levels[998] = { torches: "none", map }; Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998];
+       Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.pickups = []; Dungeon.heroes.forEach(h => { h.hp = h.maxHp = 40; h.res = 0; h.resMax = 0; h.inv = 0; h.dead = false; }); return Traps.list().find(t => t.hazard); };
+     globalThis.__hold = (x, y, s) => { for (let i = 0; i < s * 60; i++) { Dungeon.heroes.forEach(h => { h.x = x; h.y = y; }); Dungeon.update(1 / 60); } };
+     const a = __trap(["#########", "###U.####", "###..####", "###A.####", "###..####", "#########"]);
+     if (!a || a.kind !== "axe") throw new Error("A did not make an axe");
+     if (!a.horiz || a.tiles.length !== 2) throw new Error("should sweep the 2-wide corridor sideways: " + JSON.stringify([a.horiz, a.tiles]));
+     const xs = []; for (let i = 0; i < 120; i++) { xs.push(Hazards.swing(a).x); a.t += 1.8 / 120; }
+     if (!(Math.min(...xs) < 3 * 16 + 6 && Math.max(...xs) > 5 * 16 - 6)) throw new Error("the blade does not cross the corridor");
+     const h = Dungeon.heroes[0]; const hp = h.hp; __hold(56, 61, 1.8);
+     if (!(hp - h.hp >= 2 && (hp - h.hp) % 2 === 0 && hp - h.hp <= 4)) throw new Error("expected 1 heart a pass, lost " + (hp - h.hp));
+     const hp2 = h.hp; __hold(56, 30, 2); if (h.hp !== hp2) throw new Error("hit outside its strip");
+     const e = Dungeon.makeEnemy("ogre", 56, 61); e.hp = e.maxHp = 999; e.update = () => {}; Dungeon.enemies.push(e);
+     for (let i = 0; i < 110; i++) { e.x = 56; e.y = 61; Dungeon.update(1 / 60); } if (!(e.hp < 999)) throw new Error("the axe misses enemies");
+     const fills = []; const fr = ctx.fillRect; ctx.fillRect = () => fills.push(ctx.fillStyle); try { Traps.draw(ctx); } finally { ctx.fillRect = fr; }
+     if (!fills.includes("rgba(160,45,20,0.2)")) throw new Error("no rust red tint");
+     Dungeon.draw(); a.t = 1.23; const s = NetState.snapshot(); a.t = 0; NetState.applyWorld(JSON.parse(JSON.stringify(Object.assign(s, { at: 0 }))), d => d);
+     if (Math.abs(Traps.list().find(t => t.hazard).t - 1.23) > 0.01) throw new Error("axe phase not synced");
+     let seen = 0; for (let n = 0; n < 30; n++) { Dungeon.level = 3; Dungeon.nextLevel(); const list = Traps.list().filter(t => t.kind === "axe"); if (list.length > 2) throw new Error(list.length + " axes"); seen += list.length;
+       for (const t of list) if (Math.hypot(t.x - Dungeon.startPos.x, t.y - Dungeon.startPos.y) < 40 || (Dungeon.stairs && Math.hypot(t.x - Dungeon.stairs.x, t.y - Dungeon.stairs.y) < 30)) throw new Error("axe on the start or exit"); }
+     if (seen < 15) throw new Error("too few axes on random levels: " + seen);
+     for (let n = 0; n < 10; n++) { Dungeon.level = 2; Dungeon.nextLevel(); if (Traps.list().some(t => t.hazard)) throw new Error("a timed trap before level 4"); }
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

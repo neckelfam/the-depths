@@ -70,6 +70,10 @@ const GameData = {
   iceBolt: { speed: 75, life: 5, freeze: 1 },
   traps: { doors: [2, 4], fallTime: 1, blinkTime: 1.2, enemyFallTime: 0.6,
            plates: [2, 4], plateWarn: 0.3, plateCooldown: 2, arrowSpeed: 240, arrowHeroDamage: 2, arrowDamage: 3 },
+  // Timed traps (hazards.js): from level `from`, `count` [min, max] of each kind on random levels.
+  // width: tiles swept at most; period: seconds for a full swing; long: half its length across.
+  hazards: { from: 4, count: [1, 2],
+             axe: { width: 3, period: 1.8, long: 9, heroDamage: 2, damage: 4 } },
   // Splitter slime sizes 0 (big) -> 1 (medium) -> 2 (small): draw scale and bite damage.
   // Each split: hpMul of the parent's full HP, speedMul times the parent's speed.
   slime: { scale: [1.5, 1, 0.6], damage: [3, 2, 1], hpMul: 0.5, speedMul: 1.25 },
