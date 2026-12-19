@@ -120,6 +120,7 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
   Every hit follows the wall line-of-sight rule (`Dungeon.reaches`).
 
 ## Key design rules
+- A closed door shakes and thumps when an enemy waits on its far side (`Dungeon.updateDoorWarnings`, `GameData.doorWarn`).
 - Closed doors block sight (not walls): floor reachable only through a closed door is never revealed
   (`Room.sealedTiles`, `Lighting.setViewers`), and light circles are clipped along the door (`Room.sightLine`).
 - Coordinates: pixels, 16x16 tiles, 480x272 screen scaled up. Entity (x, y) is the

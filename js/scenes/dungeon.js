@@ -418,6 +418,27 @@ const Dungeon = {
     }
   },
 
+  // A closed door shakes and thumps while an enemy is close behind it (on the other side from the party).
+  updateDoorWarnings(dt) {
+    const G = GameData.doorWarn;
+    for (const d of Room.closedDoors()) {
+      d.shake = Math.max(0, (d.shake || 0) - dt);
+      d.thumpT = Math.max(0, (d.thumpT || 0) - dt);
+      // Which side of the door: -1 / 1 across it (x for side doors, y for top doors), 0 in line with it.
+      const side = o => { const v = d.side ? o.x - d.x : o.y - 8 - d.y; return Math.abs(v) <= 8 ? 0 : Math.sign(v); };
+      const near = this.heroes.filter(h => !h.dead && Math.hypot(h.x - d.x, h.y - 8 - d.y) < G.hear)
+        .sort((a, b) => Math.hypot(a.x - d.x, a.y - 8 - d.y) - Math.hypot(b.x - d.x, b.y - 8 - d.y))[0];
+      if (!near || !side(near)) continue;
+      const far = -side(near), fx = d.x + (d.side ? far * 16 : 0), fy = d.y + (d.side ? 0 : far * 16);
+      const lurking = this.enemies.some(e => !e.removed && !(e.dying > 0) && side(e) === far &&
+        Math.hypot(e.x - d.x, e.y - 8 - d.y) <= G.range && (e.floats || this.lineOfSight(fx, fy, e.x, e.y - 8)));
+      if (!lurking || d.thumpT > 0) continue;
+      d.thumpT = G.every[0] + Math.random() * (G.every[1] - G.every[0]);
+      d.shake = G.shake;
+      Sound.play("doorThump", d);
+    }
+  },
+
   // ---- World API for enemy code (see CONTRACT.md) ----
   // True if nothing solid (wall, column, closed door, crate) lies between the points.
   // `ignore` (optional blocker) is not counted: use it when the target IS a crate/chest/barrel.
@@ -660,6 +681,7 @@ const Dungeon = {
     for (const fx of this.effects) fx.update(dt);
     for (const pk of this.pickups) pk.update(dt, this);
     Room.updateDoors(this.heroes);
+    this.updateDoorWarnings(dt);
 
     // Crates and chests react to melee, explosions, and anything that flies into them.
     for (const o of Room.blockerList()) {

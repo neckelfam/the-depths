@@ -45,8 +45,10 @@ const Room = (() => {
     for (const [c, r, side] of m.doors) addDoor(c, r, side);
     buildWalls();
   }
-  const doorStates = () => doors.map(d => d.open ? 1 : 0);
-  function setDoorStates(list) { doors.forEach((d, i) => { d.open = !!(list && list[i]); }); }
+  const doorStates = () => doors.map(d => d.open ? 1 : d.shake > 0 ? 2 : 0);      // 2: closed and rattling
+  function setDoorStates(list) { doors.forEach((d, i) => { d.open = !!list && list[i] === 1; d.shake = list && list[i] === 2 ? 1 : 0; }); }
+  // Sideways offset of a rattling door (px), for drawing.
+  const rattle = d => d.shake > 0 && !d.open ? (Math.floor(performance.now() / 45) % 2 ? 1 : -1) : 0;
 
   // ---- Closed doors block sight (used by lighting.js) ----
   const closedDoors = () => doors.filter(d => !d.open);
@@ -168,14 +170,14 @@ const Room = (() => {
   function drawDoors(ctx) {
     for (const d of doors) {
       if (d.side) drawSideDoor(ctx, d);
-      else Sprites.draw(ctx, d.open ? "arch_door_open" : "arch_door_closed", d.c * T + 16, (d.r + 1) * T);
+      else Sprites.draw(ctx, d.open ? "arch_door_open" : "arch_door_closed", d.c * T + 16 + rattle(d), (d.r + 1) * T);
     }
   }
 
   // Side doors seen from above: a wooden door edge-on in the wall gap.
   // Closed: a plank across the 2-tile gap. Open: swung against the wall.
   function drawSideDoor(ctx, d) {
-    const x = d.c * T, y = d.r * T;
+    const x = d.c * T + rattle(d), y = d.r * T;
     ctx.fillStyle = "#3a2a22";                       // stone posts at both ends
     ctx.fillRect(x + 4, y - 3, 8, 4); ctx.fillRect(x + 4, y + 31, 8, 4);
     if (!d.open) {

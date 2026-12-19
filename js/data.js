@@ -58,6 +58,9 @@ const GameData = {
   // nearest living teammate (solo: back to the start ladder).
   // Arrow plates: heroes take arrowHeroDamage (2 = 1 heart); enemies arrowDamage + level.
   // Screen shake in px: barrel blast, extra per chained barrel (up to max), fireballs; decay px/sec.
+  // Closed doors rattle when an enemy waits on the far side: range (px) from the door, seeing distance
+  // of the party (px), seconds between thumps [min, max], seconds each shake lasts.
+  doorWarn: { range: 48, hear: 160, every: [1.2, 2.4], shake: 0.35 },
   shake: { barrel: 3, chainAdd: 1, max: 6, fireball: 0.8, decay: 9 },
   // Conveyors (rolling logs): strips per random level from level `from` on, px/sec push.
   belts: { from: 3, count: [1, 3], length: [3, 6], speed: 40 },

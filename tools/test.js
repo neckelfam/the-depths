@@ -1210,6 +1210,24 @@ const steps = [
      Room.closedDoors().forEach(d => d.open = true); at(88, 90); Dungeon.draw();
      if (!Lighting.isExplored(8, 5) || !Lighting.isExplored(3, 2)) throw new Error("still dark after the doors opened");
    }`],
+  ["a door rattles and thumps while an enemy waits behind it", `{
+     Levels[998] = { torches: "none", map: [
+       "#################", "#.......#.......#", "#.......D.......#", "#..U....D.......#", "#.......#.......#", "#################"] };
+     Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     const d = Room.closedDoors()[0], heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); };
+     const run = s => { let shook = false; for (let i = 0; i < s * 60; i++) { Dungeon.heroes.forEach(h => { h.x = 72; h.y = 60; }); Dungeon.update(1 / 60); shook = shook || d.shake > 0; } return shook; };
+     const thumps = () => heard.filter(n => n === "doorThump").length;
+     try {
+       if (run(2) || thumps()) throw new Error("rattled with nothing behind it");
+       const e = Dungeon.makeEnemy("goblin", 168, 56); e.update = () => {}; Dungeon.enemies.push(e);     // 2.5 tiles beyond the door
+       if (!run(5) || thumps() < 2 || thumps() > 5) throw new Error("expected an occasional thump and shake, heard " + thumps() + " in 5 s");
+       if (!d.open) { d.shake = 0.3; if (Room.doorStates()[0] !== 2) throw new Error("the rattle is not in the network state");
+         Room.setDoorStates([2]); if (d.open || !(d.shake > 0)) throw new Error("a joined device would not rattle it"); Room.setDoorStates([0]); d.shake = 0; }
+       else throw new Error("the door opened");
+       Dungeon.draw(); heard.length = 0; e.x = 232; run(3); if (thumps()) throw new Error("thumped for an enemy far behind the door");
+       e.x = 104; run(3); if (thumps()) throw new Error("thumped for an enemy on the party's own side");
+     } finally { Sound.play = sp; }
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");
