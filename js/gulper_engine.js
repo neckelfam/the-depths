@@ -105,7 +105,7 @@ const GulperEngine = {
 
       // Swallow other enemies it touches (not bosses or wraiths); two Gulpers merge.
       for (const e of world.enemies) {
-        if (e === g || e.removed || e.dying > 0 || e.boss || e.floats || e.air || e.fall) continue;
+        if (e === g || e.removed || e.dying > 0 || e.boss || e.floats || e.rooted || e.untouchable || e.air || e.fall) continue;
         const other = e instanceof Gulper;
         if (other) { this.init(e); if (e.swelling > 0 || e.holding) continue; }
         if (!this.touching(g, e.x, e.y - 8 * (e.scale || 1) * 0.6, 5 * (e.scale || 1), world)) continue;

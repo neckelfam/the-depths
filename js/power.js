@@ -47,7 +47,7 @@ const Power = {
     const d = GameData.power.ranger;
     for (const e of world.enemies) {
       if (!(e.burnTicks > 0)) continue;
-      if (e.removed || e.dying > 0) { e.burnTicks = 0; e.burn = 0; continue; }
+      if (e.removed || e.dying > 0 || e.untouchable) { e.burnTicks = 0; e.burn = 0; continue; }
       if (e.fall) continue;
       e.burnTick -= dt;
       if (e.burnTick <= 0) {
@@ -75,7 +75,7 @@ const Power = {
     hero.use = 0.5;
     const dmg = hero.cls.damage * d.dmgMul * hero.dmgMult;
     const targets = world.enemies
-      .filter(e => !e.removed && !(e.dying > 0) && !e.fall && Math.hypot(e.x - cx, e.y - 8 - cy) <= d.radius && world.reaches({ x: cx, y: cy }, e.x, e.y - 8, e))
+      .filter(e => !e.removed && !(e.dying > 0) && !e.fall && !e.untouchable && Math.hypot(e.x - cx, e.y - 8 - cy) <= d.radius && world.reaches({ x: cx, y: cy }, e.x, e.y - 8, e))
       .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))
       .slice(0, d.targets);
     for (const e of targets) {

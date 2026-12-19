@@ -118,6 +118,8 @@ const Sound = (() => {
     vaultOpen: o => { noise(0.7, 0.2, 500, 120, "lowpass", 0, o); [392, 523, 659, 784].forEach((f, i) => tone(f, f, 0.25, 0.08, "triangle", 0.15 + i * 0.09, o)); },
     vaultTick: o => tone(1700, 1500, 0.035, 0.09, "square", 0, o),
     vaultClose: o => { tone(150, 45, 0.3, 0.35, "sine", 0, o); noise(0.25, 0.3, 900, 100, "lowpass", 0, o); },
+    heartbeat: o => { tone(62, 40, 0.14, 0.9, "sine", 0, o); noise(0.08, 0.2, 180, 60, "lowpass", 0, o); tone(55, 36, 0.16, 0.6, "sine", 0.22, o); },
+    reap:     o => { tone(520, 40, 1.1, 0.2, "sawtooth", 0, o); noise(1, 0.2, 2500, 100, "lowpass", 0, o); tone(65, 30, 0.9, 0.4, "sine", 0.1, o); },
     dust:     o => noise(0.12, 0.025, 900, 300, "lowpass", 0, o),
     windupIce: o => { [1568, 1976, 2349].forEach((f, i) => tone(f, f * 1.02, 0.22, 0.035, "sine", i * 0.1, o)); noise(0.4, 0.04, 5000, 8000, "highpass", 0, o); },
     iceCast:  o => { noise(0.4, 0.18, 6000, 2500, "bandpass", 0, o); tone(1800, 900, 0.3, 0.05, "sine", 0, o); },

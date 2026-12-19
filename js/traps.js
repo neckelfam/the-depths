@@ -34,7 +34,7 @@ const Traps = (() => {
   // Tile under an entity's feet.
   const tileOf = ent => [Math.floor(ent.x / T), Math.floor((ent.y - 3) / T)];
   const on = (ent, d) => { const [c, r] = tileOf(ent); return c === d.c && r === d.r; };
-  const grounded = ent => !ent.air && !(ent.z > 0) && !ent.fall && !ent.floats;
+  const grounded = ent => !ent.air && !(ent.z > 0) && !ent.fall && !ent.floats && !ent.rooted;     // rooted: worms and egg sacs
 
   // Trap door timeline (seconds since it was triggered): swings open, stays open,
   // swings shut, then resets (t = -1).

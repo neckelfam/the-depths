@@ -100,9 +100,9 @@ const Hazards = (() => {
       else if (!o.air && !(o.dizzy > 0) && !(o.blink > 0)) throwOff(o, h, p);
     }
     for (const e of world.enemies) {
-      if (e.removed || e.dying > 0 || !reachable(e) || !under(e, h, p, G.long) || !once(h, e, 0.8)) continue;
+      if (e.removed || e.dying > 0 || e.untouchable || !reachable(e) || !under(e, h, p, G.long) || !once(h, e, 0.8)) continue;
       if (h.kind === "axe") { world.hurtEnemy(e, G.damage + world.level, p.x, p.y - 8, "melee"); Sound.play(world.hurtSound(e), e); }
-      else if (!e.boss && !e.floats && !e.air && !(e.dizzy > 0)) throwOff(e, h, p);       // bosses and ghosts are not thrown
+      else if (!e.boss && !e.floats && !e.rooted && !e.air && !(e.dizzy > 0)) throwOff(e, h, p);       // bosses and ghosts are not thrown
     }
   }
 
@@ -140,7 +140,7 @@ const Hazards = (() => {
       o.ignite(G.heroBurn);
     }
     for (const e of world.enemies) {
-      if (e.removed || e.dying > 0 || !reachable(e) || !inFire(e, h, len) || h.hits.get(e) === p.n) continue;
+      if (e.removed || e.dying > 0 || e.untouchable || !reachable(e) || !inFire(e, h, len) || h.hits.get(e) === p.n) continue;
       h.hits.set(e, p.n);
       world.hurtEnemy(e, G.damage, h.x, h.y - 8, "arrow", true);
       if (!(e.dying > 0)) Power.ignite(e);

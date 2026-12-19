@@ -1346,6 +1346,33 @@ const steps = [
      for (let n = 0; n < 15; n++) { Dungeon.level = 1; Dungeon.nextLevel(); if (Room.vaultDoor()) throw new Error("a vault before level 3"); }
      delete globalThis.__trap; delete globalThis.__hold;
    }`],
+  ["phantom (Z): unkillable, drifts through walls, kills on touch, shows through fog, heartbeat", `{
+     globalThis.__mon = (map, n = 1) => { Game.players = [["kb1", "knight_m"], ["kb2", "elf_f"]].slice(0, n).map(([device, look]) => ({ device, look, cls: "warrior", ready: true })); setScene(Dungeon);
+       Levels[998] = { torches: "none", map }; Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998];
+       Dungeon.pickups = []; Dungeon.heroes.forEach(h => { h.hp = h.maxHp = 40; h.res = 0; h.inv = 0; h.dead = false; h.blink = 0; }); return Dungeon.enemies; };
+     globalThis.__run = (s, x, y) => { for (let i = 0; i < s * 60; i++) { if (x !== undefined) Dungeon.heroes.forEach(h => { h.x = x; h.y = y; }); Dungeon.update(1 / 60); } };
+     const [p] = __mon(["###############", "#U....#.......#", "#.....#.....Z.#", "#.....#.......#", "###############"]);
+     if (!(p instanceof Phantom) || !p.floats || !p.ghost || !p.untouchable) throw new Error("Z did not make a phantom");
+     if (GameData.enemies.phantom.speed > GameData.classes.warrior.speed * 0.4) throw new Error("too fast");
+     if (Dungeon.foes().length !== 0 || Dungeon.startEnemies !== 0) throw new Error("the phantom counts as an enemy to beat");
+     const heard = [], sp = Sound.play; Sound.play = (n, a, v) => { heard.push([n, v]); return sp(n, a, v); };
+     try {
+       const x0 = p.x; __run(3, 40, 44); if (!(p.x < x0 - 60 && p.x > x0 - 90)) throw new Error("should drift slowly toward the hero, through the wall: " + x0 + " -> " + p.x);
+       Dungeon.hurtEnemy(p, 999, p.x - 5, p.y); p.hurt(999, 0, 0); Dungeon.attacks.push({ x: p.x, y: p.y - 8, r: 30, dmg: 99 }); Dungeon.resolveHits();
+       if (p.dying > 0 || p.removed) throw new Error("the phantom was hurt");
+       const before = heard.filter(h => h[0] === "heartbeat").map(h => h[1]);
+       const h = Dungeon.heroes[0]; h.buffs.shield = 99; __run(6, 40, 44); if (h.dead) throw new Error("Stone Skin should protect");
+       const after = heard.filter(h => h[0] === "heartbeat").map(h => h[1]); if (!before.length || !(after[after.length - 1] > before[0])) throw new Error("heartbeat should grow louder: " + after);
+       h.buffs.shield = 0; h.blink = 1; __run(0.2, 40, 44); if (h.dead) throw new Error("the trap-door blink should protect");
+       h.blink = 0; h.inv = 1; h.res = 5; __run(0.1, 40, 44); if (!h.dead || h.hp !== 0 || !heard.some(n => n[0] === "reap")) throw new Error("the touch should kill at once");
+     } finally { Sound.play = sp; }
+     __mon(["#########", "#U.....Z#", "#########"]); const drawn = []; const fog = Lighting.drawFog; let fogged = false; Lighting.drawFog = (...a) => { fogged = true; return fog(...a); };
+     const q = Dungeon.enemies[0], qd = q.draw; q.draw = c => drawn.push(fogged); try { Dungeon.draw(); } finally { Lighting.drawFog = fog; } if (drawn.join() !== "true") throw new Error("phantom not drawn over the fog: " + drawn);
+     const s = JSON.parse(JSON.stringify(NetState.snapshot())); NetState.applyWorld(Object.assign(s, { at: 0 }), d => d); if (!Dungeon.enemies[0].ghost || !(Dungeon.enemies[0] instanceof Phantom)) throw new Error("phantom not synced");
+     for (let n = 0; n < 12; n++) { Dungeon.level = 6 + (n % 2) * 6; Dungeon.nextLevel(); const g = Dungeon.enemies.filter(e => e.ghost); if (g.length !== 1) throw new Error(g.length + " phantoms on level " + Dungeon.level);
+       if (Math.hypot(g[0].x - Dungeon.startPos.x, g[0].y - Dungeon.startPos.y) < 160) throw new Error("phantom starts next to the party"); }
+     for (let n = 0; n < 6; n++) { Dungeon.level = 5; Dungeon.nextLevel(); if (Dungeon.enemies.some(e => e.ghost)) throw new Error("a phantom before level 7"); }
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

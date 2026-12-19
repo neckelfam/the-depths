@@ -43,6 +43,13 @@ class Hero {
     this.inv = 1.0;
     this.lose(dmg);
   }
+  // The phantom's touch: kills at once, through armor and hurt invulnerability. Stone Skin and the
+  // trap-door blink protect.
+  reap() {
+    if (this.dead || this.fall || this.swallowed || this.buffs.shield > 0 || this.blink > 0) return;
+    Sound.play("reap", this);
+    this.lose(this.hp);
+  }
   // Health lost (after armor): a hurt or death sound and rumble.
   lose(dmg) {
     this.hp = Math.max(0, this.hp - dmg);
@@ -233,7 +240,7 @@ class Hero {
     const range = this.cls.attack === "melee" ? 40 : 200;
     let best = null, bd = range;
     for (const e of world.enemies || []) {
-      if (e.removed || e.dying > 0) continue;
+      if (e.removed || e.dying > 0 || e.untouchable) continue;
       if (!e.floats && !world.lineOfSight(this.x, this.y - 8, e.x, e.y - 8)) continue;   // behind a wall: not a target
       const d = Math.hypot(e.x - this.x, e.y - this.y);
       if (d < bd) { bd = d; best = e; }

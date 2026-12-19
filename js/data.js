@@ -83,6 +83,8 @@ const GameData = {
   // open: seconds the door stays open; nudge: seconds the camera leans toward it. Loot: a gold bag of
   // bag + bagPerLevel * level, `coins` coins and 2 health potions.
   vault: { from: 3, chance: 0.34, twinChance: 0.5, open: 15, nudge: 1.6, bag: 70, bagPerLevel: 8, coins: 7 },
+  // Phantom: from level `from`; reach: touch distance; hear: the heartbeat starts this far away (px).
+  phantom: { from: 7, reach: 11, hear: 240 },
   // Splitter slime sizes 0 (big) -> 1 (medium) -> 2 (small): draw scale and bite damage.
   // Each split: hpMul of the parent's full HP, speedMul times the parent's speed.
   slime: { scale: [1.5, 1, 0.6], damage: [3, 2, 1], hpMul: 0.5, speedMul: 1.25 },
@@ -118,6 +120,9 @@ const GameData = {
     // Drifts through walls (floats), drawn only inside light (lightOnly), teleports behind a hero.
     // halfFrom: damage types that only do half (sword = melee, arrows); magic and explosions are full.
     wraith:      { sprite: "wraith",      hp: 9, speed: 40, damage: 2, sight: 200, ai: "wraith", floats: true, lightOnly: true, halfFrom: ["melee", "arrow"] },
+    // Unkillable ghost (class Phantom, js/phantom.js): drifts through walls, its touch kills. One per level from
+    // GameData.phantom.from. ghost: always visible (drawn over the fog) and not counted as an enemy to beat.
+    phantom:     { sprite: "phantom",     hp: 1, speed: 25, damage: 0, sight: 0, ai: "phantom", floats: true, ghost: true },
     // Slow blob that swallows other enemies (grows, class Gulper js/gulper.js; engine: js/gulper_engine.js).
     gulper:      { sprite: "gulper",      hp: 5, speed: 30, damage: 0, sight: 220, ai: "gulper" },
     // Hides as a treasure chest (engine) until a hero comes close; then hops and bites.

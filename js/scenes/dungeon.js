@@ -99,9 +99,35 @@ const Dungeon = {
 
     this.resetLevelState(st);
     this.enemies = typeof Enemy === "undefined" ? [] : spawns.map(sp => this.spawnEnemy(sp.x * 16 + 8, sp.y * 16 + 14));
-    this.startEnemies = this.enemies.length;
+    this.startEnemies = this.foes().length;
+    this.placePhantom(rows, st);
     Sound.level({ boss: !!this.boss });             // new explore track; boss levels get the heaviest battle track
     this.updateCamera();
+  },
+
+  // Enemies that count toward clearing the level (not the unkillable phantom).
+  foes() { return this.enemies.filter(e => !e.ghost); },
+
+  // One phantom per level from GameData.phantom.from, starting in the far part of the map.
+  placePhantom(rows, st) {
+    if (this.level < GameData.phantom.from || typeof Phantom === "undefined") return;
+    const floor = [];
+    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== "#") floor.push({ x, y, d: Math.hypot(x - st.x, y - st.y) }); }));
+    const far = Math.max(...floor.map(t => t.d)), spots = floor.filter(t => t.d >= far * 0.7);
+    const t = spots[Math.floor(Math.random() * spots.length)];
+    this.enemies.push(this.spawnEnemy(t.x * 16 + 8, t.y * 16 + 14, "phantom"));
+  },
+
+  // A heartbeat that gets louder and faster as a phantom closes in on the party.
+  updateHeartbeat(dt) {
+    let near = Infinity;
+    for (const e of this.enemies) if (e.ghost) for (const h of this.heroes) if (!h.dead) near = Math.min(near, Math.hypot(e.x - h.x, e.y - h.y));
+    this.beatT = Math.max(0, (this.beatT || 0) - dt);
+    const hear = GameData.phantom.hear;
+    if (near >= hear || this.beatT > 0) return;
+    const k = 1 - near / hear;                    // 0 far .. 1 touching
+    this.beatT = 1.25 - 0.8 * k;
+    Sound.play("heartbeat", undefined, 0.15 + 0.85 * k);
   },
 
   placeDoors(st, ex) {
@@ -343,7 +369,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOIMGWJV".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIMGWJVZ".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -371,6 +397,7 @@ const Dungeon = {
     if (typeof Enemy !== "undefined") {
       for (const m of marks) {
         if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
+        if (m.ch === "Z") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "phantom"));
         if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
         if (m.ch === "G") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "powder_goblin"));
         if (m.ch === "W") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "wraith"));
@@ -392,7 +419,7 @@ const Dungeon = {
       this.stairs = ex ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
     }
     this.levelName = L.name || "";
-    this.startEnemies = this.enemies.length;
+    this.startEnemies = this.foes().length;
     Sound.level({ boss: !!this.boss });             // new explore track; boss levels get the heaviest battle track
     this.updateCamera();
   },
@@ -480,7 +507,7 @@ const Dungeon = {
   // Melee: hit if inside the attack circle, or touching the attacker's body.
   resolveHits() {
     for (const e of this.enemies) {
-      if (typeof e.hurt !== "function" || e.removed || e.dying > 0) continue;
+      if (typeof e.hurt !== "function" || e.removed || e.dying > 0 || e.untouchable) continue;
       const big = e.boss ? 10 : 0, bx = e.x, by = e.y - 8 - big;
       for (const a of this.attacks) {
         if (a.heroesOnly) continue;
@@ -527,7 +554,7 @@ const Dungeon = {
     for (const h of this.heroes) if (!h.dead && !h.fall) throwIt(h);
     for (const e of this.enemies) {
       if (e.removed || e.dying > 0 || e.fall) continue;
-      if (e.floats) continue;                       // ghosts are not thrown
+      if (e.floats || e.rooted) continue;           // ghosts are not thrown, nor what is dug in
       if (!e.boss) throwIt(e);
       else if (Math.hypot(e.x - a.x, e.y - 18 - a.y) < reach + 10 && this.reaches(a, e.x, e.y - 8, e)) e.dizzy = Math.max(e.dizzy || 0, B.bossDizzy);
     }
@@ -621,7 +648,7 @@ const Dungeon = {
         }
       }
       if (!p.dead && p.hurtsEnemies) {
-        const e = this.enemies.find(e => !e.removed && !(e.dying > 0) && hits(e, p, e.boss ? 18 : 9));
+        const e = this.enemies.find(e => !e.removed && !(e.dying > 0) && !e.untouchable && hits(e, p, e.boss ? 18 : 9));
         if (e) {
           p.dead = true;
           const l = Math.hypot(p.vx, p.vy) || 1;
@@ -644,13 +671,14 @@ const Dungeon = {
   // Explosions kill a splitter slime outright, and it does not split.
   // noKnock: damage without pushing the enemy (the first spin of the Whirlwind).
   hurtEnemy(e, dmg, fx, fy, type = "melee", noKnock = false) {
+    if (e.untouchable) return;
     const x = e.x, y = e.y, G = GameData.enemies[e.type] || {};
     if (G.halfFrom && G.halfFrom.includes(type)) dmg *= 0.5;
     e.lastHit = type;
     if (G.ai === "slime" && type === "explosion") dmg = Math.max(dmg, e.hp);
     e.hurt(dmg, fx, fy);
     if (e.boss) { e.x = x; e.y = y; e.stun = 0; }
-    else if (noKnock) { e.x = x; e.y = y; }
+    else if (noKnock || e.rooted) { e.x = x; e.y = y; }
   },
 
   score() { return Scores.compute(this.level, this.run); },
@@ -729,13 +757,17 @@ const Dungeon = {
     const classes = {
       caster: typeof Caster !== "undefined" && Caster, slime: typeof Slime !== "undefined" && Slime,
       mimic: typeof Mimic !== "undefined" && Mimic, bomber: typeof Bomber !== "undefined" && Bomber,
-      wraith: typeof Wraith !== "undefined" && Wraith, gulper: typeof Gulper !== "undefined" && Gulper
+      wraith: typeof Wraith !== "undefined" && Wraith, gulper: typeof Gulper !== "undefined" && Gulper,
+      phantom: typeof Phantom !== "undefined" && Phantom
     };
     const cls = classes[GameData.enemies[type].ai] || Enemy;
     const e = new cls(type, x, y);
     e.type = type; e.fullHp = e.hp;
     const G = GameData.enemies[type];
     e.floats = !!G.floats; e.lightOnly = !!G.lightOnly;     // wraith: ignores walls and traps, drawn only in light
+    e.ghost = !!G.ghost; e.rooted = !!G.rooted;              // phantom: see GameData; rooted: never moved
+    if (G.ghost) e.untouchable = true;
+    if (G.scale) e.scale = G.scale;
     return e;
   },
 
@@ -776,6 +808,7 @@ const Dungeon = {
     this.resolveHits();
     Power.burnUpdate(this, dt);
     this.updateBoss(dt);
+    this.updateHeartbeat(dt);
     for (const a of this.attacks) {
       if (!a.hurtsHeroes) continue;
       for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4 && this.reaches(a, h.x, h.y - 8, h)) h.hurt(a.heroDmg || GameData.barrel.heroDamage);
@@ -845,7 +878,7 @@ const Dungeon = {
       if (near.length === alive.length) { this.finishLevel(); return; }
     }
     // Defeating every enemy also clears the level (after a short celebration).
-    if (this.startEnemies > 0 && this.enemies.length === 0) {
+    if (this.startEnemies > 0 && this.foes().length === 0) {
       if (this.clearTimer === 0) Sound.play("cleared");
       this.clearTimer += dt;
       if (this.clearTimer > 2) this.finishLevel();
@@ -906,7 +939,7 @@ const Dungeon = {
     Room.drawFloor(ctx);
     Traps.draw(ctx);
     Room.drawWalls(ctx, this.time);
-    const ents = [...Room.props(), ...this.pickups, ...this.enemies, ...this.heroes, ...this.bombs, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects, ...Traps.sprites()]
+    const ents = [...Room.props(), ...this.pickups, ...this.enemies.filter(e => !e.ghost), ...this.heroes, ...this.bombs, ...this.projectiles, ...this.hostile, ...this.explosions, ...this.effects, ...Traps.sprites()]
       .sort((a, b) => a.y - b.y);
     const lit = ents.some(e => e.lightOnly) ? this.lightCircles() : null;
     for (const e of ents) {
@@ -926,6 +959,11 @@ const Dungeon = {
     // Fog of war over everything: unexplored floor, walls and void are the same
     // black, with a soft round edge around what has been revealed.
     Lighting.drawFog(ctx, Math.round(this.camX), Math.round(this.camY), W, H);
+    // Phantoms show through darkness and fog, so players see them coming.
+    ctx.save();
+    ctx.translate(-Math.round(this.camX), -Math.round(this.camY));
+    for (const e of this.enemies) if (e.ghost) e.draw(ctx);
+    ctx.restore();
     if (this.flash > 0) { ctx.fillStyle = `rgba(225,235,255,${Math.min(1, this.flash) * 0.6})`; ctx.fillRect(0, 0, W, H); }   // lightning
     this.drawHud();
     if (this.shop) Shop.draw(this);
@@ -1068,7 +1106,7 @@ const Dungeon = {
       ctx.fillStyle = "#c0262b"; ctx.fillRect(bx, 28, Math.round(bw * Math.max(0, b.hp / b.maxHp)), 4);
     }
     if (this.clearTimer > 0) text(this.exitMode === "boss" ? "The boss is defeated!" : "All enemies defeated!", W / 2, H / 2 - 30, "#5ee07a", 14);
-    else if (this.exitMode !== "boss" && this.startEnemies > 0) text(this.enemies.length + " enemies left", W / 2, 22, "#8c7d94", 7);
+    else if (this.exitMode !== "boss" && this.startEnemies > 0) text(this.foes().length + " enemies left", W / 2, 22, "#8c7d94", 7);
     if (this.over > 0) {
       ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(0, 0, W, H);
       if (this.won) text("You conquered all " + GameData.maxLevel + " levels!", W / 2, H / 2, "#ffd23f", 14);
