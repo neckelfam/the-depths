@@ -7,6 +7,8 @@
 //   K  crate         B  barrel       T  treasure chest    F  brazier (fire)
 //   R  trap door (red floor tile: hero reappears by a teammate or at the start, enemies die)
 //   Y  arrow plate (yellow floor tile: fires an arrow along its row or column)
+//   P  blue pressure plate: opens the vault door for 15 s (2 plates on a level: two heroes must hold both)
+//   V  vault door (pairs across a 2-wide gap, like D; only the plates open it)
 //   > < ^ v  conveyor (rolling logs) pushing right / left / up / down
 //   A  swinging axe (swings across the corridor; 1 heart)
 //   L  swinging log (across a room or corridor; throws you, 1 s stun, no damage)

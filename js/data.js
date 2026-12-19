@@ -78,6 +78,10 @@ const GameData = {
              // Flamethrower: length in tiles, smoke warning then fire at the end of each period; contact
              // damage (heroes: half hearts), then the Fire Arrow's burn (GameData.power.ranger).
              flame: { length: 4, period: 3.5, warn: 0.5, fire: 1, heroDamage: 1, damage: 2 } },
+  // Team vault: from level `from`, on `chance` of levels; twinChance: two plates instead of one.
+  // open: seconds the door stays open; nudge: seconds the camera leans toward it. Loot: a gold bag of
+  // bag + bagPerLevel * level, `coins` coins and 2 health potions.
+  vault: { from: 3, chance: 0.34, twinChance: 0.5, open: 15, nudge: 1.6, bag: 70, bagPerLevel: 8, coins: 7 },
   // Splitter slime sizes 0 (big) -> 1 (medium) -> 2 (small): draw scale and bite damage.
   // Each split: hpMul of the parent's full HP, speedMul times the parent's speed.
   slime: { scale: [1.5, 1, 0.6], damage: [3, 2, 1], hpMul: 0.5, speedMul: 1.25 },

@@ -36,13 +36,13 @@ const Room = (() => {
 
   // Network play: the map as data (without blockers, which change during a level) and back.
   function exportMap() {
-    return { rows: grid.map(r => r.join("")), floor, torches, doors: doors.map(d => [d.c, d.r, d.side]) };
+    return { rows: grid.map(r => r.join("")), floor, torches, doors: doors.map(d => [d.c, d.r, d.side, d.vault]) };
   }
   function importMap(m) {
     grid = m.rows.map(r => r.split(""));
     floor = m.floor; torches = m.torches; blockers = new Map(); doors = []; loads++;
     buildColumns();
-    for (const [c, r, side] of m.doors) addDoor(c, r, side);
+    for (const [c, r, side, vault] of m.doors) addDoor(c, r, side, vault);
     buildWalls();
   }
   const doorStates = () => doors.map(d => d.open ? 1 : d.shake > 0 ? 2 : 0);      // 2: closed and rattling
@@ -118,14 +118,17 @@ const Room = (() => {
     }
     return spots;
   }
-  function addDoor(c, r, side) {
+  // vault: a locked door that only the pressure plates open (traps.js), tinted blue like them.
+  function addDoor(c, r, side, vault = false) {
     doors.push(side
       ? { c, r, side, open: false, cells: [[c, r], [c, r + 1]], x: c * T + 8, y: r * T + 16 }
       : { c, r, side, open: false, cells: [[c, r], [c + 1, r]], x: c * T + 16, y: r * T + 8 });
+    doors[doors.length - 1].vault = !!vault;
   }
+  const vaultDoor = () => doors.find(d => d.vault) || null;
   function updateDoors(heroes) {
     for (const d of doors) {
-      if (!d.open && heroes.some(h => !h.dead && Math.hypot(h.x - d.x, h.y - d.y) < 28)) {
+      if (!d.open && !d.vault && heroes.some(h => !h.dead && Math.hypot(h.x - d.x, h.y - d.y) < 28)) {
         d.open = true;
         if (typeof Sound !== "undefined") Sound.play("door", d);
       }
@@ -134,8 +137,17 @@ const Room = (() => {
   function drawDoors(ctx) {
     for (const d of doors) {
       if (d.side) drawSideDoor(ctx, d);
-      else Sprites.draw(ctx, d.open ? "arch_door_open" : "arch_door_closed", d.c * T + 16 + rattle(d), (d.r + 1) * T);
+      else Sprites.draw(ctx, d.open ? "arch_door_open" : "arch_door_closed", d.c * T + 16 + rattle(d), (d.r + 1) * T, d.vault && !d.open ? { tint: "rgba(60,130,255,0.5)" } : {});
+      if (d.vault && !d.open) drawLock(ctx, d.x + rattle(d), d.side ? d.y : d.y - 8);
     }
+  }
+
+  // The blue padlock on a vault door.
+  function drawLock(ctx, x, y) {
+    ctx.fillStyle = "#0c1838"; ctx.fillRect(x - 4, y - 5, 8, 10);
+    ctx.fillStyle = "#b8c8d8"; ctx.fillRect(x - 2, y - 4, 4, 1); ctx.fillRect(x - 2, y - 3, 1, 3); ctx.fillRect(x + 1, y - 3, 1, 3);
+    ctx.fillStyle = "#3f8cff"; ctx.fillRect(x - 3, y - 1, 6, 5);
+    ctx.fillStyle = "#d8ecff"; ctx.fillRect(x - 1, y, 2, 2);
   }
 
   // Side doors seen from above: a wooden door edge-on in the wall gap.
@@ -263,7 +275,7 @@ const Room = (() => {
     width: () => (grid[0] || []).length, height: () => grid.length,
     props: () => props.concat(blockerList()), torches: () => torches,
     addBlocker, blockerAt, removeBlocker, blockerList,
-    findDoorSpots, addDoor, updateDoors, closedDoors, blocksSight, isVoid, sightStamp,
+    findDoorSpots, addDoor, updateDoors, vaultDoor, closedDoors, blocksSight, isVoid, sightStamp,
     export: exportMap, import: importMap, doorStates, setDoorStates
   };
 })();

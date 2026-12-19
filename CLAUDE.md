@@ -123,6 +123,8 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
 
 ## Key design rules
 - A closed door shakes and thumps when an enemy waits on its far side (`Dungeon.updateDoorWarnings`, `GameData.doorWarn`).
+- Team vault: `Dungeon.placeVault` digs a room into solid rock (door `V`, plates `P`); `Traps.updateVault` opens it and
+  never shuts anyone in. `?vault=1|2` forces one on every random level. Vault doors ignore proximity.
 - Fog and light follow line of sight: they stop at walls and closed doors (`Sight`, `Room.blocksSight`; columns and
   crates don't block). Every `Lighting.add` / `reveal` takes an origin on the floor (ox, oy) for sources drawn high up.
 - Coordinates: pixels, 16x16 tiles, 480x272 screen scaled up. Entity (x, y) is the

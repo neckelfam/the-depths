@@ -88,11 +88,14 @@ const Dungeon = {
     this.placeTraps(rows, dist, st, ex, spawns);
     this.placeHazards(rows, dist, st, ex);
     this.placeBelts(rows, dist, st, ex);
+    const vault = this.placeVault(rows, dist, st, ex);
     Room.load(rows);
     Lighting.reset(Room.width(), Room.height());
     this.stairs = ex ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
+    if (vault) Room.addDoor(vault.door.c, vault.door.r, vault.door.side, true);
     this.placeDoors(st, ex);
     this.placeCrates(rows, dist, st, ex, spawns);
+    if (vault) this.makeBlocker("chest", vault.chest.x, vault.chest.y).vault = true;
 
     this.resetLevelState(st);
     this.enemies = typeof Enemy === "undefined" ? [] : spawns.map(sp => this.spawnEnemy(sp.x * 16 + 8, sp.y * 16 + 14));
@@ -103,10 +106,87 @@ const Dungeon = {
 
   placeDoors(st, ex) {
     const far = (s, p) => !p || Math.hypot(s.c - p.x, s.r - p.y) > 3;
-    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYALH<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
-    const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex) && !trapNear(s)).sort(() => Math.random() - 0.5);
+    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYALHP<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
+    const vault = Room.vaultDoor(), clear = s => !vault || Math.hypot(s.c - vault.c, s.r - vault.r) > 6;
+    const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex) && !trapNear(s) && clear(s)).sort(() => Math.random() - 0.5);
     for (const s of spots.slice(0, 5)) Room.addDoor(s.c, s.r, s.side);
   },
+
+  // Test shortcut: ?vault=1 (one plate) or ?vault=2 (twin plates) puts a vault on every level.
+  vaultWanted() {
+    const m = typeof location !== "undefined" && /[?&]vault=([12])/.exec(location.search || ""), V = GameData.vault;
+    if (m) return Number(m[1]);
+    if (this.level < V.from || Math.random() >= V.chance) return 0;
+    return Math.random() < V.twinChance ? 2 : 1;
+  },
+
+  // The team vault: a small room dug into solid rock, joined to the level by a short 2-wide passage
+  // with a locked door (V), a chest inside, and one or two blue plates (P) far from it.
+  // Returns { door: {c, r, side}, chest: {x, y} } and marks the plates in rows, or null.
+  placeVault(rows, dist, st, ex, plates = this.vaultWanted()) {
+    if (!plates) return null;
+    const h = rows.length, w = rows[0].length;
+    const rock = (x, y) => y >= 1 && y < h - 1 && x >= 1 && x < w - 1 && rows[y][x] === "#";
+    const solid = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!rock(x, y)) return false; return true; };
+    const reachable = (x, y) => dist[y] && dist[y][x] > 0 && rows[y][x] === ".";
+    const W = 5, H = 3, spots = [];                              // vault floor size
+    // A passage from the door (cells a, b) straight out until both lanes reach the level's floor.
+    const passage = (a, b, dx, dy) => {
+      const tiles = [];
+      for (let k = 1; k <= 8; k++) {
+        const p = [a[0] + dx * k, a[1] + dy * k], q = [b[0] + dx * k, b[1] + dy * k];
+        if (reachable(...p) && reachable(...q)) return k > 1 ? tiles : null;
+        const side = [[p[0] - (b[0] - a[0]), p[1] - (b[1] - a[1])], [q[0] + (b[0] - a[0]), q[1] + (b[1] - a[1])]];
+        if (!rock(...p) || !rock(...q) || !side.every(s => rock(...s))) return null;
+        tiles.push(p, q);
+      }
+      return null;
+    };
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      // Vault below the door (passage from the north): door on row y, floor rows y+1..y+H.
+      if (solid(x - 1, y, x + W, y + H + 1)) {
+        const c = x + 1, tiles = passage([c, y], [c + 1, y], 0, -1);
+        if (tiles) spots.push({ door: { c, r: y, side: false }, box: [x, y + 1], tiles });
+      }
+      // Vault left or right of the door (side door).
+      for (const way of [1, -1]) {                               // 1: the vault is to the left of the door
+        const dc = way > 0 ? x + W : x - 1;
+        if (!solid(Math.min(dc, x - 1), y - 1, Math.max(dc, x + W), y + H)) continue;
+        const tiles = passage([dc, y], [dc, y + 1], way, 0);
+        if (tiles) spots.push({ door: { c: dc, r: y, side: true }, box: [x, y], tiles });
+      }
+    }
+    // Try spots until one has room for its plates.
+    const floor = [];
+    rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === "." && dist[y][x] > 0 && !this.trapTiles.has(x + "," + y) && Math.hypot(x - st.x, y - st.y) >= 3 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3) &&
+          [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => !"RY".includes(rows[y + dy][x + dx])))) floor.push({ x, y });
+    }));
+    const shuffle = list => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+    for (const s of shuffle(spots).slice(0, 20)) {
+      const picked = [];
+      for (const p of shuffle(floor.slice())) {
+        if (picked.length >= plates) break;
+        if (Math.hypot(p.x - s.door.c, p.y - s.door.r) < 10 || picked.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 14)) continue;
+        picked.push(p);
+      }
+      if (picked.length < plates) continue;
+      const put = (x, y, ch) => { rows[y] = rows[y].slice(0, x) + ch + rows[y].slice(x + 1); };
+      const [bx, by] = s.box;
+      for (let y = by; y < by + H; y++) for (let x = bx; x < bx + W; x++) put(x, y, ".");
+      for (const [c, r] of s.tiles) put(c, r, ".");
+      put(s.door.c, s.door.r, ".");
+      put(s.door.side ? s.door.c : s.door.c + 1, s.door.side ? s.door.r + 1 : s.door.r, ".");
+      for (const p of picked) put(p.x, p.y, "P");
+      // The chest sits away from the door.
+      const chest = s.door.side ? { x: s.door.c > bx ? bx + 1 : bx + W - 2, y: by + 1 } : { x: bx + 2, y: by + H - 1 };
+      return { door: s.door, chest };
+    }
+    return null;
+  },
+
+  // The camera leans toward (x, y) for a moment (the vault opening).
+  lookAt(x, y) { this.nudge = { x, y, t: 0 }; },
 
   // Floor traps go on reachable floor away from the ladder, the stairs and enemy
   // spawns, never where the way is only 1 tile wide, and never next to each other
@@ -263,7 +343,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOIMGWJ".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIMGWJV".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -275,13 +355,13 @@ const Dungeon = {
     this.stairs = ex && this.exitMode !== "boss" ? { x: ex.x * 16 + 8, y: ex.y * 16 + 12, c: ex.x, r: ex.y } : null;
 
     const KIND = { K: "crate", B: "barrel", T: "chest", F: "brazier", M: "mimic" };
-    const doorAt = new Set(marks.filter(m => m.ch === "D").map(m => m.x + "," + m.y)), used = new Set();
+    const doorAt = new Set(marks.filter(m => "DV".includes(m.ch)).map(m => m.ch + m.x + "," + m.y)), used = new Set();
     for (const m of marks) {
       if (KIND[m.ch]) this.makeBlocker(KIND[m.ch], m.x, m.y);
-      if (m.ch === "D" && !used.has(m.x + "," + m.y)) {
-        const right = doorAt.has((m.x + 1) + "," + m.y), down = doorAt.has(m.x + "," + (m.y + 1));
-        if (right) { Room.addDoor(m.x, m.y, false); used.add((m.x + 1) + "," + m.y); }
-        else if (down) { Room.addDoor(m.x, m.y, true); used.add(m.x + "," + (m.y + 1)); }
+      if ("DV".includes(m.ch) && !used.has(m.x + "," + m.y)) {
+        const right = doorAt.has(m.ch + (m.x + 1) + "," + m.y), down = doorAt.has(m.ch + m.x + "," + (m.y + 1));
+        if (right) { Room.addDoor(m.x, m.y, false, m.ch === "V"); used.add((m.x + 1) + "," + m.y); }
+        else if (down) { Room.addDoor(m.x, m.y, true, m.ch === "V"); used.add(m.x + "," + (m.y + 1)); }
       }
     }
 
@@ -333,7 +413,7 @@ const Dungeon = {
     });
     this.projectiles = []; this.hostile = []; this.attacks = []; this.explosions = []; this.bombs = []; this.effects = []; this.pickups = [];
     this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
-    this.summonT = 6; this.battleTimer = 0; this.shakeAmp = 0; this.flash = 0;
+    this.summonT = 6; this.battleTimer = 0; this.shakeAmp = 0; this.flash = 0; this.nudge = null;
   },
 
   // Called when an attack, arrow, or explosion hits a blocker.
@@ -388,8 +468,10 @@ const Dungeon = {
       o.opened -= dt;
       if (o.opened <= 0) {
         o.opened = 0; o.done = true;
-        this.pickups.push(new Pickup("bag", o.x, o.y + 10, 20 + this.level * 3));
-        for (let i = 0; i < 3; i++) this.pickups.push(new Pickup("gold", o.x + (i - 1) * 10, o.y + 14, 2 + this.level));
+        const V = o.vault ? GameData.vault : null, coins = V ? V.coins : 3;    // vault chests pay much better
+        this.pickups.push(new Pickup("bag", o.x, o.y + 10, V ? V.bag + this.level * V.bagPerLevel : 20 + this.level * 3));
+        for (let i = 0; i < coins; i++) this.pickups.push(new Pickup("gold", o.x + (i - (coins - 1) / 2) * 9, o.y + 14, 2 + this.level));
+        if (V) for (const dx of [-14, 14]) this.pickups.push(new Pickup("health", o.x + dx, o.y + 6, 2));
       }
     }
   },
@@ -678,6 +760,7 @@ const Dungeon = {
     if (this.shop) { Shop.update(this); return; }
 
     this.time += dt;
+    if (this.nudge) this.nudge.t += dt;
     this.shakeAmp = Math.max(0, (this.shakeAmp || 0) - GameData.shake.decay * dt);
     this.flash = Math.max(0, (this.flash || 0) - dt * 3.5);
     // Battle music when any enemy is close to a living hero.
@@ -787,6 +870,12 @@ const Dungeon = {
       const nx = Math.max(this.camX + 8, Math.min(this.camX + W - 8, h.x));
       const ny = Math.max(this.camY + 30, Math.min(this.camY + H - 2, h.y));
       if ((nx !== h.x || ny !== h.y) && !Room.boxBlocked(nx, ny, 10, 6)) { h.x = nx; h.y = ny; }
+    }
+    // The lean toward the vault comes after keeping heroes on screen, so it never drags them along.
+    const n = this.nudge;
+    if (n && n.t < GameData.vault.nudge) {
+      const k = Math.sin(n.t / GameData.vault.nudge * Math.PI), lean = d => Math.max(-48, Math.min(48, d)) * k;
+      this.camX += lean(n.x - (this.camX + W / 2)); this.camY += lean(n.y - (this.camY + H / 2));
     }
   },
 
@@ -915,6 +1004,9 @@ const Dungeon = {
     for (const b of Room.blockerList("brazier")) {
       if (Lighting.isExplored(b.c, b.r)) Lighting.add(b.x, b.y - 14, 75 * flick(b.seed), true, 0.9);
     }
+    // An open vault glows blue, so it can be seen from afar.
+    const vault = Room.vaultDoor();
+    if (vault && vault.open) { Lighting.add(vault.x, vault.y, 46 * flick(3), "cold", 0.8); Lighting.reveal(vault.x, vault.y, 40); }
     // The exit glows once someone has seen it.
     if (this.stairs && Lighting.isExplored(this.stairs.c, this.stairs.r)) {
       Lighting.add(this.stairs.x, this.stairs.y - 6, 40 * flick(7), false, 0.8);

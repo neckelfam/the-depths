@@ -1307,6 +1307,45 @@ const steps = [
      let seen = 0; for (let n = 0; n < 20; n++) { Dungeon.level = 3; Dungeon.nextLevel(); seen += Traps.list().filter(t => t.kind === "flame").length; }
      if (seen < 10) throw new Error("too few flamethrowers on random levels: " + seen);
    }`],
+  ["team vault: plates open it for 15 s, twin plates need two heroes (one when solo), loot, safety, sync", `{
+     const MAP = ["##############", "#U...........#", "#.P....P.....#", "#............#", "####VV########", "#............#", "#............#", "##############"];
+     const boot = n => { __trap(MAP, n); return Room.vaultDoor(); };
+     const stand = (spots, s) => { for (let i = 0; i < s * 60; i++) { Dungeon.heroes.forEach((h, k) => { const p = spots[k]; if (p) { h.x = p[0]; h.y = p[1]; } }); Dungeon.update(1 / 60); } };
+     const A = [40, 44], B = [120, 44], AWAY = [184, 28], AWAY2 = [200, 28], IN = [72, 92];
+     let d = boot(2); if (!d || !d.vault || d.open) throw new Error("V did not make a locked door");
+     stand([[72, 60], [88, 60]], 1); if (d.open) throw new Error("the vault door opened by walking up to it");
+     stand([A, AWAY], 1); if (d.open) throw new Error("one hero opened twin plates");
+     stand([A, AWAY], 0.2); stand([AWAY, B], 0.2); if (d.open) throw new Error("twin plates one after the other must not open it");
+     const heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); };
+     try {
+       stand([A, B], 0.1); if (!d.open) throw new Error("both plates held: still shut");
+       if (!heard.includes("vaultOpen") || !Dungeon.nudge) throw new Error("no sound or camera nudge");
+       const s = NetState.snapshot(); if (s.doors[0] !== 1 || s.traps.filter(t => t.length === 1 && t[0] === 1).length !== 2) throw new Error("vault not synced: " + JSON.stringify([s.doors, s.traps]));
+       Dungeon.draw(); stand([AWAY, AWAY2], 14); if (!d.open || heard.filter(n => n === "vaultTick").length < 12) throw new Error("should still be open and ticking");
+       stand([AWAY, AWAY2], 1.5); if (d.open || !heard.includes("vaultClose")) throw new Error("did not close after 15 s");
+       stand([A, B], 0.1); stand([IN, AWAY], 16); if (!d.open) throw new Error("shut a hero in the vault");
+       stand([AWAY, AWAY2], 0.1); if (d.open) throw new Error("did not close once the vault was empty");
+       stand([A, B], 0.1); stand([[80, 76], AWAY], 16); if (!d.open) throw new Error("shut a hero in the doorway");
+     } finally { Sound.play = sp; }
+     d = boot(1); stand([A], 0.1); if (!d.open) throw new Error("solo: one plate should be enough");
+     d = boot(2); Dungeon.heroes[1].dead = true; stand([B], 0.1); if (!d.open) throw new Error("only one hero left alive: one plate should be enough");
+     // A vault chest pays much better than an ordinary one.
+     d = boot(1); const loot = vault => { Dungeon.pickups = []; const c = Dungeon.makeBlocker("chest", 10, 5); c.vault = vault; c.opened = 0.01; Dungeon.updateChests(0.1); Room.removeBlocker(c); return Dungeon.pickups.reduce((s, p) => s + (p.kind === "health" ? 0 : p.amount), 0); };
+     Dungeon.level = 6; if (!(loot(true) > loot(false) * 2)) throw new Error("vault loot is not better");
+     // Random levels: about 1 in 3 from level 3, door shut, chest inside, plates far off and reachable.
+     let have = 0, twins = 0;
+     for (let n = 0; n < 150; n++) { Dungeon.level = 4; Dungeon.nextLevel(); const v = Room.vaultDoor(); if (!v) continue; have++;
+       const plates = Traps.list().filter(t => t.kind === "vplate"); if (plates.length === 2) twins++; else if (plates.length !== 1) throw new Error(plates.length + " plates");
+       const rows = Room.export().rows, start = { x: Math.floor(Dungeon.startPos.x / 16), y: Math.floor(Dungeon.startPos.y / 16) };
+       const chest = Room.blockerList("chest").find(c => c.vault); if (!chest) throw new Error("no vault chest");
+       const shut = rows.map(r => r.split("")); v.cells.forEach(([c, r]) => shut[r][c] = "#"); const dist = Dungeon.reach(shut.map(r => r.join("")), start.x, start.y);
+       if (dist[chest.r][chest.c] >= 0) throw new Error("the vault can be reached without the door " + rows.join("|"));
+       for (const p of plates) { if (!(dist[p.r][p.c] > 0)) throw new Error("plate not reachable"); if (Math.hypot(p.c - v.c, p.r - v.r) < 10) throw new Error("plate next to the vault"); }
+       const open = Dungeon.reach(rows, start.x, start.y); if (!(open[chest.r][chest.c] > 0)) throw new Error("vault not connected " + rows.join("|")); }
+     if (have < 28 || have > 75 || !twins) throw new Error("vaults on " + have + " of 150 levels (" + twins + " twin); expected about 1 in 3");
+     for (let n = 0; n < 15; n++) { Dungeon.level = 1; Dungeon.nextLevel(); if (Room.vaultDoor()) throw new Error("a vault before level 3"); }
+     delete globalThis.__trap; delete globalThis.__hold;
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

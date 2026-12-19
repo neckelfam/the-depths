@@ -50,6 +50,12 @@ These are the **default** bindings. Every one of them can be changed on the **Co
 **power attack**: a bar in your player color fills above your hero in 1 second, then glows and pulses.
 Let go when it is full to fire; let go early and nothing happens. There is no hold-to-repeat any more: tap to keep attacking.
 While charging you move at half speed, and being frozen, stunned, swallowed or dropped through a trap door cancels the charge (ordinary hits don't)
+
+## Traps and secrets
+Trapped floor is tinted a little, so look before you step. Swinging axes cost a heart, swinging logs send you
+flying, and flamethrowers puff smoke before they set you alight. Light and sight stop at walls and closed doors,
+and a door that shakes has something behind it. Some levels hide a locked vault: stand on the blue plate to open
+it (two plates need two heroes), then get to the chest before the ticking stops.
 (let go of the button to start again). After a power attack you can't charge again for 2 seconds.
 
 | Class | Power attack | Cost | What it does |
