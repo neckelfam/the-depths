@@ -30,6 +30,28 @@ const GameData = {
     warrior: { name: "Whirlwind",        dmgMul: 2, radius: 30, spins: 2, time: 0.5, moveMul: 0.4 }
   },
 
+  // Weapon upgrades, every `every` levels (js/scenes/upgrade.js). Each one gives a strength: +damage (adds up)
+  // or cheaper (mage: manaSave off the cost, compounding; ranger: no arrows; warrior: charges chargeFaster
+  // quicker); and sets the style. Area styles grow by areaGrow of their radius per level, up to areaMax times.
+  upgrade: {
+    every: 5, damage: 0.4, manaSave: 0.3, chargeFaster: 0.4, areaGrow: 0.2, areaMax: 2,
+    styles: {
+      warrior: { area: { name: "Whirlwind", desc: "Wider spins" },              focus: { name: "Crushing Blow", desc: "One huge hit in front" } },
+      ranger:  { area: { name: "Arrow Volley", desc: "5 fire arrows, spread" }, focus: { name: "Piercing Shot", desc: "3x, goes through all" } },
+      mage:    { area: { name: "Lightning Storm", desc: "Reaches further" },    focus: { name: "Thunderbolt", desc: "1 huge bolt, nearest" } }
+    },
+    crush:    { dmgMul: 8, r: 18 },                          // times the sword's damage
+    volley:   { arrows: 5, spread: 0.9, pierce: 2 },         // spread: radians across; each enemy is hit by one arrow only
+    piercing: { dmgMul: 3, speed: 330 },                     // times the Fire Arrow's damage
+    thunder:  { dmgMul: 7, range: 130, stun: 1 }             // times the staff's damage
+  },
+  // The weapon a hero carries at each upgrade level (the last one stays). outline: a colored glow line.
+  weaponSteps: {
+    warrior: ["weapon_rusty_sword", "weapon_regular_sword", "weapon_knight_sword", "weapon_red_gem_sword", "weapon_lavish_sword", "weapon_golden_sword", "weapon_anime_sword"].map(sprite => ({ sprite })),
+    ranger:  [{ sprite: "weapon_bow" }, { sprite: "weapon_bow_2" }, { sprite: "weapon_bow_2", outline: "#ffd23f" }, { sprite: "weapon_bow_2", outline: "#ff7a2e" }, { sprite: "weapon_bow_2", outline: "#7fd4ff" }],
+    mage:    [{ sprite: "weapon_red_magic_staff" }, { sprite: "weapon_green_magic_staff" }, { sprite: "weapon_green_magic_staff", outline: "#ffd23f" }, { sprite: "weapon_red_magic_staff", outline: "#ffd23f" }, { sprite: "weapon_red_magic_staff", outline: "#7fd4ff" }]
+  },
+
   // Shop between levels. Price = base + step * times already bought.
   shop: {
     health:   { base: 25, step: 20 },   // +1 heart (2 hp)

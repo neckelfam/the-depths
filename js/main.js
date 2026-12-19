@@ -7,6 +7,7 @@ function spriteList() {
     "wall_outer_mid_left", "wall_outer_mid_right", "wall_outer_top_left", "wall_outer_top_right", "ui_heart_full", "ui_heart_half", "ui_heart_empty"];
   for (let i = 1; i <= 8; i++) names.push("floor_" + i);
   for (const c of Object.values(GameData.classes)) names.push(c.weapon);
+  for (const steps of Object.values(GameData.weaponSteps)) names.push(...steps.map(s => s.sprite));
   for (const e of Object.values(GameData.enemies || {})) {
     for (let f = 0; f < 4; f++) names.push(Sprites.frameName(e.sprite, "idle", f), Sprites.frameName(e.sprite, "run", f));
   }
@@ -25,7 +26,7 @@ function frame(now) {
   try {
     // Touch controls are live only while the dungeon is really being played (menus use taps).
     const D = Game.scene === Dungeon || NetClient.inDungeon();   // a joined device plays through NetClient
-    Touch.playing = D && !Pause.active && !Dungeon.shop && !(Dungeon.over > 0) && !Game.portrait;
+    Touch.playing = D && !Pause.active && !Dungeon.shop && !Dungeon.upgrade && !(Dungeon.over > 0) && !Game.portrait;
     if (Touch.playing) Touch.reload = !!Touch.heroInfo().reload;
     if (D && Game.portrait) Pause.auto = true;                 // portrait: "Rotate your phone" screen, game paused
     if (Touch.playing) Perf.sample(real);                      // frame time -> automatic low-detail mode

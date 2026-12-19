@@ -128,6 +128,7 @@ const Sound = (() => {
     webHit:   o => { noise(0.2, 0.2, 2500, 500, "lowpass", 0, o); tone(220, 120, 0.15, 0.07, "triangle", 0.02, o); },
     eggCrack: o => { for (let i = 0; i < 5; i++) noise(0.03, 0.22, 5000, 2500, "bandpass", i * 0.11, o); },
     eggHatch: o => { noise(0.25, 0.3, 1800, 300, "lowpass", 0, o); for (let i = 0; i < 8; i++) tone(900 + i * 110, 700, 0.04, 0.035, "square", 0.08 + i * 0.03, o); },
+    crush:    o => { tone(130, 35, 0.35, 0.5, "sine", 0, o); noise(0.3, 0.45, 1600, 100, "lowpass", 0.02, o); tone(900, 300, 0.08, 0.1, "square", 0, o); },
     dust:     o => noise(0.12, 0.025, 900, 300, "lowpass", 0, o),
     windupIce: o => { [1568, 1976, 2349].forEach((f, i) => tone(f, f * 1.02, 0.22, 0.035, "sine", i * 0.1, o)); noise(0.4, 0.04, 5000, 8000, "highpass", 0, o); },
     iceCast:  o => { noise(0.4, 0.18, 6000, 2500, "bandpass", 0, o); tone(1800, 900, 0.3, 0.05, "sine", 0, o); },

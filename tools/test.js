@@ -1411,6 +1411,67 @@ const steps = [
      if (levels < 8 || levels > 36 || sacs > levels * 2) throw new Error("egg sacs on " + levels + " of 60 levels");
      delete globalThis.__mon; delete globalThis.__run;
    }`],
+  ["upgrade screen: every 5th level before the shop, all at once, keys and taps, unplugged players", `{
+     const boot = (...cls) => { Game.players = cls.map((c, i) => ({ device: ["kb1", "kb2"][i], look: "knight_m", cls: c, ready: true })); setScene(Dungeon); Dungeon.level = 0; Dungeon.nextLevel(); return Dungeon.heroes; };
+     const get = Input.get, press = {}; Input.get = d => press[d] === null ? null : Object.assign({ x: 0, y: 0 }, press[d]);
+     const tap = (dev, k) => { press[dev] = { [k + "Pressed"]: true }; Dungeon.update(1 / 60); Dungeon.draw(); press[dev] = {}; };
+     try {
+       const [a, b] = boot("warrior", "ranger");
+       Dungeon.level = 4; Dungeon.finishLevel(); if (Dungeon.upgrade || !Dungeon.shop) throw new Error("level 4 should go straight to the shop");
+       Dungeon.shop = null; Dungeon.level = 5; Dungeon.finishLevel(); if (!Dungeon.upgrade || Dungeon.shop) throw new Error("level 5 should open the upgrade screen");
+       tap("kb1", "attack"); if (Dungeon.upgrade.pick[0].strength) throw new Error("a held-over attack press picked something");
+       for (let i = 0; i < 40; i++) Dungeon.update(1 / 60);
+       for (let i = 0; i < 4; i++) tap("kb1", "down"); tap("kb1", "attack"); if (Dungeon.upgrade.ready[0]) throw new Error("done without choosing");
+       tap("kb1", "down"); tap("kb1", "attack"); tap("kb2", "down"); tap("kb2", "attack");                          // both choose at the same time
+       if (Dungeon.upgrade.pick[0].strength !== "dmg" || Dungeon.upgrade.pick[1].strength !== "cheap") throw new Error("picks " + JSON.stringify(Dungeon.upgrade.pick));
+       tap("kb1", "down"); tap("kb1", "down"); tap("kb1", "down"); tap("kb1", "attack"); if (Dungeon.upgrade.pick[0].style !== "focus") throw new Error("style not picked: " + JSON.stringify(Dungeon.upgrade.pick[0]));
+       tap("kb1", "down"); tap("kb1", "attack"); if (!Dungeon.upgrade.ready[0]) throw new Error("not ready"); tap("kb1", "skill"); if (Dungeon.upgrade.ready[0]) throw new Error("ability should undo"); tap("kb1", "attack");
+       const L = Upgrade.layout(Dungeon), bx = L.x0 + L.pw + L.gap + 50, row = k => ({ x: bx, y: L.y + Upgrade.ROWS[k].y + 5, device: "kb2" });
+       Touch.taps.push(row(2), row(4)); Dungeon.update(1 / 60);
+       if (Dungeon.upgrade || !Dungeon.shop) throw new Error("both ready: the shop should open");
+       if (a.up.dmg !== 1 || a.up.style !== "focus" || b.up.cheap !== 1 || b.up.style !== "area") throw new Error("not applied: " + JSON.stringify([a.up, b.up]));
+       if (Power.name(a) !== "Crushing Blow" || Power.name(b) !== "Arrow Volley") throw new Error("names");
+       // Next time the style is preselected and can be switched; a free-arrow ranger cannot take it again.
+       Dungeon.shop = null; Upgrade.open(Dungeon); if (Dungeon.upgrade.pick[0].style !== "focus") throw new Error("style not kept");
+       if (!Upgrade.items(b)[1].disabled) throw new Error("free arrows offered twice");
+       press.kb1 = null; Dungeon.upgrade.wait = 0; Dungeon.upgrade.pick[1] = { strength: "dmg", style: "focus" }; Dungeon.upgrade.ready[1] = true; Dungeon.update(1 / 60);
+       if (Dungeon.upgrade || a.up.dmg !== 2 || a.up.style !== "focus" || b.up.style !== "focus" || Power.level(b) !== 2) throw new Error("unplugged player held up the party: " + JSON.stringify([a.up, b.up]));
+       // The HUD names the style and level; the weapon gets better.
+       Dungeon.shop = null; const texts = [], ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); Dungeon.draw(); delete ctx.fillText;
+       if (!texts.includes("Crushing Blow Lv2") || !texts.includes("Piercing Shot Lv2")) throw new Error("HUD: " + texts);
+       if (Power.weapon(a).sprite !== "weapon_knight_sword" || Power.weapon(b).sprite !== "weapon_bow_2") throw new Error("weapon looks");
+       for (const cls in GameData.weaponSteps) for (const w of GameData.weaponSteps[cls]) if (!__frames.includes(w.sprite)) throw new Error("missing " + w.sprite);
+       // Network: state the other screens need.
+       Upgrade.open(Dungeon); const s = JSON.parse(JSON.stringify(NetState.snapshot()));
+       if (!s.upgrade || s.heroes[0].up.style !== "focus" || s.heroes[0].up.dmg !== 2) throw new Error("upgrade not in the snapshot"); Dungeon.upgrade = null;
+     } finally { Input.get = get; }
+   }`],
+  ["upgraded power attacks: damage and cost, Crushing Blow, Arrow Volley, Piercing Shot, bigger Storm, Thunderbolt, walls", `{
+     const MAP = ["########################"]; for (let r = 0; r < 14; r++) MAP.push("#" + ".".repeat(22) + "#"); MAP.push("########################"); MAP[13] = "#.U" + ".".repeat(20) + "#";
+     const hero = (cls, up) => { Game.players = [{ device: "kb1", look: "elf_m", cls, ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: MAP }; Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+       Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.pickups = []; const h = Dungeon.heroes[0]; Object.assign(h.up, up); h.x = 120; h.y = 120; h.aim = { x: 1, y: 0 }; h.stickAim = true; return h; };
+     const dummy = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = e.maxHp = 500; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+     const fire = (h, s) => { Dungeon.attacks.length = 0; Power.fire(h, Dungeon); Dungeon.resolveHits(); for (let i = 0; i < (s || 1) * 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } };
+     const lost = e => 500 - e.hp, near = (a, b, what) => { if (Math.abs(a - b) > 0.01) throw new Error(what + ": " + a + ", expected " + b); };
+     let h = hero("warrior", { dmg: 1, style: "focus" }); let front = dummy(140, 120), behind = dummy(90, 120); Dungeon.attacks.length = 0; Power.fire(h, Dungeon); Dungeon.resolveHits();
+     near(lost(front), 3 * 8 * 1.4, "Crushing Blow"); near(lost(behind), 0, "Crushing Blow reaches behind");
+     h = hero("warrior", { dmg: 2, style: "area" }); const far = dummy(158, 120); fire(h); near(lost(far), 2 * 3 * 2 * 1.8, "wider Whirlwind at +80%");
+     h = hero("warrior", { cheap: 2 }); near(Power.chargeTime(h), 1 / 1.8, "faster charge"); Input.keyDown("Space"); for (let i = 0; i < 52; i++) { Input.update(); Dungeon.update(1 / 60); } if (h.charge < 1) throw new Error("not full after 0.85 s: " + h.charge); Input.keyUp("Space"); Input.update(); Dungeon.update(1 / 60);
+     h = hero("ranger", { dmg: 1, style: "area" }); h.res = 6; const row = [150, 190, 230].map(x => dummy(x, 120)), side = dummy(200, 160); Power.fire(h, Dungeon);
+     if (Dungeon.projectiles.filter(p => p.kind === "fire").length !== 5 || h.res !== 5) throw new Error("volley: 5 arrows for 1 arrow");
+     for (let i = 0; i < 60; i++) Dungeon.update(1 / 60); if (!(lost(side) > 0)) throw new Error("the spread missed an enemy off to the side");
+     const one = dummy(140, 120); Dungeon.enemies = [one]; h.res = 6; fire(h); if (lost(one) > 4 * 1.4 + 3.01) throw new Error("one enemy was hit by several volley arrows: " + lost(one));
+     h = hero("ranger", { cheap: 1, style: "focus" }); h.res = 0; h.reloading = 1; if (!Power.usable(h)) throw new Error("free arrows should not need a quiver");
+     const line = [150, 180, 210, 240, 270, 300].map(x => dummy(x, 120)); Power.fire(h, Dungeon); if (h.res !== 0) throw new Error("free arrows cost something"); for (let i = 0; i < 6; i++) Dungeon.draw(); for (let i = 0; i < 60; i++) Dungeon.update(1 / 60);
+     if (line.some(e => lost(e) < 12)) throw new Error("Piercing Shot should hit all six for triple: " + line.map(lost));
+     h = hero("mage", { style: "area", dmg: 1 }); const edge = dummy(120 + 78, 120); fire(h, 0.1); near(lost(edge), 4 * 2 * 1.4, "bigger Storm");
+     h = hero("mage", { cheap: 2, style: "focus" }); if (Power.manaCost(h) !== 10) throw new Error("mana cost " + Power.manaCost(h));
+     const n1 = dummy(160, 120), n2 = dummy(200, 120); h.res = 30; fire(h, 0.1); near(lost(n1), 4 * 7, "Thunderbolt"); near(lost(n2), 0, "Thunderbolt hit two"); if (h.res > 22) throw new Error("mana not spent");
+     if (!(n1.stun > 0)) throw new Error("no stun");
+     // Walls still stop everything.
+     for (const [cls, style] of [["warrior", "focus"], ["ranger", "focus"], ["ranger", "area"], ["mage", "focus"], ["mage", "area"]]) {
+       h = hero(cls, { style }); h.res = h.resMax = 30; Room.load(["##########", "#...#....#", "#...#....#", "##########"]); h.x = 56; h.y = 36; const e = dummy(88, 36); fire(h); if (lost(e)) throw new Error(cls + " " + style + " hit through a wall"); }
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

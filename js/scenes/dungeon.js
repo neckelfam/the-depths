@@ -23,7 +23,7 @@ const Dungeon = {
     this.level = this.startLevel() - 1;
     this.run = { kills: 0, gold: 0, bosses: 0 };     // team totals for the score
     this.heroes = Game.players.map((p, i) => new Hero(i, p, 0, 0));
-    this.shop = null;
+    this.shop = null; this.upgrade = null;
     Pause.reset();
     this.nextLevel();
   },
@@ -733,6 +733,7 @@ const Dungeon = {
     for (const e of this.enemies) if (e.holding && e.holding.hero === h) e.holding = null;
     this.heroes.splice(i, 1);
     if (this.shop) { this.shop.sel.splice(i, 1); this.shop.ready.splice(i, 1); }
+    if (this.upgrade) for (const list of [this.upgrade.sel, this.upgrade.ready, this.upgrade.pick]) list.splice(i, 1);
     if (Game.scene === GameOver) { const k = GameOver.players.findIndex(p => p.device === device); if (k >= 0) GameOver.players.splice(k, 1); }
     if (!this.heroes.length) { Pause.reset(); setScene(Lobby); }
   },
@@ -830,6 +831,7 @@ const Dungeon = {
     if (Pause.update(this)) return;   // paused: nothing moves, no timer runs
     this.banner = Math.max(0, this.banner - dt);
     if (this.over > 0) { this.over -= dt; if (this.over <= 0) setScene(GameOver); return; }
+    if (this.upgrade) { Upgrade.update(this, dt); return; }
     if (this.shop) { Shop.update(this); return; }
 
     this.time += dt;
@@ -928,6 +930,7 @@ const Dungeon = {
 
   finishLevel() {
     if (this.level >= GameData.maxLevel) { this.over = 6; this.won = true; }
+    else if (Upgrade.due(this.level)) Upgrade.open(this);
     else Shop.open(this);
   },
 
@@ -1008,6 +1011,7 @@ const Dungeon = {
     if (this.flash > 0) { ctx.fillStyle = `rgba(225,235,255,${Math.min(1, this.flash) * 0.6})`; ctx.fillRect(0, 0, W, H); }   // lightning
     this.drawHud();
     if (this.shop) Shop.draw(this);
+    if (this.upgrade) Upgrade.draw(this);
   },
 
   // Where light reaches (hero light, torches, braziers, fireball / bolt glow, explosions):
@@ -1113,6 +1117,7 @@ const Dungeon = {
       ctx.fillStyle = RES_COLORS[h.cls.resource] || "#fff";
       ctx.fillRect(x + 13, by, Math.round(bw * Math.max(0, Math.min(1, h.resFrac()))), 4);
       if (h.cls.resource === "ammo" && h.reloading <= 0) text(Math.ceil(h.res) + "", x + 15 + bw, by + 4, "#ffd23f", 6, "left");
+      if (Power.level(h)) text(Power.name(h) + " Lv" + Power.level(h), right ? W - 6 : x, bottom ? y - 3 : by + 21, col, 6, right ? "right" : "left");
       // Bottom row: gold, then the ability with its power attack icon (grey while that can't be used).
       // Right-hand panels mirror it (gold at the screen edge, the ability to its left) so long names stay on screen.
       const ab = h.ability(), usable = !h.dead && Power.usable(h), gold = h.gold + "g";

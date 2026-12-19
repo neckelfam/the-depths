@@ -3,27 +3,51 @@
 //   ranger  Fire Arrow       a burning arrow that pierces up to 3 enemies and sets them on fire
 //   mage    Lightning Storm  bolts strike every enemy close to the mage (stun)
 //   warrior Whirlwind        two spins with the sword hit everything around the warrior
+// Upgrades (hero.up, js/scenes/upgrade.js) add damage or cut the cost, and pick an area or focused style:
+// Whirlwind / Crushing Blow, Arrow Volley / Piercing Shot, Lightning Storm / Thunderbolt.
 // Everything here runs on the host only; joined devices draw what the snapshots show (js/netstate.js).
 const Power = {
   data(hero) { return GameData.power[hero.p.cls]; },
-  name(hero) { const d = this.data(hero); return d ? d.name : ""; },
+  name(hero) {
+    const d = this.data(hero), style = hero.up && hero.up.style;
+    return style ? GameData.upgrade.styles[hero.p.cls][style].name : d ? d.name : "";
+  },
+
+  // ---- Upgrades ----
+  level(hero) { return hero.up ? hero.up.dmg + hero.up.cheap : 0; },
+  boost(hero) { return 1 + GameData.upgrade.damage * (hero.up ? hero.up.dmg : 0); },
+  manaCost(hero) { return Math.max(1, Math.round(GameData.power.mage.mana * Math.pow(1 - GameData.upgrade.manaSave, hero.up.cheap))); },
+  arrowCost(hero) { return hero.up.cheap ? 0 : GameData.power.ranger.arrows; },
+  chargeTime(hero) {
+    const t = GameData.power.chargeTime;
+    return hero.p.cls === "warrior" ? t / (1 + GameData.upgrade.chargeFaster * hero.up.cheap) : t;
+  },
+  radius(hero, base) {
+    const G = GameData.upgrade;
+    return hero.up.style === "area" ? base * Math.min(G.areaMax, 1 + G.areaGrow * this.level(hero)) : base;
+  },
+  // The weapon to draw: a better one at every upgrade. extra: look that many levels ahead.
+  weapon(hero, extra = 0) {
+    const steps = GameData.weaponSteps[hero.p.cls];
+    return steps[Math.min(steps.length - 1, this.level(hero) + extra)];
+  },
 
   // Does the hero have what the power attack costs? (warrior: nothing)
   hasResources(hero) {
     const d = this.data(hero);
     if (!d) return false;
-    if (hero.p.cls === "ranger") return hero.reloading <= 0 && hero.res >= d.arrows;
-    if (hero.p.cls === "mage") return hero.res >= d.mana;
+    if (hero.p.cls === "ranger") return !this.arrowCost(hero) || (hero.reloading <= 0 && hero.res >= this.arrowCost(hero));
+    if (hero.p.cls === "mage") return hero.res >= this.manaCost(hero);
     return true;
   },
   // Can a charge start now? Also drives the HUD icon (grey = no).
   usable(hero) { return !hero.dead && !(hero.powerCd > 0) && !(hero.spin > 0) && this.hasResources(hero); },
 
   fire(hero, world) {
-    const cls = hero.p.cls;
+    const cls = hero.p.cls, focus = hero.up.style === "focus";
     if (cls === "ranger") this.fireArrow(hero, world);
-    else if (cls === "mage") this.lightning(hero, world);
-    else if (cls === "warrior") this.whirlwind(hero, world);
+    else if (cls === "mage") { if (focus) this.thunderbolt(hero, world); else this.lightning(hero, world); }
+    else if (cls === "warrior") { if (focus) this.crush(hero, world); else this.whirlwind(hero, world); }
   },
 
   // ---- Ranger ----
@@ -31,10 +55,23 @@ const Power = {
     const d = GameData.power.ranger;
     if (!hero.stickAim) hero.autoAim(world);
     const a = hero.aim;
-    hero.res -= d.arrows;
+    hero.res -= this.arrowCost(hero);
     hero.use = 0.3;
     Sound.play("bow", hero); Sound.play("fireArrow", hero);
-    world.projectiles.push(new Projectile("fire", hero.x + a.x * 8, hero.y - 8 + a.y * 8, a.x, a.y, hero.cls.damage * d.dmgMul * hero.dmgMult));
+    const dmg = hero.cls.damage * d.dmgMul * hero.dmgMult * this.boost(hero);
+    const shoot = (angle, damage) => {
+      const p = new Projectile("fire", hero.x + a.x * 8, hero.y - 8 + a.y * 8, Math.cos(angle), Math.sin(angle), damage);
+      world.projectiles.push(p);
+      return p;
+    };
+    const aim = Math.atan2(a.y, a.x);
+    if (hero.up.style === "area") {                  // Arrow Volley: a fan; one enemy takes only one of them
+      const V = GameData.upgrade.volley, hit = new Set();
+      for (let i = 0; i < V.arrows; i++) Object.assign(shoot(aim + (i / (V.arrows - 1) - 0.5) * V.spread, dmg), { pierce: V.pierce, hits: hit });
+    } else if (hero.up.style === "focus") {          // Piercing Shot: everything in the line, until a wall
+      const P = GameData.upgrade.piercing, p = shoot(aim, dmg * P.dmgMul);
+      Object.assign(p, { pierce: 999, big: true, vx: a.x * P.speed, vy: a.y * P.speed });
+    } else shoot(aim, dmg);
   },
   // The arrow hit an enemy: it burns for burnTime seconds (burnDmg per second). Hitting it again restarts the burn.
   ignite(e) {
@@ -71,13 +108,14 @@ const Power = {
   // ---- Mage ----
   lightning(hero, world) {
     const d = GameData.power.mage, cx = hero.x, cy = hero.y - 8;
-    hero.res -= d.mana;
+    const radius = this.radius(hero, d.radius), count = d.targets + (hero.up.style === "area" ? this.level(hero) : 0);
+    hero.res -= this.manaCost(hero);
     hero.use = 0.5;
-    const dmg = hero.cls.damage * d.dmgMul * hero.dmgMult;
+    const dmg = hero.cls.damage * d.dmgMul * hero.dmgMult * this.boost(hero);
     const targets = world.enemies
-      .filter(e => !e.removed && !(e.dying > 0) && !e.fall && !e.untouchable && Math.hypot(e.x - cx, e.y - 8 - cy) <= d.radius && world.reaches({ x: cx, y: cy }, e.x, e.y - 8, e))
+      .filter(e => !e.removed && !(e.dying > 0) && !e.fall && !e.untouchable && Math.hypot(e.x - cx, e.y - 8 - cy) <= radius && world.reaches({ x: cx, y: cy }, e.x, e.y - 8, e))
       .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))
-      .slice(0, d.targets);
+      .slice(0, count);
     for (const e of targets) {
       world.effects.push(new Bolt(e.x, e.y + 1));
       world.hurtEnemy(e, dmg, cx, cy, "magic");
@@ -86,7 +124,7 @@ const Power = {
     }
     if (!targets.length) {                      // nothing in reach: a few harmless bolts for show
       for (let i = 0, made = 0; i < 12 && made < 3; i++) {
-        const a = Math.random() * Math.PI * 2, r = 25 + Math.random() * (d.radius - 30), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        const a = Math.random() * Math.PI * 2, r = 25 + Math.random() * (radius - 30), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
         if (!world.lineOfSight(cx, cy, x, y)) continue;
         world.effects.push(new Bolt(x, y + 8)); made++;
       }
@@ -97,7 +135,43 @@ const Power = {
     Sound.play("thunder", hero); Sound.play("crackle", hero);
   },
 
+  // Focused mage: one massive bolt on the nearest enemy in sight.
+  thunderbolt(hero, world) {
+    const G = GameData.upgrade.thunder, cx = hero.x, cy = hero.y - 8;
+    hero.res -= this.manaCost(hero);
+    hero.use = 0.5;
+    let best = null, near = G.range;
+    for (const e of world.enemies) {
+      if (e.removed || e.dying > 0 || e.fall || e.untouchable) continue;
+      const d = Math.hypot(e.x - cx, e.y - 8 - cy);
+      if (d <= near && world.reaches({ x: cx, y: cy }, e.x, e.y - 8, e)) { best = e; near = d; }
+    }
+    let x = hero.x + hero.aim.x * 40, y = hero.y + hero.aim.y * 40;      // nobody near: a harmless one ahead
+    if (best) { x = best.x; y = best.y; } else if (!world.lineOfSight(cx, cy, x, y - 8)) { x = hero.x; y = hero.y; }
+    const bolt = new Bolt(x, y + 1); bolt.big = true; world.effects.push(bolt);
+    if (best) {
+      world.hurtEnemy(best, hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero), cx, cy, "magic");
+      if (!best.boss && !(best.dying > 0)) best.stun = Math.max(best.stun || 0, G.stun);
+      Sound.play(world.hurtSound(best), best);
+    }
+    Fx.ring(world, x, y, 26, "#ffffff");
+    world.flash = 1;
+    world.addShake("barrel");
+    Sound.play("thunder", hero); Sound.play("crackle", hero);
+  },
+
   // ---- Warrior ----
+  // Focused warrior: one huge hit in front (and whatever touches the hero, like any sword hit).
+  crush(hero, world) {
+    const G = GameData.upgrade.crush;
+    if (!hero.stickAim) hero.autoAim(world);
+    const a = hero.aim, x = hero.x + a.x * 16, y = hero.y - 8 + a.y * 14;
+    hero.swing = 0.2;
+    world.attacks.push({ x, y, r: G.r, dmg: hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero), melee: true, ox: hero.x, oy: hero.y - 8 });
+    Fx.ring(world, x, y + 6, 22, "#ffffff"); Fx.ring(world, x, y + 6, 13, "#ffd23f");
+    world.addShake("barrel");
+    Sound.play("whoosh", hero); Sound.play("crush", hero);
+  },
   whirlwind(hero, world) {
     hero.spin = GameData.power.warrior.time; hero.spinHits = 0;
     hero.swing = 0;
@@ -110,7 +184,7 @@ const Power = {
     while (hero.spinHits < d.spins && elapsed >= hero.spinHits * per - 1e-6) {
       hero.spinHits++;
       Sound.play("whoosh", hero);
-      world.attacks.push({ x: hero.x, y: hero.y - 8, r: d.radius - 10, dmg: hero.cls.damage * d.dmgMul * hero.dmgMult, melee: true, ox: hero.x, oy: hero.y - 8, noKnock: hero.spinHits < d.spins });   // knockback on the last spin
+      world.attacks.push({ x: hero.x, y: hero.y - 8, r: this.radius(hero, d.radius) - 10, dmg: hero.cls.damage * d.dmgMul * hero.dmgMult * this.boost(hero), melee: true, ox: hero.x, oy: hero.y - 8, noKnock: hero.spinHits < d.spins });   // knockback on the last spin
     }
   },
 
@@ -144,7 +218,7 @@ const Power = {
   spinAngle(h) { const d = GameData.power.warrior; return -Math.PI / 2 + (1 - h.spin / d.time) * d.spins * Math.PI * 2; },
   drawSpin(ctx, h) {
     if (!(h.spin > 0)) return;
-    const d = GameData.power.warrior, ang = this.spinAngle(h), cx = h.x, cy = h.y - 8, rx = d.radius - 2, ry = (d.radius - 2) * 0.8;
+    const d = GameData.power.warrior, ang = this.spinAngle(h), cx = h.x, cy = h.y - 8, rx = this.radius(h, d.radius) - 2, ry = rx * 0.8;
     ctx.save(); ctx.lineCap = "round";
     for (let j = 0; j < 10; j++) {
       const a1 = ang - j * 0.22, a0 = a1 - 0.26, k = 1 - j / 10;

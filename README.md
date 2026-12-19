@@ -56,6 +56,11 @@ Watch the floor: a little dirt mound is a worm. Spiders dash and spit webs that 
 if you get close. From level 7 a phantom stalks every level. It drifts through walls, nothing can kill it and its
 touch is death, so listen for the heartbeat and keep moving.
 
+## Weapon upgrades
+After every 5th level each player upgrades their power attack: pick more damage or a cheaper attack, and an area
+or a focused style (Whirlwind or Crushing Blow, Arrow Volley or Piercing Shot, Lightning Storm or Thunderbolt).
+Your weapon gets better looking each time.
+
 ## Traps and secrets
 Trapped floor is tinted a little, so look before you step. Swinging axes cost a heart, swinging logs send you
 flying, and flamethrowers puff smoke before they set you alight. Light and sight stop at walls and closed doors,

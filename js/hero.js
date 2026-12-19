@@ -10,6 +10,7 @@ class Hero {
     this.buffs = { haste: 0, rally: 0, shield: 0 };
     this.abilityCd = 0;
     this.bought = { health: 0, resource: 0, heal: 0 };
+    this.up = { dmg: 0, cheap: 0, style: null };     // power attack upgrades (js/scenes/upgrade.js)
     this.face = 1; this.aim = { x: 1, y: 0 }; this.moving = false;
     this.t = 0; this.cd = 0; this.swing = 0; this.use = 0; this.inv = 0; this.dead = false;
     this.charge = 0; this.powerCd = 0; this.spin = 0; this.holdT = 0; this.holdLock = false; this.buf = 0; this.humT = 0;
@@ -196,7 +197,7 @@ class Hero {
     if (!(this.charge > 0)) return;
     if (held) {
       if (!Power.hasResources(this)) { this.cancelCharge(true); return; }     // e.g. the quiver ran dry
-      this.charge = Math.min(1, this.charge + dt / P.chargeTime);
+      this.charge = Math.min(1, this.charge + dt / Power.chargeTime(this));
       if (this.charge >= 1) {
         if (!this.full) { this.full = true; Sound.play("chargeReady", this); }
       } else {
@@ -317,7 +318,8 @@ class Hero {
       rot = ang + Math.PI / 2; // staff points at the target
       hx = this.x + this.aim.x * 6; hy = this.y - 9 + this.aim.y * 5;
     }
-    const weapon = () => Sprites.draw(ctx, this.cls.weapon, hx, hy, { rot, flip, ay: kind === "arrow" ? 0.5 : 0.85 });
+    const look = Power.weapon(this);
+    const weapon = () => Sprites.draw(ctx, look.sprite, hx, hy, { rot, flip, ay: kind === "arrow" ? 0.5 : 0.85, outline: look.outline });
     const behind = spinning ? Math.sin(sa) < -0.3 : using && this.aim.y < -0.5; // aiming up: weapon behind the body
 
     if (behind) weapon();
@@ -368,7 +370,7 @@ class Projectile {
         ctx.fillStyle = `rgba(255,${Math.round(220 - 170 * k)},40,${0.9 * (1 - k)})`; ctx.fillRect(Math.round(px) - (s >> 1), Math.round(py) - (s >> 1), s, s);
       }
       ctx.fillStyle = "rgba(255,150,40,0.35)"; ctx.beginPath(); ctx.arc(this.x, this.y, 5 + Math.sin(this.t * 30), 0, Math.PI * 2); ctx.fill();
-      Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });
+      Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5, scale: this.big ? 1.7 : 1 });
       ctx.fillStyle = "#fff3b0"; ctx.fillRect(Math.round(this.x + ux * 4) - 1, Math.round(this.y + uy * 4) - 1, 2, 2);
     } else if (this.kind === "arrow") {
       Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });

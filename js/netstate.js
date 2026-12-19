@@ -7,10 +7,10 @@
 // A new field that an entity's draw() needs must be added to the lists below.
 const NetState = (() => {
   const HERO = ["x", "y", "z", "face", "aim", "moving", "t", "swing", "use", "inv", "blink", "dead", "fall", "frozen", "dizzy",
-    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn", "webbed"];
+    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn", "webbed", "up"];
   const ENEMY = ["x", "y", "z", "t", "face", "moving", "flash", "dying", "slowTime", "scale", "hp", "maxHp", "boss", "bossName", "sight",
     "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn", "untouchable", "stateT", "hatching"];
-  const SHOT = ["kind", "x", "y", "vx", "vy", "t"];
+  const SHOT = ["kind", "x", "y", "vx", "vy", "t", "big"];
   const BOMB = ["x", "y", "h", "t", "dur", "tx", "ty", "landed", "blinkT", "spin"];
   const PICKUP = ["kind", "x", "y", "t", "pop"];
   const WORLD = ["level", "run", "camX", "camY", "time", "banner", "over", "won", "gathering", "clearTimer", "shakeAmp", "battleTimer",
@@ -56,6 +56,7 @@ const NetState = (() => {
     s.world = pick(d, WORLD);
     s.boss = d.boss ? idOf(d.boss) : 0;
     s.shop = d.shop;
+    s.upgrade = d.upgrade;
     s.pause = pick(Pause, PAUSE);
     s.heroes = d.heroes.map(h => pack(h, HERO, { slot: h.slot, device: h.p.device, look: h.p.look, cls: h.p.cls, swallowed: !!h.swallowed }));
     s.enemies = d.enemies.map(e => pack(e, ENEMY, { type: e.type, holding: e.holding ? e.holding.hero.slot : -1 }));
@@ -64,7 +65,7 @@ const NetState = (() => {
     s.bombs = d.bombs.map(b => pack(b, BOMB));
     s.pickups = d.pickups.map(p => pack(p, PICKUP));
     s.explosions = d.explosions.map(x => pack(x, ["x", "y", "r", "t"], { color: x.opts.color }));
-    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
+    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur", "big"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
     s.traps = Traps.list().filter(t => t.kind !== "belt").map(t => t.kind === "door" || t.hazard ? [round(t.t)] : t.kind === "vplate" ? [t.down ? 1 : 0] : [round(t.cd), round(t.warn), t.warn > 0 ? t.shot : 0]);
     s.doors = Room.doorStates();
     return s;
@@ -95,7 +96,7 @@ const NetState = (() => {
     Traps.load();
     d.stairs = m.stairs; d.startPos = m.startPos; d.levelSeq = m.seq;
     d.heroes = []; d.enemies = []; d.projectiles = []; d.hostile = []; d.bombs = []; d.pickups = []; d.explosions = []; d.effects = []; d.attacks = [];
-    d.boss = null; d.shop = null;
+    d.boss = null; d.shop = null; d.upgrade = null;
     Sound.level({ boss: m.boss });
   }
 
@@ -104,6 +105,7 @@ const NetState = (() => {
     const d = Dungeon, seen = new Map();
     Object.assign(d, s.world);
     d.shop = s.shop;
+    d.upgrade = s.upgrade;
     Object.assign(Pause, s.pause);
     d.heroes = sync(s.heroes, h => new Hero(h.slot, { device: device(h.device), look: h.look, cls: h.cls }, h.x, h.y), seen);
     s.heroes.forEach((data, i) => { d.heroes[i].p.device = device(data.device); d.heroes[i].swallowed = data.swallowed; });

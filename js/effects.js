@@ -76,7 +76,8 @@ class Bolt {
     const fork = pts[3 + Math.floor(rnd() * 3)], branch = [fork, [fork[0] + (rnd() - 0.5) * 40, fork[1] + 18], [fork[0] + (rnd() - 0.5) * 50, fork[1] + 38]];
     ctx.save();
     ctx.lineJoin = "round";
-    for (const [w, c] of [[6, `rgba(120,160,255,${a * 0.28})`], [3, `rgba(170,205,255,${a * 0.7})`], [1.2, `rgba(255,255,255,${a})`]]) {
+    for (const [thin, c] of [[6, `rgba(120,160,255,${a * 0.28})`], [3, `rgba(170,205,255,${a * 0.7})`], [1.2, `rgba(255,255,255,${a})`]]) {
+      const w = this.big ? thin * 3 : thin;                  // the Thunderbolt
       ctx.strokeStyle = c; ctx.lineWidth = w; path(pts); ctx.stroke();
       ctx.lineWidth = Math.max(1, w * 0.6); path(branch); ctx.stroke();
     }

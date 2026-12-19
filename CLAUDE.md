@@ -78,6 +78,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/scenes/splash.js | engine | Studio card and credits |
 | js/scenes/lobby.js | engine | Join, pick look + class |
 | js/scenes/shop.js | engine | Shop between levels (overlay on the dungeon) |
+| js/scenes/upgrade.js | engine | Weapon upgrade overlay every 5 levels, before the shop (`?upgrades=1`: every level). Sets `hero.up`; attacks in power.js, numbers in `GameData.upgrade` |
 | js/scenes/gameover.js | engine | Game over: score count-up, simultaneous initials entry (keys / controller / touch) |
 | js/scenes/highscores.js | engine | Top 10 board overlay on the lobby: after game over, or H / Y / tap in the lobby |
 | js/scenes/controls.js | engine | Controls page overlay (lobby: C / Select; pause menu): tabs Keyboard 1 / Keyboard 2 / Controller, gamepad diagram, rebinding with swap on conflict |

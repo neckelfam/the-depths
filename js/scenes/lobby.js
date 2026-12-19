@@ -175,9 +175,10 @@ const Lobby = {
       const pd = GameData.power[p.cls];
       if (pd) {
         ctx.font = "6px monospace";
-        const label = "Hold: " + pd.name, tw = ctx.measureText(label).width, lx = hx - (tw + 11) / 2;
+        const label = "Hold: " + pd.name, tw = ctx.measureText(label).width, lx = hx - (tw + 11 + 16) / 2;
         Power.drawIcon(ctx, p.cls, Math.round(lx), py + 165, true);
         text(label, lx + 11, py + 172, "#e8dcc8", 6, "left");
+        text("Lv 0", lx + tw + 15, py + 172, "#ffd23f", 6, "left");      // every run starts unupgraded
       }
 
       if (p.ready) {

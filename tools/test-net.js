@@ -199,6 +199,20 @@ const tests = [
     await pumpUntil(both, () => guest(`NetClient.view === "Dungeon" && !Dungeon.shop`), "the shop to close");
     host(`Dungeon.enemies = []; Dungeon.startEnemies = 0; for (const h of Dungeon.heroes) h.inv = 999;`);
 
+    // Weapon upgrade: the guest picks on its own panel, both see it, then the shop opens.
+    host(`Upgrade.open(Dungeon)`);
+    await pumpUntil(both, () => guest(`!!Dungeon.upgrade`), "the upgrade screen on the guest");
+    await pump(both, 45);
+    const choose = async downs => { for (let i = 0; i < downs; i++) await press(both, guest, "ArrowDown"); await press(both, guest, "Enter"); };
+    await choose(0); await choose(3); await choose(1);
+    await pumpUntil(both, () => guest(`!!(Dungeon.upgrade && Dungeon.upgrade.ready[1])`), "the guest's choice on both screens");
+    check(host(`Dungeon.upgrade.pick[1].strength === "dmg" && Dungeon.upgrade.pick[1].style === "focus"`), "the guest's picks did not reach the host");
+    host(`Dungeon.upgrade.pick[0] = { strength: "cheap", style: "area" }; Dungeon.upgrade.ready[0] = true;`);
+    await pumpUntil(both, () => guest(`!Dungeon.upgrade && !!Dungeon.shop`), "the shop after the upgrade");
+    check(guest(`Dungeon.heroes[1].up.style === "focus" && Dungeon.heroes[1].up.dmg === 1 && Dungeon.heroes[0].up.cheap === 1`), "upgrades not on the guest");
+    host(`Dungeon.shop = null; Dungeon.enemies = []; Dungeon.startEnemies = 0; for (const h of Dungeon.heroes) h.inv = 999;`);
+    await pumpUntil(both, () => guest(`!Dungeon.shop`), "the shop to close again");
+
     // Pause from the guest pauses everyone; the guest can resume but not change the host's settings.
     await press(both, guest, "KeyP");
     check(host(`Pause.active`) && guest(`Pause.active`), "pause did not reach both");
