@@ -19,6 +19,8 @@
 //   M  mimic (looks exactly like a treasure chest until a hero is within 28 px)
 //   Z  phantom (slow unkillable ghost: floats through walls, its touch kills)
 //   N  worm (a dirt mound that bursts out and bites when a hero comes near; never moves)
+//   Q  spider (skitters in bursts; its web slows a hero for 2 s)
+//   &  spider egg sac (cracks and hatches 3 small spiders when a hero is near, or when hit)
 //   O  fireball caster (orc shaman: keeps its distance, shoots fireballs)
 //   I  frost caster (blue necromancer: ice bolts freeze a hero for 1 second)
 //

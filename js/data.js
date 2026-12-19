@@ -87,6 +87,13 @@ const GameData = {
   phantom: { from: 7, reach: 11, hear: 240 },
   // Worm: burst range (px), seconds to rise, stay out, rest before bursting again, between bites.
   worm: { range: 34, rise: 0.35, out: 3, rest: 1.5, bite: 1 },
+  // Spider: seconds resting / dashing / between webs, web range (px). The web itself: speed, life,
+  // slow seconds and the hero's speed while webbed.
+  spider: { pause: 0.7, dash: 0.35, web: 3.5, webRange: 130 },
+  web: { speed: 130, life: 1.5, slow: 2, slowMul: 0.45 },
+  // Egg sacs: from level `from`, on `chance` of levels, `count` of them. They crack for `crack` seconds
+  // when a hero is within `wake` px (or at once when hit) and hatch `hatch` small spiders.
+  eggs: { from: 4, chance: 0.35, count: [1, 2], hatch: 3, wake: 40, crack: 0.6 },
   // Splitter slime sizes 0 (big) -> 1 (medium) -> 2 (small): draw scale and bite damage.
   // Each split: hpMul of the parent's full HP, speedMul times the parent's speed.
   slime: { scale: [1.5, 1, 0.6], damage: [3, 2, 1], hpMul: 0.5, speedMul: 1.25 },
@@ -128,6 +135,10 @@ const GameData = {
     // Burrowed under a dirt mound until a hero is close, then bursts out and bites (class Worm, js/worm.js).
     // rooted: never moved (no knockback, launches, belts or trap doors).
     worm:        { sprite: "worm",        hp: 8, speed: 0,  damage: 2, sight: 40, ai: "worm", rooted: true },
+    // Skitters in bursts and spits webs (class Spider, js/spider.js). spiderling: the small ones from egg sacs.
+    spider:      { sprite: "spider",      hp: 4, speed: 105, damage: 1, sight: 180, ai: "spider", webs: true },
+    spiderling:  { sprite: "spider",      hp: 2, speed: 115, damage: 1, sight: 180, ai: "spider", scale: 0.65 },
+    egg_sac:     { sprite: "spider_egg",  hp: 1, speed: 0,   damage: 0, sight: 40,  ai: "egg", rooted: true },
     // Slow blob that swallows other enemies (grows, class Gulper js/gulper.js; engine: js/gulper_engine.js).
     gulper:      { sprite: "gulper",      hp: 5, speed: 30, damage: 0, sight: 220, ai: "gulper" },
     // Hides as a treasure chest (engine) until a hero comes close; then hops and bites.
@@ -143,7 +154,7 @@ const GameData = {
     { from: 1, types: ["goblin", "tiny_zombie", "imp"] },
     { from: 2, types: ["skelet", "wogol", "orc_shaman", "splitter_slime", "worm"] },
     { from: 3, types: ["orc_warrior", "masked_orc", "chort"] },
-    { from: 4, types: ["powder_goblin"] },
+    { from: 4, types: ["powder_goblin", "spider"] },
     { from: 5, types: ["frost_caster", "gulper"] },
     { from: 6, types: ["wraith"] }
   ],

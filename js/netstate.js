@@ -7,7 +7,7 @@
 // A new field that an entity's draw() needs must be added to the lists below.
 const NetState = (() => {
   const HERO = ["x", "y", "z", "face", "aim", "moving", "t", "swing", "use", "inv", "blink", "dead", "fall", "frozen", "dizzy",
-    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn"];
+    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn", "webbed"];
   const ENEMY = ["x", "y", "z", "t", "face", "moving", "flash", "dying", "slowTime", "scale", "hp", "maxHp", "boss", "bossName", "sight",
     "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn", "untouchable", "stateT", "hatching"];
   const SHOT = ["kind", "x", "y", "vx", "vy", "t"];

@@ -368,6 +368,7 @@ def spider():
             for x, y in ((8, 7), (7, 8), (8, 9), (9, 10), (7, 11), (8, 12)): put(img, x, y, "#222222")
             for x, y in ((5, 4), (4, 3), (11, 4), (12, 3)): put(img, x, y, "#222222")
         names.append(save(img, "spider_egg_anim_f%d" % f))
+        save(img, "spider_egg_anim_f%d" % (f + 2))       # the game preloads 4 frames of every enemy
     web = P.blank(8, 8)
     stamp(web, 0, 0, ["...w....", ".w.w.w..", "..www...", "wwwWwww.", "..www...", ".w.w.w..", "...w....", "........"], {"w": "#cfd6e4", "W": "#ffffff"})
     names.append(save(web, "spider_web_f0"))

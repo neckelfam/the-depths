@@ -99,10 +99,39 @@ const Dungeon = {
 
     this.resetLevelState(st);
     this.enemies = typeof Enemy === "undefined" ? [] : spawns.map(sp => this.spawnEnemy(sp.x * 16 + 8, sp.y * 16 + 14));
+    this.placeEggs(rows, dist, st, ex);
     this.startEnemies = this.foes().length;
     this.placePhantom(rows, st);
     Sound.level({ boss: !!this.boss });             // new explore track; boss levels get the heaviest battle track
     this.updateCamera();
+  },
+
+  // An egg sac bursts: small spiders around it (where there is room).
+  hatchEggs(sac) {
+    for (let i = 0; i < GameData.eggs.hatch; i++) {
+      const a = i / GameData.eggs.hatch * Math.PI * 2, x = sac.x + Math.cos(a) * 10, y = sac.y + Math.sin(a) * 6;
+      const free = !Room.boxBlocked(x, y, 10, 6);
+      const e = this.spawnEnemy(free ? x : sac.x, free ? y : sac.y, "spiderling");
+      e.stun = 0.25;                                  // a moment to get their bearings
+      this.enemies.push(e);
+    }
+    Fx.ring(this, sac.x, sac.y, 16, "#e8e2d0");
+    Sound.play("eggHatch", sac);
+  },
+
+  // Some levels have egg sacs, well away from the ladder.
+  placeEggs(rows, dist, st, ex) {
+    const G = GameData.eggs;
+    if (this.level < G.from || Math.random() >= G.chance) return;
+    const spots = [];
+    rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === "." && dist[y][x] > 8 && !this.trapTiles.has(x + "," + y) && !Room.blockerAt(x * 16 + 8, y * 16 + 8) && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3)) spots.push({ x, y });
+    }));
+    const n = G.count[0] + Math.floor(Math.random() * (G.count[1] - G.count[0] + 1));
+    for (let i = 0; i < n && spots.length; i++) {
+      const t = spots.splice(Math.floor(Math.random() * spots.length), 1)[0];
+      this.enemies.push(this.spawnEnemy(t.x * 16 + 8, t.y * 16 + 14, "egg_sac"));
+    }
   },
 
   // Enemies that count toward clearing the level (not the unkillable phantom).
@@ -369,7 +398,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOIMGWJVZN".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIMGWJVZNQ&".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -399,6 +428,8 @@ const Dungeon = {
         if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
         if (m.ch === "Z") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "phantom"));
         if (m.ch === "N") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "worm"));
+        if (m.ch === "Q") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "spider"));
+        if (m.ch === "&") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "egg_sac"));
         if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
         if (m.ch === "G") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "powder_goblin"));
         if (m.ch === "W") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "wraith"));
@@ -609,6 +640,12 @@ const Dungeon = {
   },
   // kind: "fireball" (bursts, hurts heroes) or "ice" (freezes the hero it hits).
   enemyShot(kind, x, y, tx, ty) {
+    if (kind === "web") {
+      const B = GameData.web;
+      this.hostile.push(new HostileShot("web", x, y, tx - x, ty - y, { speed: B.speed, life: B.life }));
+      Sound.play("webSpit", { x, y });
+      return;
+    }
     if (kind === "ice") {
       const I = GameData.iceBolt;
       this.hostile.push(new HostileShot("ice", x, y, tx - x, ty - y, { speed: I.speed, life: I.life }));
@@ -646,6 +683,7 @@ const Dungeon = {
           p.dead = true;
           if (p.kind === "trapArrow") h.hurt(p.heroDmg);
           if (p.kind === "ice") h.freeze(GameData.iceBolt.freeze);
+          if (p.kind === "web") h.web(GameData.web.slow);
         }
       }
       if (!p.dead && p.hurtsEnemies) {
@@ -659,6 +697,7 @@ const Dungeon = {
       }
       if (!p.dead) continue;
       if (p.kind === "trapArrow") Sound.play("thunk", p);
+      else if (p.kind === "web") Fx.ring(this, p.x, p.y + 4, 8, "#cfd6e4");
       else if (p.kind === "ice") { Fx.ring(this, p.x, p.y + 4, 12, "#bfe6ff"); Sound.play("iceBreak", p); }
       else { const bs = this.blastSpot(p); this.explosions.push(new Explosion(bs.x, bs.y, 0, { r: GameData.enemyFireball.blast, heroesOnly: true, heroDmg: p.heroDmg })); this.addShake("fireball"); }
       const o = Room.blockerAt(p.x, p.y);
@@ -759,7 +798,8 @@ const Dungeon = {
       caster: typeof Caster !== "undefined" && Caster, slime: typeof Slime !== "undefined" && Slime,
       mimic: typeof Mimic !== "undefined" && Mimic, bomber: typeof Bomber !== "undefined" && Bomber,
       wraith: typeof Wraith !== "undefined" && Wraith, gulper: typeof Gulper !== "undefined" && Gulper,
-      phantom: typeof Phantom !== "undefined" && Phantom, worm: typeof Worm !== "undefined" && Worm
+      phantom: typeof Phantom !== "undefined" && Phantom, worm: typeof Worm !== "undefined" && Worm,
+      spider: typeof Spider !== "undefined" && Spider, egg: typeof EggSac !== "undefined" && EggSac
     };
     const cls = classes[GameData.enemies[type].ai] || Enemy;
     const e = new cls(type, x, y);

@@ -23,7 +23,7 @@ class Hero {
     this.sinceHit = 99;
     this.armorTimer = 0;
     this.charge = 0; this.powerCd = 0; this.spin = 0; this.holdT = 0; this.buf = 0;
-    this.burn = 0; this.burnTicks = 0;
+    this.burn = 0; this.burnTicks = 0; this.webbed = 0;
   }
 
   // 0..1 for the HUD bar.
@@ -93,6 +93,14 @@ class Hero {
     return true;
   }
 
+  // Caught by a spider's web: slow for a while. Stone Skin and the trap-door blink protect.
+  web(seconds) {
+    if (this.dead || this.fall || this.buffs.shield > 0 || this.blink > 0) return false;
+    this.webbed = Math.max(this.webbed || 0, seconds);
+    Sound.play("webHit", this);
+    return true;
+  }
+
   heal(n) { if (!this.dead) this.hp = Math.min(this.maxHp, this.hp + n); }
 
   // Timed buffs used by abilities: "haste" (faster), "rally" (more damage), "shield" (no damage).
@@ -110,6 +118,7 @@ class Hero {
     // Launched by a barrel, dizzy after landing, or falling through a trap door: no control.
     this.dizzy = Math.max(0, (this.dizzy || 0) - dt);
     this.frozen = Math.max(0, (this.frozen || 0) - dt);
+    this.webbed = Math.max(0, (this.webbed || 0) - dt);
     this.noSwallow = Math.max(0, (this.noSwallow || 0) - dt);
     const busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall || this.frozen > 0 || !!this.swallowed;   // swallowed: inside a Gulper
     const raw = Input.get(this.p.device) || { x: 0, y: 0 };
@@ -135,7 +144,7 @@ class Hero {
     const PW = GameData.power;
     this.spin = Math.max(0, this.spin - dt);
     this.powerCd = Math.max(0, this.powerCd - dt);
-    const sp = this.cls.speed * this.speedMult * (this.charge > 0 ? PW.moveMul : 1) * (this.spin > 0 ? PW.warrior.moveMul : 1) * dt;
+    const sp = this.cls.speed * this.speedMult * (this.charge > 0 ? PW.moveMul : 1) * (this.spin > 0 ? PW.warrior.moveMul : 1) * (this.webbed > 0 ? GameData.web.slowMul : 1) * dt;
     const nx = this.x + dx * sp;
     if (!Room.boxBlocked(nx, this.y, 10, 6)) this.x = nx;
     const ny = this.y + dy * sp;
@@ -324,6 +333,11 @@ class Hero {
       for (const [cx, cy] of [[-4, -6], [3, -14], [-2, -20], [5, -4]]) if (Math.floor(this.t * 6 + cx) % 3) ctx.fillRect(this.x + cx, this.y + cy, 1, 1);
     }
     if (!behind) weapon();
+    if (this.webbed > 0) {   // sticky strands across the body and feet
+      ctx.strokeStyle = "rgba(225,232,245,0.85)"; ctx.lineWidth = 1; ctx.beginPath();
+      for (const [x1, y1, x2, y2] of [[-7, -2, 6, -11], [-6, -10, 7, -3], [-8, 0, 0, -6], [8, 0, 1, -7], [-5, -15, 5, -14]]) { ctx.moveTo(this.x + x1, this.y + y1); ctx.lineTo(this.x + x2, this.y + y2); }
+      ctx.stroke();
+    }
     if (spinning) Power.drawSpin(ctx, this);
 
     if (this.charge > 0) { Power.drawCharge(ctx, this, this.t); return; }    // the charge bar takes the place of the name
@@ -394,6 +408,7 @@ class HostileShot {
       ctx.fillStyle = "#f2fbff"; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y) - 1, 2, 2);
       return;
     }
+    if (this.kind === "web") { Sprites.draw(ctx, "spider_web_f0", this.x, this.y, { rot: this.t * 9, ay: 0.5 }); return; }
     if (this.kind === "trapArrow") {
       Sprites.draw(ctx, "weapon_arrow", this.x, this.y, { rot: Math.atan2(this.vy, this.vx) + Math.PI / 2, ay: 0.5 });
       return;

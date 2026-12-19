@@ -51,6 +51,11 @@ These are the **default** bindings. Every one of them can be changed on the **Co
 Let go when it is full to fire; let go early and nothing happens. There is no hold-to-repeat any more: tap to keep attacking.
 While charging you move at half speed, and being frozen, stunned, swallowed or dropped through a trap door cancels the charge (ordinary hits don't)
 
+## New monsters
+Watch the floor: a little dirt mound is a worm. Spiders dash and spit webs that slow you, and their egg sacs hatch
+if you get close. From level 7 a phantom stalks every level. It drifts through walls, nothing can kill it and its
+touch is death, so listen for the heartbeat and keep moving.
+
 ## Traps and secrets
 Trapped floor is tinted a little, so look before you step. Swinging axes cost a heart, swinging logs send you
 flying, and flamethrowers puff smoke before they set you alight. Light and sight stop at walls and closed doors,

@@ -1387,6 +1387,30 @@ const steps = [
      __mon(["#######", "#U.#N.#", "#..#..#", "#######"]); const w2 = Dungeon.enemies[0]; __run(1, 40, w2.y); if (w2.state !== "hidden") throw new Error("noticed a hero through a wall");
      __mon(["#########", "#U..N...#", "#########"]); const w3 = Dungeon.enemies[0]; __run(0.6, w3.x + 16, w3.y); Dungeon.hurtEnemy(w3, 99999, w3.x - 9, w3.y); __run(1); if (Dungeon.enemies.includes(w3)) throw new Error("the worm cannot be killed");
    }`],
+  ["spider (Q) and egg sacs (&): skitters, bites, webs slow for 2 s, sacs hatch 3 small spiders", `{
+     const [s] = __mon(["##################", "#U...............#", "#..........Q.....#", "#................#", "##################"]);
+     if (!(s instanceof Spider) || !s.webs) throw new Error("Q did not make a spider");
+     const h = Dungeon.heroes[0], heard = [], sp = Sound.play; Sound.play = (n, a, v) => { heard.push(n); return sp(n, a, v); };
+     try {
+       let moved = 0, still = 0, lx = s.x; for (let i = 0; i < 90; i++) { h.x = 40; h.y = 44; Dungeon.update(1 / 60); if (Math.abs(s.x - lx) > 0.3) moved++; else still++; lx = s.x; }
+       if (moved < 10 || still < 30) throw new Error("should skitter in bursts: moving " + moved + ", still " + still);
+       s.x = 130; s.y = 46; s.webCd = 0; s.stateT = 0; s.state = "pause"; h.x = 40; h.y = 44; Dungeon.update(1 / 60); if (!Dungeon.hostile.some(p => p.kind === "web")) throw new Error("no web spat");
+       Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.draw(); __run(1, 40, 44); if (!(h.webbed > 0.5) || h.hp !== 40) throw new Error("the web should slow without damage: " + h.webbed + " " + h.hp);
+       const snap = NetState.snapshot(); if (!(snap.heroes[0].webbed > 0)) throw new Error("webbed not synced");
+       const walk = () => { const x0 = h.x, get = Input.get; Input.get = () => ({ x: 1, y: 0 }); try { for (let i = 0; i < 30; i++) h.update(1 / 60, Dungeon); } finally { Input.get = get; } return h.x - x0; };
+       const slow = walk(); __run(2); if (h.webbed > 0) throw new Error("web should last 2 s"); h.x = 40; const free = walk(); if (!(slow < free * 0.6)) throw new Error("not slowed: " + slow + " vs " + free);
+       Dungeon.draw(); h.buffs.shield = 5; if (h.web(2)) throw new Error("Stone Skin should protect"); h.buffs.shield = 0;
+       __mon(["#########", "#U.#..Q.#", "#..#....#", "#########"]); const q = Dungeon.enemies[0]; h.hp = 40; __run(3, 24, q.y); if (h.hp !== 40 || Dungeon.hostile.length) throw new Error("attacked through a wall");
+       __mon(["###########", "#U........#", "#.......&.#", "###########"]); const egg = Dungeon.enemies[0]; if (!(egg instanceof EggSac)) throw new Error("& did not make an egg sac");
+       __run(1, 24, 28); if (egg.hatching > 0) throw new Error("hatched from far away"); __run(0.1, egg.x - 30, egg.y); if (!(egg.hatching > 0)) throw new Error("did not crack");
+       Dungeon.draw(); __run(0.7, 24, 28); const young = Dungeon.enemies.filter(e => e.type === "spiderling"); if (young.length !== 3 || Dungeon.enemies.includes(egg)) throw new Error("expected 3 small spiders, got " + young.length);
+       if (young[0].webs || young[0].scale !== 0.65 || !heard.includes("eggHatch")) throw new Error("small spiders wrong"); Dungeon.draw();
+       __mon(["###########", "#U........#", "#.......&.#", "###########"]); Dungeon.hurtEnemy(Dungeon.enemies[0], 1, 0, 0); __run(0.05, 24, 28); if (Dungeon.enemies.filter(e => e.type === "spiderling").length !== 3) throw new Error("hitting a sac should hatch it");
+     } finally { Sound.play = sp; }
+     let sacs = 0, levels = 0; for (let n = 0; n < 60; n++) { Dungeon.level = 3; Dungeon.nextLevel(); const k = Dungeon.enemies.filter(e => e.type === "egg_sac").length; sacs += k; if (k) levels++; }
+     if (levels < 8 || levels > 36 || sacs > levels * 2) throw new Error("egg sacs on " + levels + " of 60 levels");
+     delete globalThis.__mon; delete globalThis.__run;
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");
