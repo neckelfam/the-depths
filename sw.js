@@ -12,7 +12,7 @@
 // (a hash of the core files). `node tools/test.js` fails if they are stale, so run the stamp after
 // changing a game file. A new VERSION installs a new worker, which deletes the old caches.
 /*STAMP-START*/
-const VERSION = "d9ead4107b";
+const VERSION = "2d25ecae31";
 const PRECACHE = [
   "./",
   "index.html",

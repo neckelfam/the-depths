@@ -1270,6 +1270,22 @@ const steps = [
      if (seen < 15) throw new Error("too few axes on random levels: " + seen);
      for (let n = 0; n < 10; n++) { Dungeon.level = 2; Dungeon.nextLevel(); if (Traps.list().some(t => t.hazard)) throw new Error("a timed trap before level 4"); }
    }`],
+  ["swinging log: throws and stuns like a barrel blast, no damage, synced, brown floor", `{
+     const l = __trap(["###########", "#U........#", "#.........#", "####...####", "####.L.####", "####...####", "###########"]);
+     if (!l || l.kind !== "log" || l.tiles.length < 2) throw new Error("L did not make a log");
+     const h = Dungeon.heroes[0]; let launched = false; const hp = h.hp;
+     for (let i = 0; i < 200 && !launched; i++) { if (!h.air) { h.x = l.x; h.y = l.r * 16 + 12; } Dungeon.update(1 / 60); Dungeon.draw(); launched = !!h.air; }
+     if (!launched) throw new Error("the log never threw the hero");
+     for (let i = 0; i < 40; i++) Dungeon.update(1 / 60);
+     if (!(h.dizzy > 0.3)) throw new Error("not stunned after landing: " + h.dizzy);
+     if (h.hp !== hp) throw new Error("the log did damage");
+     if (Room.boxBlocked(h.x, h.y, 10, 6)) throw new Error("thrown into a wall");
+     const e = Dungeon.makeEnemy("goblin", l.x, l.r * 16 + 12); e.update = () => {}; Dungeon.enemies.push(e); let flew = false;
+     for (let i = 0; i < 200 && !flew; i++) { Dungeon.heroes[0].x = 24; Dungeon.heroes[0].y = 28; if (!e.air) { e.x = l.x; e.y = l.r * 16 + 12; } Dungeon.update(1 / 60); flew = !!e.air; }
+     if (!flew || e.hp !== e.fullHp && e.fullHp) throw new Error("enemy not thrown, or hurt");
+     let seen = 0; for (let n = 0; n < 20; n++) { Dungeon.level = 3; Dungeon.nextLevel(); seen += Traps.list().filter(t => t.kind === "log").length; }
+     if (seen < 10) throw new Error("too few logs on random levels: " + seen);
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

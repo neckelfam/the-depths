@@ -103,7 +103,7 @@ const Dungeon = {
 
   placeDoors(st, ex) {
     const far = (s, p) => !p || Math.hypot(s.c - p.x, s.r - p.y) > 3;
-    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYA<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
+    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYAL<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
     const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex) && !trapNear(s)).sort(() => Math.random() - 0.5);
     for (const s of spots.slice(0, 5)) Room.addDoor(s.c, s.r, s.side);
   },
@@ -157,7 +157,8 @@ const Dungeon = {
     rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === ".") floor.push([x, y]); }));
     // Where each kind fits: the tiles it would cover, or null.
     const fits = {
-      A: (x, y) => { const s = Hazards.strip(x, y, G.axe.width + 1, wall); return s.tiles.length >= 2 && s.tiles.length <= G.axe.width ? s.tiles : null; }
+      A: (x, y) => { const s = Hazards.strip(x, y, G.axe.width + 1, wall); return s.tiles.length >= 2 && s.tiles.length <= G.axe.width ? s.tiles : null; },
+      L: (x, y) => { const s = Hazards.strip(x, y, G.log.width, wall); return s.tiles.length >= 2 ? s.tiles : null; }      // room or corridor
     };
     for (const ch in fits) {
       const want = G.count[0] + Math.floor(Math.random() * (G.count[1] - G.count[0] + 1));
@@ -182,7 +183,7 @@ const Dungeon = {
     const h = rows.length, w = rows[0].length;
     const ok = (x, y) => y > 0 && y < h - 1 && x > 0 && x < w - 1 && rows[y][x] === "." && dist[y][x] > 0 && !this.trapTiles.has(x + "," + y) &&
       Math.hypot(x - st.x, y - st.y) >= 3 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3) &&
-      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RYA<>^v".includes(rows[y + dy][x + dx])));
+      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RYAL<>^v".includes(rows[y + dy][x + dx])));
     const want = B.count[0] + Math.floor(Math.random() * (B.count[1] - B.count[0] + 1));
     for (let tries = 0; tries < 400 && this.beltStrips.length < want; tries++) {
       const x = 1 + Math.floor(Math.random() * (w - 2)), y = 1 + Math.floor(Math.random() * (h - 2));

@@ -1,11 +1,13 @@
 // Timed traps: things that move on their own rhythm. They live in the Traps list (traps.js), so the
 // network snapshot carries them; everything about one follows from the map and its clock `t`.
 //   A  swinging axe: a pendulum blade across the corridor. A hit costs 1 heart.
+//   L  swinging log on ropes: throws you like a barrel blast (stunned 1 s), no damage.
 // Their floor tiles are tinted a little, so sharp players can spot them.
 const Hazards = (() => {
   const T = 16;
-  const KIND = { A: "axe" };
-  const TINT = { axe: "rgba(160,45,20,0.2)" };          // faint rust red
+  const KIND = { A: "axe", L: "log" };
+  const TINT = { axe: "rgba(160,45,20,0.2)",             // faint rust red
+                 log: "rgba(125,80,30,0.24)" };           // faint brown
 
   const mapWall = (c, r) => { const ch = Room.tileAt(c, r); return ch === undefined || ch === "#" || ch === "C"; };
 
@@ -58,6 +60,13 @@ const Hazards = (() => {
     return true;
   }
 
+  // The log knocks whatever it meets the way it is going (a barrel-style launch).
+  function throwOff(ent, h, p) {
+    const way = Math.cos(h.t / GameData.hazards.log.period * Math.PI * 2) >= 0 ? 1 : -1;
+    Launch.start(ent, ent.x - (h.horiz ? way * 10 : 0), ent.y - 8 - (h.horiz ? 0 : way * 10), GameData.hazards.log.throw);
+    Sound.play("logHit", p);
+  }
+
   function updateSwing(h, dt, world) {
     const G = GameData.hazards[h.kind], before = swing(h).off;
     h.t += dt; h.clock = (h.clock || 0) + dt;
@@ -65,12 +74,13 @@ const Hazards = (() => {
     if (before * p.off <= 0 && before !== p.off && heroNear(h, world, 150)) Sound.play(h.kind + "Swing", p);
     for (const o of world.heroes) {
       if (o.dead || !reachable(o) || !under(o, h, p, G.long) || !once(h, o, 0.8)) continue;
-      o.hurt(G.heroDamage);
+      if (h.kind === "axe") o.hurt(G.heroDamage);
+      else if (!o.air && !(o.dizzy > 0) && !(o.blink > 0)) throwOff(o, h, p);
     }
     for (const e of world.enemies) {
       if (e.removed || e.dying > 0 || !reachable(e) || !under(e, h, p, G.long) || !once(h, e, 0.8)) continue;
-      world.hurtEnemy(e, G.damage + world.level, p.x, p.y - 8, "melee");
-      Sound.play(world.hurtSound(e), e);
+      if (h.kind === "axe") { world.hurtEnemy(e, G.damage + world.level, p.x, p.y - 8, "melee"); Sound.play(world.hurtSound(e), e); }
+      else if (!e.boss && !e.floats && !e.air && !(e.dizzy > 0)) throwOff(e, h, p);       // bosses and ghosts are not thrown
     }
   }
 
@@ -98,6 +108,23 @@ const Hazards = (() => {
       ctx.fillStyle = "#e4eef4"; ctx.fillRect(-6, 4, 12, 1);
       ctx.fillStyle = "#5a3a22"; ctx.fillRect(-1, -5, 2, 7);
       ctx.restore();
+    },
+    // A log lying across its swing, hung from two ropes.
+    log(ctx, h, p) {
+      const L = GameData.hazards.log.long, y = p.y - 8 - p.lift;
+      const w = h.horiz ? 9 : 2 * L, d = h.horiz ? 2 * L - 4 : 9, x = p.x - w / 2, top = y - d / 2;
+      ctx.strokeStyle = "#b09060"; ctx.lineWidth = 1; ctx.beginPath();
+      for (const e of [-1, 1]) {
+        const ex = h.horiz ? 0 : e * (L - 3), ey = h.horiz ? e * (L - 5) : 0;
+        ctx.moveTo(h.x + ex, h.y - 34 + ey); ctx.lineTo(p.x + ex, y + ey);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#1c120d"; ctx.fillRect(x - 1, top - 1, w + 2, d + 2);
+      ctx.fillStyle = "#7a4a2a"; ctx.fillRect(x, top, w, d);
+      ctx.fillStyle = "#9a6a3c"; if (h.horiz) ctx.fillRect(x + 2, top, 2, d); else ctx.fillRect(x, top + 2, w, 2);
+      ctx.fillStyle = "#c9a070";                                             // cut ends
+      if (h.horiz) { ctx.fillRect(x + 1, top, w - 2, 2); ctx.fillRect(x + 1, top + d - 2, w - 2, 2); }
+      else { ctx.fillRect(x, top + 1, 2, d - 2); ctx.fillRect(x + w - 2, top + 1, 2, d - 2); }
     }
   };
   // The moving parts, drawn among the heroes and enemies (sorted by y).

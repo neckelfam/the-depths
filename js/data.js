@@ -73,7 +73,8 @@ const GameData = {
   // Timed traps (hazards.js): from level `from`, `count` [min, max] of each kind on random levels.
   // width: tiles swept at most; period: seconds for a full swing; long: half its length across.
   hazards: { from: 4, count: [1, 2],
-             axe: { width: 3, period: 1.8, long: 9, heroDamage: 2, damage: 4 } },
+             axe: { width: 3, period: 1.8, long: 9, heroDamage: 2, damage: 4 },
+             log: { width: 5, period: 2.6, long: 13, throw: 40 } },
   // Splitter slime sizes 0 (big) -> 1 (medium) -> 2 (small): draw scale and bite damage.
   // Each split: hpMul of the parent's full HP, speedMul times the parent's speed.
   slime: { scale: [1.5, 1, 0.6], damage: [3, 2, 1], hpMul: 0.5, speedMul: 1.25 },
