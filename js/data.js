@@ -85,6 +85,8 @@ const GameData = {
   vault: { from: 3, chance: 0.34, twinChance: 0.5, open: 15, nudge: 1.6, bag: 70, bagPerLevel: 8, coins: 7 },
   // Phantom: from level `from`; reach: touch distance; hear: the heartbeat starts this far away (px).
   phantom: { from: 7, reach: 11, hear: 240 },
+  // Worm: burst range (px), seconds to rise, stay out, rest before bursting again, between bites.
+  worm: { range: 34, rise: 0.35, out: 3, rest: 1.5, bite: 1 },
   // Splitter slime sizes 0 (big) -> 1 (medium) -> 2 (small): draw scale and bite damage.
   // Each split: hpMul of the parent's full HP, speedMul times the parent's speed.
   slime: { scale: [1.5, 1, 0.6], damage: [3, 2, 1], hpMul: 0.5, speedMul: 1.25 },
@@ -123,6 +125,9 @@ const GameData = {
     // Unkillable ghost (class Phantom, js/phantom.js): drifts through walls, its touch kills. One per level from
     // GameData.phantom.from. ghost: always visible (drawn over the fog) and not counted as an enemy to beat.
     phantom:     { sprite: "phantom",     hp: 1, speed: 25, damage: 0, sight: 0, ai: "phantom", floats: true, ghost: true },
+    // Burrowed under a dirt mound until a hero is close, then bursts out and bites (class Worm, js/worm.js).
+    // rooted: never moved (no knockback, launches, belts or trap doors).
+    worm:        { sprite: "worm",        hp: 8, speed: 0,  damage: 2, sight: 40, ai: "worm", rooted: true },
     // Slow blob that swallows other enemies (grows, class Gulper js/gulper.js; engine: js/gulper_engine.js).
     gulper:      { sprite: "gulper",      hp: 5, speed: 30, damage: 0, sight: 220, ai: "gulper" },
     // Hides as a treasure chest (engine) until a hero comes close; then hops and bites.
@@ -136,7 +141,7 @@ const GameData = {
   // Which enemies can appear, by floor. A tier is added once floor >= from.
   floorEnemies: [
     { from: 1, types: ["goblin", "tiny_zombie", "imp"] },
-    { from: 2, types: ["skelet", "wogol", "orc_shaman", "splitter_slime"] },
+    { from: 2, types: ["skelet", "wogol", "orc_shaman", "splitter_slime", "worm"] },
     { from: 3, types: ["orc_warrior", "masked_orc", "chort"] },
     { from: 4, types: ["powder_goblin"] },
     { from: 5, types: ["frost_caster", "gulper"] },

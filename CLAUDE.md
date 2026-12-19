@@ -66,6 +66,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/bomber.js | qwen | `class Bomber extends Enemy` — powder goblin: keeps 90–140 px away, calls `world.throwBomb` every 3 s |
 | js/wraith.js | qwen | `class Wraith extends Enemy` — ignores walls, fades and reappears behind a hero every 5 s; the engine clips its drawing to light (`Dungeon.drawInLight`) and halves sword/arrow damage (`halfFrom`) |
 | js/phantom.js | qwen | `class Phantom extends Enemy` — unkillable ghost drifting through walls; `hero.reap()` on touch. The engine draws it over the fog (`ghost`), plays the heartbeat and places one per level from 7 |
+| js/worm.js | qwen | `class Worm extends Enemy` — hides as a mound (`untouchable`), bursts out, bites, burrows; `rooted` |
 | js/gulper.js | qwen | `class Gulper extends Enemy` — walks toward the nearest enemy (to swallow) or hero; sets `wantX/wantY`/`moving` |
 | js/gulper_engine.js | engine | `GulperEngine`: absorbing, merging, growing, swallowing/spitting heroes, swelling, popping, drawing (`Gulper.prototype.draw`) |
 | js/levelgen.js | qwen | `LevelGen.generate(w, h, floor)` random rooms + corridors |

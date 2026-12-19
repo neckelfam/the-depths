@@ -369,7 +369,7 @@ const Dungeon = {
     const marks = [];
     const rows = raw.map((row, y) => [...row].map((ch, x) => {
       if (ch === " ") return ".";
-      if ("EXKBTFDOIMGWJVZ".includes(ch)) { marks.push({ ch, x, y }); return "."; }
+      if ("EXKBTFDOIMGWJVZN".includes(ch)) { marks.push({ ch, x, y }); return "."; }
       return ch;
     }).join(""));
     Room.load(rows, { torches: L.torches || "all" });
@@ -398,6 +398,7 @@ const Dungeon = {
       for (const m of marks) {
         if (m.ch === "E") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14));
         if (m.ch === "Z") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "phantom"));
+        if (m.ch === "N") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "worm"));
         if (m.ch === "O") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "orc_shaman"));
         if (m.ch === "G") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "powder_goblin"));
         if (m.ch === "W") this.enemies.push(this.spawnEnemy(m.x * 16 + 8, m.y * 16 + 14, "wraith"));
@@ -758,7 +759,7 @@ const Dungeon = {
       caster: typeof Caster !== "undefined" && Caster, slime: typeof Slime !== "undefined" && Slime,
       mimic: typeof Mimic !== "undefined" && Mimic, bomber: typeof Bomber !== "undefined" && Bomber,
       wraith: typeof Wraith !== "undefined" && Wraith, gulper: typeof Gulper !== "undefined" && Gulper,
-      phantom: typeof Phantom !== "undefined" && Phantom
+      phantom: typeof Phantom !== "undefined" && Phantom, worm: typeof Worm !== "undefined" && Worm
     };
     const cls = classes[GameData.enemies[type].ai] || Enemy;
     const e = new cls(type, x, y);

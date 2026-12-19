@@ -10,6 +10,7 @@ function spriteList() {
   for (const e of Object.values(GameData.enemies || {})) {
     for (let f = 0; f < 4; f++) names.push(Sprites.frameName(e.sprite, "idle", f), Sprites.frameName(e.sprite, "run", f));
   }
+  for (let f = 0; f < 4; f++) names.push("worm_mound_anim_f" + f);
   for (const look of GameData.looks) {
     for (let f = 0; f < 4; f++) names.push(`${look}_idle_anim_f${f}`, `${look}_run_anim_f${f}`);
     names.push(`${look}_hit_anim_f0`);

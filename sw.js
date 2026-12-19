@@ -12,7 +12,7 @@
 // (a hash of the core files). `node tools/test.js` fails if they are stale, so run the stamp after
 // changing a game file. A new VERSION installs a new worker, which deletes the old caches.
 /*STAMP-START*/
-const VERSION = "d7c7cc68fb";
+const VERSION = "7e05309259";
 const PRECACHE = [
   "./",
   "index.html",
@@ -50,6 +50,7 @@ const PRECACHE = [
   "js/gulper.js",
   "js/gulper_engine.js",
   "js/phantom.js",
+  "js/worm.js",
   "js/levelgen.js",
   "js/abilities.js",
   "js/levels.js",

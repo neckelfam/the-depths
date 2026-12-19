@@ -1349,7 +1349,7 @@ const steps = [
   ["phantom (Z): unkillable, drifts through walls, kills on touch, shows through fog, heartbeat", `{
      globalThis.__mon = (map, n = 1) => { Game.players = [["kb1", "knight_m"], ["kb2", "elf_f"]].slice(0, n).map(([device, look]) => ({ device, look, cls: "warrior", ready: true })); setScene(Dungeon);
        Levels[998] = { torches: "none", map }; Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998];
-       Dungeon.pickups = []; Dungeon.heroes.forEach(h => { h.hp = h.maxHp = 40; h.res = 0; h.inv = 0; h.dead = false; h.blink = 0; }); return Dungeon.enemies; };
+       Dungeon.pickups = []; Dungeon.heroes.forEach(h => { h.hp = h.maxHp = 40; h.res = 0; h.resMax = 0; h.inv = 0; h.dead = false; h.blink = 0; }); return Dungeon.enemies; };
      globalThis.__run = (s, x, y) => { for (let i = 0; i < s * 60; i++) { if (x !== undefined) Dungeon.heroes.forEach(h => { h.x = x; h.y = y; }); Dungeon.update(1 / 60); } };
      const [p] = __mon(["###############", "#U....#.......#", "#.....#.....Z.#", "#.....#.......#", "###############"]);
      if (!(p instanceof Phantom) || !p.floats || !p.ghost || !p.untouchable) throw new Error("Z did not make a phantom");
@@ -1364,7 +1364,7 @@ const steps = [
        const h = Dungeon.heroes[0]; h.buffs.shield = 99; __run(6, 40, 44); if (h.dead) throw new Error("Stone Skin should protect");
        const after = heard.filter(h => h[0] === "heartbeat").map(h => h[1]); if (!before.length || !(after[after.length - 1] > before[0])) throw new Error("heartbeat should grow louder: " + after);
        h.buffs.shield = 0; h.blink = 1; __run(0.2, 40, 44); if (h.dead) throw new Error("the trap-door blink should protect");
-       h.blink = 0; h.inv = 1; h.res = 5; __run(0.1, 40, 44); if (!h.dead || h.hp !== 0 || !heard.some(n => n[0] === "reap")) throw new Error("the touch should kill at once");
+       h.blink = 0; h.inv = 1; h.resMax = 5; h.res = 5; __run(0.1, 40, 44); if (!h.dead || h.hp !== 0 || !heard.some(n => n[0] === "reap")) throw new Error("the touch should kill at once");
      } finally { Sound.play = sp; }
      __mon(["#########", "#U.....Z#", "#########"]); const drawn = []; const fog = Lighting.drawFog; let fogged = false; Lighting.drawFog = (...a) => { fogged = true; return fog(...a); };
      const q = Dungeon.enemies[0], qd = q.draw; q.draw = c => drawn.push(fogged); try { Dungeon.draw(); } finally { Lighting.drawFog = fog; } if (drawn.join() !== "true") throw new Error("phantom not drawn over the fog: " + drawn);
@@ -1372,6 +1372,20 @@ const steps = [
      for (let n = 0; n < 12; n++) { Dungeon.level = 6 + (n % 2) * 6; Dungeon.nextLevel(); const g = Dungeon.enemies.filter(e => e.ghost); if (g.length !== 1) throw new Error(g.length + " phantoms on level " + Dungeon.level);
        if (Math.hypot(g[0].x - Dungeon.startPos.x, g[0].y - Dungeon.startPos.y) < 160) throw new Error("phantom starts next to the party"); }
      for (let n = 0; n < 6; n++) { Dungeon.level = 5; Dungeon.nextLevel(); if (Dungeon.enemies.some(e => e.ghost)) throw new Error("a phantom before level 7"); }
+   }`],
+  ["worm (N): hidden mound, bursts and bites within 2 tiles, burrows, never moves, hit only while out", `{
+     const [w] = __mon(["###############", "#U............#", "#......N......#", "#.............#", "###############"]);
+     if (!(w instanceof Worm) || !w.rooted || !w.untouchable) throw new Error("N did not make a hidden worm");
+     const x = w.x, y = w.y, h = Dungeon.heroes[0];
+     __run(1, x + 60, y); if (w.state !== "hidden") throw new Error("burst out with the hero far away");
+     Dungeon.hurtEnemy(w, 99, x - 9, y); Dungeon.attacks.push({ x, y: y - 8, r: 30, dmg: 99 }); Dungeon.resolveHits(); Power.ignite(w); __run(2, x + 60, y);
+     if (w.hp !== w.fullHp || w.burn > 0) throw new Error("hit or burned while burrowed"); Dungeon.draw();
+     __run(0.1, x + 18, y); if (w.state !== "rise" || w.untouchable) throw new Error("did not burst: " + w.state); Dungeon.draw();
+     h.inv = 0; __run(0.6, x + 18, y); if (w.state !== "out" || h.hp !== 38) throw new Error("did not bite: " + w.state + " " + h.hp);
+     Dungeon.hurtEnemy(w, 3, x - 9, y); if (w.hp !== w.fullHp - 3 || w.x !== x || w.y !== y) throw new Error("should be hurt but not pushed"); Dungeon.draw();
+     __run(3, x + 60, y); if (w.state !== "hidden" || !w.untouchable) throw new Error("did not burrow again"); if (w.x !== x || w.y !== y) throw new Error("the worm moved");
+     __mon(["#######", "#U.#N.#", "#..#..#", "#######"]); const w2 = Dungeon.enemies[0]; __run(1, 40, w2.y); if (w2.state !== "hidden") throw new Error("noticed a hero through a wall");
+     __mon(["#########", "#U..N...#", "#########"]); const w3 = Dungeon.enemies[0]; __run(0.6, w3.x + 16, w3.y); Dungeon.hurtEnemy(w3, 99999, w3.x - 9, w3.y); __run(1); if (Dungeon.enemies.includes(w3)) throw new Error("the worm cannot be killed");
    }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
