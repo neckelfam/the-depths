@@ -103,7 +103,7 @@ const Dungeon = {
 
   placeDoors(st, ex) {
     const far = (s, p) => !p || Math.hypot(s.c - p.x, s.r - p.y) > 3;
-    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYAL<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
+    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYALH<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
     const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex) && !trapNear(s)).sort(() => Math.random() - 0.5);
     for (const s of spots.slice(0, 5)) Room.addDoor(s.c, s.r, s.side);
   },
@@ -158,7 +158,8 @@ const Dungeon = {
     // Where each kind fits: the tiles it would cover, or null.
     const fits = {
       A: (x, y) => { const s = Hazards.strip(x, y, G.axe.width + 1, wall); return s.tiles.length >= 2 && s.tiles.length <= G.axe.width ? s.tiles : null; },
-      L: (x, y) => { const s = Hazards.strip(x, y, G.log.width, wall); return s.tiles.length >= 2 ? s.tiles : null; }      // room or corridor
+      L: (x, y) => { const s = Hazards.strip(x, y, G.log.width, wall); return s.tiles.length >= 2 ? s.tiles : null; },     // room or corridor
+      H: (x, y) => { const f = Hazards.flameLine(x, y, G.flame.length, wall); return f && f.tiles.length >= 3 ? f.tiles : null; }
     };
     for (const ch in fits) {
       const want = G.count[0] + Math.floor(Math.random() * (G.count[1] - G.count[0] + 1));
@@ -183,7 +184,7 @@ const Dungeon = {
     const h = rows.length, w = rows[0].length;
     const ok = (x, y) => y > 0 && y < h - 1 && x > 0 && x < w - 1 && rows[y][x] === "." && dist[y][x] > 0 && !this.trapTiles.has(x + "," + y) &&
       Math.hypot(x - st.x, y - st.y) >= 3 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3) &&
-      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RYAL<>^v".includes(rows[y + dy][x + dx])));
+      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RYALH<>^v".includes(rows[y + dy][x + dx])));
     const want = B.count[0] + Math.floor(Math.random() * (B.count[1] - B.count[0] + 1));
     for (let tries = 0; tries < 400 && this.beltStrips.length < want; tries++) {
       const x = 1 + Math.floor(Math.random() * (w - 2)), y = 1 + Math.floor(Math.random() * (h - 2));
@@ -849,6 +850,8 @@ const Dungeon = {
     for (const p of this.projectiles) if (p.kind === "bolt" || p.kind === "fire") c.push({ x: p.x, y: p.y, r: 52 });
     for (const f of this.effects) if (f.netKind === "bolt") c.push({ x: f.x, y: f.y - 6, oy: f.y - 3, r: 70 * Math.max(0.3, 1 - f.t / f.dur) });
     for (const e of this.enemies) if (e.burn > 0) c.push({ x: e.x, y: e.y - 8, oy: e.y - 3, r: 30 });
+    for (const h of this.heroes) if (h.burn > 0) c.push({ x: h.x, y: h.y - 8, oy: h.y - 3, r: 30 });
+    c.push(...Traps.lights());
     for (const p of this.hostile) if (p.kind === "fireball" || p.kind === "ice") c.push({ x: p.x, y: p.y, r: 50 });
     for (const x of this.explosions) c.push({ x: x.x, y: x.y, r: (x.r * 2.5 + 20) * Math.max(0.3, x.power) });
     for (const b of this.bombs) if (b.landed) c.push({ x: b.x, y: b.y - 6, r: 24 });
@@ -890,6 +893,8 @@ const Dungeon = {
       Lighting.reveal(f.x, f.y - 6, 30 + 40 * k, f.x, f.y - 3);
     }
     for (const e of this.enemies) if (e.burn > 0 && !(e.dying > 0)) { Lighting.add(e.x, e.y - 8, 34 * flick(e.x), true, 0.8, e.x, e.y - 3); Lighting.reveal(e.x, e.y - 8, 24, e.x, e.y - 3); }
+    for (const h of this.heroes) if (h.burn > 0 && !h.dead) { Lighting.add(h.x, h.y - 8, 34 * flick(h.x), true, 0.8, h.x, h.y - 3); }
+    for (const l of Traps.lights()) { Lighting.add(l.x, l.y, l.r * flick(l.x + l.y), true); Lighting.reveal(l.x, l.y, 30); }
     for (const h of this.heroes) if (h.charge > 0 && !h.dead) Lighting.add(h.x, h.y - 10, 24 + 22 * h.charge, h.p.cls === "mage" ? "cold" : h.p.cls === "ranger" ? true : false, 0.4 + 0.4 * (h.charge >= 1 ? 0.5 + 0.5 * Math.sin(this.time * 18) : h.charge), h.x, h.y - 3);
     for (const p of this.hostile) {
       if (p.kind === "ice") { Lighting.add(p.x, p.y, 55, "cold"); Lighting.reveal(p.x, p.y, 36); continue; }

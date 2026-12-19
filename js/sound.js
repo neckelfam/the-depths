@@ -112,6 +112,8 @@ const Sound = (() => {
     axeSwing: o => { noise(0.22, 0.14, 400, 2200, "bandpass", 0, o); tone(320, 180, 0.16, 0.025, "sine", 0.03, o); },
     logSwing: o => { tone(150, 105, 0.3, 0.035, "sawtooth", 0, o); noise(0.35, 0.08, 250, 900, "bandpass", 0.02, o); },
     logHit:   o => { tone(180, 55, 0.18, 0.3, "triangle", 0, o); noise(0.14, 0.3, 1400, 200, "lowpass", 0, o); },
+    flameWarn: o => { noise(0.5, 0.09, 1500, 4500, "highpass", 0, o); noise(0.4, 0.05, 300, 600, "bandpass", 0.05, o); },
+    flameBlast: o => { noise(1, 0.3, 300, 1400, "bandpass", 0, o); noise(0.8, 0.2, 900, 200, "lowpass", 0.05, o); tone(90, 60, 0.7, 0.08, "sawtooth", 0, o); },
     dust:     o => noise(0.12, 0.025, 900, 300, "lowpass", 0, o),
     windupIce: o => { [1568, 1976, 2349].forEach((f, i) => tone(f, f * 1.02, 0.22, 0.035, "sine", i * 0.1, o)); noise(0.4, 0.04, 5000, 8000, "highpass", 0, o); },
     iceCast:  o => { noise(0.4, 0.18, 6000, 2500, "bandpass", 0, o); tone(1800, 900, 0.3, 0.05, "sine", 0, o); },

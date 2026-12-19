@@ -94,7 +94,7 @@ const Traps = (() => {
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4, x = m.x + Math.cos(a) * dist, y = m.y + Math.sin(a) * dist;
         const [c, r] = tileOf({ x, y });
-        if (Room.boxBlocked(x, y, 10, 6) || "RYAL".includes(Room.tileAt(c, r))) continue;
+        if (Room.boxBlocked(x, y, 10, 6) || "RYALH".includes(Room.tileAt(c, r))) continue;
         if (world.lineOfSight && !world.lineOfSight(m.x, m.y - 3, x, y - 3)) continue;
         return { x, y };
       }
@@ -246,8 +246,9 @@ const Traps = (() => {
 
   // Belt animation only (a joined network device doesn't run the traps itself).
   const tick = dt => { time += dt; for (const h of list) if (h.hazard) Hazards.tick(h, dt); };
+  const lights = () => list.filter(h => h.hazard).flatMap(Hazards.lights);
   // Moving parts of the timed traps, to draw among the heroes and enemies.
   const sprites = () => list.filter(h => h.hazard).map(Hazards.sprite);
 
-  return { load, update, draw, tick, sprites, list: () => list, tileOf };
+  return { load, update, draw, tick, sprites, lights, list: () => list, tileOf };
 })();

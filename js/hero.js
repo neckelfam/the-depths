@@ -23,6 +23,7 @@ class Hero {
     this.sinceHit = 99;
     this.armorTimer = 0;
     this.charge = 0; this.powerCd = 0; this.spin = 0; this.holdT = 0; this.buf = 0;
+    this.burn = 0; this.burnTicks = 0;
   }
 
   // 0..1 for the HUD bar.
@@ -39,11 +40,38 @@ class Hero {
       const absorbed = Math.min(this.res, dmg);
       this.res -= absorbed; dmg -= absorbed;
     }
-    this.hp = Math.max(0, this.hp - dmg);
     this.inv = 1.0;
+    this.lose(dmg);
+  }
+  // Health lost (after armor): a hurt or death sound and rumble.
+  lose(dmg) {
+    this.hp = Math.max(0, this.hp - dmg);
     this.sinceHit = 0;
-    if (this.hp <= 0) { this.dead = true; this.air = null; this.z = 0; this.dizzy = 0; this.cancelCharge(true); Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
+    if (this.hp <= 0) { this.dead = true; this.air = null; this.z = 0; this.dizzy = 0; this.burn = 0; this.burnTicks = 0; this.cancelCharge(true); Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
     else { Sound.play(dmg > 0 ? "heroHurt" : "block", this); Input.rumble(this.p.device, dmg > 0 ? 0.7 : 0.3, 160); }
+  }
+
+  // Set on fire: the Fire Arrow's burn (once a second, no knockback or invulnerability). Stone Skin
+  // and the trap-door blink protect; catching fire again restarts it.
+  ignite() {
+    if (this.dead || this.fall || this.swallowed || this.buffs.shield > 0 || this.blink > 0) return false;
+    const d = GameData.power.ranger;
+    this.burnTicks = d.burnTime; this.burnTick = 1; this.burn = d.burnTime;
+    Sound.play("ignite", this);
+    return true;
+  }
+  updateBurn(dt) {
+    if (!(this.burnTicks > 0) || this.fall || this.swallowed) return;
+    this.burnTick -= dt;
+    if (this.burnTick <= 0) {
+      this.burnTick += 1; this.burnTicks--;
+      if (!(this.buffs.shield > 0)) {
+        let dmg = GameData.power.ranger.burnDmg;
+        if (this.cls.resource === "armor") { const a = Math.min(this.res, dmg); this.res -= a; dmg -= a; }
+        this.lose(dmg);
+      }
+    }
+    this.burn = this.burnTicks > 0 ? this.burnTicks - 1 + Math.max(0, this.burnTick) : 0;
   }
 
   // Hit by an ice bolt: can't move or attack for a moment. Stone Skin and the
@@ -69,6 +97,8 @@ class Hero {
   update(dt, world) {
     this.inv = Math.max(0, this.inv - dt);
     this.blink = Math.max(0, (this.blink || 0) - dt);
+    if (this.dead) return;
+    this.updateBurn(dt);
     if (this.dead) return;
     // Launched by a barrel, dizzy after landing, or falling through a trap door: no control.
     this.dizzy = Math.max(0, (this.dizzy || 0) - dt);

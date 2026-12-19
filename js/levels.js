@@ -10,6 +10,7 @@
 //   > < ^ v  conveyor (rolling logs) pushing right / left / up / down
 //   A  swinging axe (swings across the corridor; 1 heart)
 //   L  swinging log (across a room or corridor; throws you, 1 s stun, no damage)
+//   H  flamethrower (nozzle on the wall beside H; fires a 3-4 tile line, smoke 0.5 s before)
 //   G  powder goblin (keeps its distance, lobs bombs over walls)
 //   W  wraith (drifts through walls, only visible in light, teleports behind a hero)
 //   J  gulper (slow jelly blob: swallows enemies and heroes, grows, pops like a barrel)

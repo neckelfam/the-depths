@@ -1286,6 +1286,27 @@ const steps = [
      let seen = 0; for (let n = 0; n < 20; n++) { Dungeon.level = 3; Dungeon.nextLevel(); seen += Traps.list().filter(t => t.kind === "log").length; }
      if (seen < 10) throw new Error("too few logs on random levels: " + seen);
    }`],
+  ["flamethrower: smoke then fire, hurts and burns heroes and enemies, lights the dark, stops at walls and crates", `{
+     const f = __trap(["###########", "#H.......U#", "#.........#", "###########"]);
+     if (!f || f.kind !== "flame" || f.dx !== 1 || f.tiles.length !== 4) throw new Error("H should fire 4 tiles right, away from the wall: " + JSON.stringify(f && [f.dx, f.dy, f.tiles.length]));
+     const G = GameData.hazards.flame, h = Dungeon.heroes[0], at = s => { f.t = s; };
+     at(G.period - G.fire - G.warn - 0.01); const heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); };
+     try {
+       __hold(40, 28, 0.3); if (Hazards.phase(f).name !== "warn" || !heard.includes("flameWarn") || h.hp !== 40 || Traps.lights().length) throw new Error("no harmless smoke warning first");
+       __hold(40, 28, 0.4); if (h.hp !== 39 || !(h.burn > 2)) throw new Error("fire should do half a heart and set you burning: hp " + h.hp + ", burn " + h.burn);
+       if (!heard.includes("flameBlast") || !Traps.lights().length || !Dungeon.lightCircles().some(c => Math.abs(c.x - 26) < 2)) throw new Error("no blast sound or light");
+     } finally { Sound.play = sp; }
+     Dungeon.draw(); if (NetState.snapshot().heroes[0].burn !== h.burn && Math.abs(NetState.snapshot().heroes[0].burn - h.burn) > 0.01) throw new Error("burn not synced");
+     f.t = 0; __hold(120, 28, 4); if (Math.abs(h.hp - 36) > 0.01 && h.hp !== 36) throw new Error("burn should do 3 more: hp " + h.hp);
+     if (h.burn > 0) throw new Error("still burning");
+     h.buffs.shield = 9; h.inv = 0; at(G.period - 0.5); __hold(40, 28, 0.2); if (h.hp !== 36 || h.burn > 0) throw new Error("Stone Skin should protect"); h.buffs.shield = 0;
+     const e = Dungeon.makeEnemy("ogre", 56, 28); e.hp = e.maxHp = 100; e.update = () => {}; Dungeon.enemies.push(e); f.t = G.period * 2 - 0.5; __hold(160, 28, 0.2);
+     if (!(e.hp < 100) || !(e.burn > 0)) throw new Error("enemy not burned"); Dungeon.draw();
+     Dungeon.enemies = []; Dungeon.makeBlocker("crate", 2, 1); f.t = G.period * 3 - 0.5; h.inv = 0; const hp = h.hp; __hold(72, 28, 0.2); if (h.hp !== hp) throw new Error("fire went through a crate");
+     if (Hazards.flameLine(5, 2, 4, (c, r) => r < 1 || r > 3) !== null) throw new Error("a nozzle with no wall beside it");
+     let seen = 0; for (let n = 0; n < 20; n++) { Dungeon.level = 3; Dungeon.nextLevel(); seen += Traps.list().filter(t => t.kind === "flame").length; }
+     if (seen < 10) throw new Error("too few flamethrowers on random levels: " + seen);
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");
