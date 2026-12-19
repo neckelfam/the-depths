@@ -5,6 +5,7 @@ Usage (from the crawler folder):
   python3 tools/remix.py              writes chars/*.png
   python3 tools/remix.py preview OUT  also writes a 4x preview sheet to OUT
   python3 tools/remix.py gulper OUT   also writes a 4x Gulper preview (frames, sizes, swallowed goblin)
+  python3 tools/remix.py enemies OUT  also writes a 4x preview of the phantom, worm and spider
 
 Output names follow the pack: <name>_idle_anim_fN / <name>_run_anim_fN, or
 <name>_anim_fN for one-animation creatures (like swampy).
@@ -14,6 +15,9 @@ Output names follow the pack: <name>_idle_anim_fN / <name>_run_anim_fN, or
   powder_bomb_f0-1                dtx bomb; f1 = blink (lit)
   wraith_idle/run_anim_f0-3       chort, pale blue-white, glowing eyes, fading tail
   gulper_anim_f0-3                muddy, translucent magenta jelly, glassy eyes, bubbles
+  phantom_anim_f0-3               necromancer at 2x (Scale2x), dark robes, red eyes, ragged fading hem
+  worm_anim_f0-3, worm_mound_*    slug without eye stalks, pink rings, toothed mouth; dirt mound
+  spider_anim_f0-3, spider_egg_*  drawn here (no spider in the packs); egg sac and web glob (spider_web_f0)
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -258,6 +262,142 @@ def gulper_preview(path, names):
     P.write(path, P.scale_nearest(sheet, 4))
 
 
+# ---------------------------------------------------------------- Phantom
+def scale2x(img):
+    """EPX / Scale2x: doubles the size and rounds the diagonals instead of making 2x2 blocks."""
+    out = P.blank(img["w"] * 2, img["h"] * 2)
+    def at(x, y): return img["px"][y][x] if 0 <= x < img["w"] and 0 <= y < img["h"] else [0, 0, 0, 0]
+    for y in range(img["h"]):
+        for x in range(img["w"]):
+            p, a, b, c, d = at(x, y), at(x, y - 1), at(x + 1, y), at(x - 1, y), at(x, y + 1)
+            quad = [a if c == a and c != d and a != b else p, b if a == b and a != c and b != d else p,
+                    c if d == c and d != b and c != a else p, d if b == d and b != a and d != c else p]
+            for k, v in enumerate(quad): out["px"][y * 2 + k // 2][x * 2 + k % 2] = list(v)
+    return out
+
+
+def phantom():
+    """The necromancer at double size: a tall hooded ghost in grave-dark robes, red eyes, a ragged see-through hem."""
+    names = []
+    cmap = {"#222222": "#0d1020", "#5f2d56": "#3a4766", "#9f294e": "#8d9cc4", "#2a2a3a": "#05060c", "#fdf7ed": "#ff2a2a"}
+    for f in range(4):
+        img = pad(scale2x(recolor(frame("necromancer_anim_f%d" % f), cmap)), 2, 2)
+        ty = top_row(img)
+        # Folds in the robe, and a hot core in each eye.
+        for y in range(img["h"]):
+            for x in range(img["w"]):
+                k = key(img["px"][y][x])
+                if img["px"][y][x][3] and k == "#3a4766" and (x + (y > ty + 16)) % 6 == 0: put(img, x, y, "#2c3652")
+        eyes = [(x, y) for y in range(img["h"]) for x in range(img["w"]) if img["px"][y][x][3] and key(img["px"][y][x]) == "#ff2a2a"]
+        if eyes:
+            left = min(x for x, _ in eyes)
+            for x, y in eyes:
+                if y == min(j for _, j in eyes) and (x - left) % 2 == 0: put(img, x, y, "#ffd0c0")
+        # Ragged hem: tatters of different lengths that drift from frame to frame, fading out.
+        start = img["h"] - 9
+        for x in range(img["w"]):
+            tail = (x * 7 + f * 3) % 11 % 6
+            for y in range(start, img["h"]):
+                p = img["px"][y][x]
+                if not p[3]: continue
+                k = (y - start) / 9
+                p[3] = 0 if y > img["h"] - 1 - tail else int(255 * (1 - 0.75 * k))
+        names.append(save(img, "phantom_anim_f%d" % f))
+    return names
+
+
+# ---------------------------------------------------------------- Worm
+def worm():
+    """The slug without its eye stalks: pink-brown rings and a round toothed mouth. Plus its dirt mound."""
+    names = []
+    cmap = {"#4ba747": "#d0807a", "#3d734f": "#a4565c", "#323e4f": "#6e3442", "#62232f": "#6e3442", "#483b3a": "#6e3442"}
+    mouth = [".kkkkkk.", "kwMwMwMk", "kMrrrrwk", "kwrrrrMk", "kMwMwMwk", ".kkkkkk."]
+    pal = {"k": "#222222", "w": "#fdf7ed", "M": "#6e3442", "r": "#3a0c16"}
+    for f in range(4):
+        src = frame("slug_anim_f%d" % f)
+        body = recolor(src, cmap)
+        head = next(y for y in range(src["h"]) if sum(1 for p in src["px"][y] if p[3]) > 8)    # below the stalks
+        for y in range(head):
+            body["px"][y] = [[0, 0, 0, 0] for _ in range(16)]
+        for y in range(head + 4, 21, 3):                       # segment rings
+            for x in range(16):
+                if body["px"][y][x][3] and not edge(body, x, y): put(body, x, y, "#eaa79a")
+        stamp(body, 4, head - 3 + (f % 2), mouth, pal)
+        names.append(save(body, "worm_anim_f%d" % f))
+    dirt = {"k": "#222222", "d": "#4a3428", "m": "#6b4a32", "l": "#8f6a46"}
+    mounds = [["......kkk.......", "....kkmlmkk.....", "..kkmmlmmmmkk...", ".kmlmmmmdmmlmk..", "kdddmddddmdddddk"],
+              [".......kk.......", ".....kklmkk.....", "...kkmmmlmmkk...", ".kkmdmlmmmmmmk..", "kddddmdddddmdddk"],
+              [".....kkk........", "...kkmlmkkk.....", "..kmmmmlmmmkk...", ".kmdmmmmmlmmmk..", "kdddddmdddddmddk"],
+              ["........kkk.....", ".....kkkmlk.....", "...kkmmlmmmkk...", ".kkmmlmmdmmmmk..", "kddmdddddddmdddk"]]
+    for f, rows in enumerate(mounds):
+        img = P.blank(16, 16)
+        stamp(img, 0, 11, rows, dirt)
+        names.append(save(img, "worm_mound_anim_f%d" % f))
+    return names
+
+
+# ---------------------------------------------------------------- Spider
+def spider():
+    """No spider in the CC0 packs: drawn here in their style (dark outline, two-tone body), plus its egg sac and web."""
+    names = []
+    pal = {"k": "#222222", "b": "#4a3352", "B": "#6d4a75", "h": "#9a78a0", "r": "#ff3b30", "w": "#fdf7ed", "s": "#c8282c"}
+    body = ["....kkkk....", "..kkBhBBkk..", ".kBBhBBBBBk.", ".kbBBssBBbk.", ".kbbBBBBbbk.", "..kkbbbbkk..",
+            "..kBrBBrBk..", "..kBBBBBBk..", "...kwkkwk..."]
+    # Four legs a side: (start x, start y, then steps). The two frames of a pair lift alternate legs.
+    legs = [[(6, 6), (3, 4), (1, 7)], [(6, 8), (2, 7), (0, 11)], [(6, 10), (2, 10), (1, 14)], [(7, 11), (4, 13), (4, 15)]]
+    def line(img, a, b):
+        n = max(abs(b[0] - a[0]), abs(b[1] - a[1])) or 1
+        for i in range(n + 1): put(img, round(a[0] + (b[0] - a[0]) * i / n), round(a[1] + (b[1] - a[1]) * i / n), "#222222")
+    for f in range(4):
+        img = P.blank(20, 16)
+        for i, leg in enumerate(legs):
+            for side in (0, 1):
+                lift = 2 if (i + side + (f // 2)) % 2 == 0 and f % 2 == 1 else (1 if (i + side) % 2 == f // 2 else 0)
+                pts = [(x + 1, y - (lift if j else 0)) for j, (x, y) in enumerate(leg)]
+                if side: pts = [(19 - x, y) for x, y in pts]
+                line(img, pts[0], pts[1]); line(img, pts[1], pts[2])
+        stamp(img, 4, 4 + (1 if f == 2 else 0), body, pal)
+        names.append(save(img, "spider_anim_f%d" % f))
+    egg = {"k": "#222222", "e": "#d8d2c0", "E": "#f4f0e2", "d": "#a59d8a", "p": "#6d4a75", "w": "#e8ecf4"}
+    sac = [".....kkkk.....", "...kkEEeekk...", "..kEEweeeedk..", ".kEwEeepeeedk.", ".kEEeeeeeepdk.",
+           "kEeepeeeeeeedk", "kEeeeeeepeeddk", ".kdeeeeeeeddk.", "..kkddddddkk..", "w..wkkkkkkw..w", ".ww.w....w.ww."]
+    for f in range(2):
+        img = P.blank(16, 16)
+        stamp(img, 1, 5, sac, egg)
+        if f:                                       # about to hatch: cracked, legs poking out
+            for x, y in ((8, 7), (7, 8), (8, 9), (9, 10), (7, 11), (8, 12)): put(img, x, y, "#222222")
+            for x, y in ((5, 4), (4, 3), (11, 4), (12, 3)): put(img, x, y, "#222222")
+        names.append(save(img, "spider_egg_anim_f%d" % f))
+    web = P.blank(8, 8)
+    stamp(web, 0, 0, ["...w....", ".w.w.w..", "..www...", "wwwWwww.", "..www...", ".w.w.w..", "...w....", "........"], {"w": "#cfd6e4", "W": "#ffffff"})
+    names.append(save(web, "spider_web_f0"))
+    return names
+
+
+def enemy_preview(path, ph, wo, sp):
+    """4x sheet for review: phantom, worm (mound, out) and spider (with egg sac and web), with a hero for size."""
+    W, H = 196, 150
+    sheet = P.blank(W, H, hexc("#3a3042"))
+    def row(names, x, base, step):
+        for i, n in enumerate(names):
+            im = P.read(OUT + n + ".png")
+            P.paste(sheet, im, x + i * step + (step - im["w"]) // 2, base - im["h"])
+    hero = frame("knight_m_idle_anim_f0")
+    # The phantom gets a faint glow behind it, like in the game.
+    for i in range(4):
+        cx, cy = 4 + i * 38 + 19, 30
+        for y in range(cy - 26, cy + 26):
+            for x in range(cx - 19, cx + 19):
+                d = ((x - cx) ** 2 / 19 ** 2 + (y - cy) ** 2 / 27 ** 2) ** 0.5
+                if d < 1 and 0 <= x < W and 0 <= y < H: P.paste(sheet, P.blank(1, 1, [150, 175, 255, int(70 * (1 - d))]), x, y)
+    row(ph, 4, 54, 38)
+    P.paste(sheet, hero, 164, 54 - hero["h"])
+    row(wo[4:], 4, 84, 22); row(wo[:4], 96, 84, 22)
+    row(sp[:4], 4, 114, 26); P.paste(sheet, hero, 120, 114 - hero["h"])
+    row(sp[4:6], 4, 142, 22); row(sp[6:], 52, 140, 16)
+    P.write(path, P.scale_nearest(sheet, 4))
+
+
 def preview(path, groups):
     """Sheet: one row per enemy, frames at 1x, drawn 4x, on a dark floor color."""
     cell = 26
@@ -281,7 +421,11 @@ def preview(path, groups):
 
 if __name__ == "__main__":
     slime, mim, gob, wr, gul = splitter_slime(), mimic(), powder_goblin(), wraith(), gulper()
-    print("Wrote %d frames to chars/" % len(slime + mim + gob + wr + gul))
+    ph, wo, sp = phantom(), worm(), spider()
+    print("Wrote %d frames to chars/" % len(slime + mim + gob + wr + gul + ph + wo + sp))
+    if len(sys.argv) > 2 and sys.argv[1] == "enemies":
+        enemy_preview(sys.argv[2], ph, wo, sp)
+        print("Preview:", sys.argv[2])
     if len(sys.argv) > 2 and sys.argv[1] == "preview":
         preview(sys.argv[2], [("slime", slime, 1), ("mimic", mim, 1), ("goblin", gob, 1), ("wraith", wr, 1), ("gulper", gul, 1)])
         print("Preview:", sys.argv[2])
