@@ -48,6 +48,58 @@ const Room = (() => {
   const doorStates = () => doors.map(d => d.open ? 1 : 0);
   function setDoorStates(list) { doors.forEach((d, i) => { d.open = !!(list && list[i]); }); }
 
+  // ---- Closed doors block sight (used by lighting.js) ----
+  const closedDoors = () => doors.filter(d => !d.open);
+  // The line a closed door cuts sight along, seen from (x, y): the far edge of the door's
+  // graphic, so the door itself stays visible. null if (x, y) is level with the door.
+  function sightLine(d, x, y) {
+    if (d.side) {
+      const lx = x < d.c * T ? (d.c + 1) * T : x > (d.c + 1) * T ? d.c * T : null;
+      return lx === null ? null : [lx, d.r * T, lx, (d.r + 2) * T];
+    }
+    const ly = y >= (d.r + 1) * T ? (d.r - 1) * T : y < d.r * T ? (d.r + 1) * T : null;    // the arch is 2 tiles tall
+    return ly === null ? null : [d.c * T, ly, (d.c + 2) * T, ly];
+  }
+  // Does a closed door stand between the two points?
+  function doorBetween(x1, y1, x2, y2) {
+    const side = (ax, ay, bx, by, px, py) => (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+    return closedDoors().some(d => {
+      const l = sightLine(d, x1, y1);
+      return !!l && side(...l, x1, y1) * side(...l, x2, y2) < 0 && side(x1, y1, x2, y2, l[0], l[1]) * side(x1, y1, x2, y2, l[2], l[3]) <= 0;
+    });
+  }
+  // Tiles ("c,r") that can only be reached from the viewers [{x, y}] by going through a closed door.
+  function sealedTiles(viewers) {
+    const sealed = new Set(), closed = closedDoors();
+    if (!closed.length || !viewers.length) return sealed;
+    const shut = new Set(closed.flatMap(d => d.cells.map(([c, r]) => c + "," + r)));
+    const flood = blocked => {
+      const seen = new Set(), q = [];
+      const visit = (c, r) => { const k = c + "," + r; if (open(c, r) && !seen.has(k) && !blocked.has(k)) { seen.add(k); q.push([c, r]); } };
+      for (const v of viewers) visit(Math.floor(v.x / T), Math.floor((v.y - 1) / T));
+      for (let i = 0; i < q.length; i++) { const [c, r] = q[i]; visit(c + 1, r); visit(c - 1, r); visit(c, r + 1); visit(c, r - 1); }
+      return seen;
+    };
+    const near = flood(shut);
+    for (const k of flood(new Set())) if (!near.has(k) && !shut.has(k)) sealed.add(k);
+    // Walls that only touch sealed floor are hidden with it.
+    const walls = [];
+    for (let r = 0; r < grid.length; r++) for (let c = 0; c < grid[r].length; c++) {
+      if (open(c, r)) continue;
+      let hidden = false, seenFromHere = false;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const k = (c + dx) + "," + (r + dy);
+        if (sealed.has(k)) hidden = true;
+        if (near.has(k) || shut.has(k)) seenFromHere = true;
+      }
+      if (hidden && !seenFromHere) walls.push(c + "," + r);
+    }
+    for (const k of walls) sealed.add(k);
+    // A top door's arch reaches into the row above it: that stays visible from below.
+    for (const d of closed) if (!d.side) for (const [c] of d.cells) sealed.delete(c + "," + (d.r - 1));
+    return sealed;
+  }
+
   function cell(c, r) { return grid[r] ? grid[r][c] : undefined; }
   function isOpen(ch) { return ch !== undefined && ch !== "#"; }
   function open(c, r) { return isOpen(cell(c, r)); }
@@ -245,7 +297,7 @@ const Room = (() => {
     width: () => (grid[0] || []).length, height: () => grid.length,
     props: () => props.concat(blockerList()), torches: () => torches,
     addBlocker, blockerAt, removeBlocker, blockerList,
-    findDoorSpots, addDoor, updateDoors,
+    findDoorSpots, addDoor, updateDoors, closedDoors, sightLine, doorBetween, sealedTiles,
     export: exportMap, import: importMap, doorStates, setDoorStates
   };
 })();

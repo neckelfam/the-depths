@@ -804,7 +804,7 @@ const Dungeon = {
   },
   // Draw an entity only inside the light circles (completely hidden elsewhere).
   drawInLight(e, circles) {
-    const near = circles.filter(c => Math.hypot(c.x - e.x, c.y - (e.y - 10)) < c.r + 16);
+    const near = circles.filter(c => Math.hypot(c.x - e.x, c.y - (e.y - 10)) < c.r + 16 && !Room.doorBetween(c.x, c.y, e.x, e.y - 8));
     if (!near.length) return;
     ctx.save();
     ctx.beginPath();
@@ -818,6 +818,7 @@ const Dungeon = {
   drawLights() {
     const flick = k => 1 + Math.sin(this.time * 13 + k) * 0.04 + Math.sin(this.time * 29 + k * 3) * 0.03;
     Lighting.begin();
+    Lighting.setViewers(this.heroes.filter(h => !h.dead));
     for (const h of this.heroes) {
       if (h.dead) continue;
       Lighting.add(h.x, h.y - 10, 78);

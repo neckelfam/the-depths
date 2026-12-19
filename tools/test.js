@@ -1185,6 +1185,31 @@ const steps = [
        if (Game.scene !== Lobby || Scores.load()[0].names[0] !== "AAA") throw new Error("unplugged controller held up the entry");
      } finally { Input.get = realGet; delete ctx.fillText; this.localStorage = undefined; HighScores.close(); }
    }`],
+  ["closed doors block sight: nothing past them is revealed until they open", `{
+     // A room to the right behind a side door, and one above behind a top door.
+     Levels[998] = { torches: "none", map: [
+       "##############",
+       "#......#######",
+       "#......#######",
+       "###DD#########",
+       "#......#.....#",
+       "#......D.....#",
+       "#..U...D.....#",
+       "#......#.....#",
+       "##############"] };
+     Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     if (Room.closedDoors().length !== 2) throw new Error("expected two closed doors, got " + Room.closedDoors().length);
+     const at = (x, y) => Dungeon.heroes.forEach(h => { h.x = x; h.y = y; });
+     at(72, 90); Dungeon.draw();                     // 2.5 tiles from both doors
+     if (!Lighting.isExplored(5, 5)) throw new Error("the hero's own room is dark");
+     if (Lighting.isExplored(8, 5)) throw new Error("saw through the side door");
+     if (Lighting.isExplored(3, 1) || Lighting.isExplored(5, 2)) throw new Error("saw through the top door (or the wall beside it)");
+     if (!Lighting.isSealed(8, 5) || !Lighting.isSealed(3, 1) || Lighting.isSealed(5, 5)) throw new Error("wrong tiles sealed");
+     Lighting.reveal(72, 82, 90); if (Lighting.isExplored(8, 5) || Lighting.isExplored(3, 1)) throw new Error("a big light revealed past a door");
+     if (!Room.doorBetween(80, 90, 140, 90) || Room.doorBetween(72, 90, 72, 120)) throw new Error("doorBetween is wrong");
+     Room.closedDoors().forEach(d => d.open = true); at(88, 90); Dungeon.draw();
+     if (!Lighting.isExplored(8, 5) || !Lighting.isExplored(3, 2)) throw new Error("still dark after the doors opened");
+   }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

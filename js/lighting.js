@@ -24,12 +24,42 @@ const Lighting = (() => {
 
   function reset(w, h) {
     explored = Array.from({ length: h }, () => new Uint8Array(w));
-    painted = new Set(); paints = 0; fog = null;
+    painted = new Set(); paints = 0; fog = null; sealed = new Set(); sightKey = doorKey = "";
     if (typeof document === "undefined") return;
     fog = document.createElement("canvas");
     fog.width = Math.ceil(w * T / FOG_SCALE); fog.height = Math.ceil(h * T / FOG_SCALE);
     fctx = fog.getContext("2d");
     fctx.fillStyle = "#000"; fctx.fillRect(0, 0, fog.width, fog.height);
+  }
+
+  // ---- Closed doors ----
+  // sealed: tiles on the far side of closed doors, never revealed. Recomputed when
+  // a viewer changes tile or a door opens.
+  let sealed = new Set(), sightKey = "", doorKey = "";
+  function setViewers(list) {
+    const doors = Room.doorStates().join("");
+    const key = doors + "|" + list.map(v => Math.floor(v.x / T) + "," + Math.floor((v.y - 1) / T)).join(";");
+    if (key === sightKey) return;
+    sightKey = key;
+    const next = Room.sealedTiles(list);
+    if (doors !== doorKey || next.size !== sealed.size) painted.clear();     // more can be seen now: paint again
+    doorKey = doors; sealed = next;
+  }
+  // Clip g so nothing drawn within r of (x, y) reaches past a closed door. (ox, oy): g's offset in
+  // world pixels, k: world pixels per g pixel. Returns false (and does nothing) if no door is near.
+  function clipDoors(g, x, y, r, ox, oy, k, w, h) {
+    let n = 0;
+    for (const d of Room.closedDoors()) {
+      if (Math.abs(d.x - x) > r + 32 || Math.abs(d.y - y) > r + 32) continue;
+      const l = Room.sightLine(d, x, y);
+      if (!l) continue;
+      if (!n++) g.save();
+      const P = (px, py) => [(px - ox) / k, (py - oy) / k], far = (px, py) => P(px + (px - x) * 40, py + (py - y) * 40);
+      g.beginPath(); g.rect(0, 0, w, h);
+      g.moveTo(...P(l[0], l[1])); g.lineTo(...far(l[0], l[1])); g.lineTo(...far(l[2], l[3])); g.lineTo(...P(l[2], l[3])); g.closePath();
+      g.clip("evenodd");
+    }
+    return n > 0;
   }
 
   // Erase a feathered circle from the fog. Skips spots already painted (snapped
@@ -39,6 +69,15 @@ const Lighting = (() => {
     const key = Math.round(x / 8) + "," + Math.round(y / 8) + "," + Math.round(r / 8);
     if (painted.has(key)) return;
     painted.add(key); paints++;
+    const clipped = clipDoors(fctx, x, y, r, 0, 0, FOG_SCALE, fog.width, fog.height);
+    const hidden = [];
+    for (let row = Math.floor((y - r) / T); row <= Math.floor((y + r) / T); row++)
+      for (let c = Math.floor((x - r) / T); c <= Math.floor((x + r) / T); c++) if (sealed.has(c + "," + row)) hidden.push([c, row]);
+    if (hidden.length) {
+      fctx.save(); fctx.beginPath(); fctx.rect(0, 0, fog.width, fog.height);
+      for (const [c, row] of hidden) fctx.rect(c * T / FOG_SCALE, row * T / FOG_SCALE, T / FOG_SCALE, T / FOG_SCALE);
+      fctx.clip("evenodd");
+    }
     const fx = x / FOG_SCALE, fy = y / FOG_SCALE, fr = r / FOG_SCALE;
     fctx.globalCompositeOperation = "destination-out";
     if (typeof Perf !== "undefined" && Perf.low) {          // low detail: a plain disc, no feathered edge (cheaper)
@@ -49,6 +88,8 @@ const Lighting = (() => {
       fctx.fillStyle = g; fctx.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
     }
     fctx.globalCompositeOperation = "source-over";
+    if (hidden.length) fctx.restore();
+    if (clipped) fctx.restore();
   }
 
   // Draw the fog over the screen (smoothly upscaled); off the map is black too.
@@ -80,7 +121,7 @@ const Lighting = (() => {
       for (let c = c0; c <= c1; c++) {
         if (c < 0 || c >= explored[row].length) continue;
         const dx = c * T + 8 - x, dy = row * T + 8 - y;
-        if (dx * dx + dy * dy <= r * r) explored[row][c] = 1;
+        if (dx * dx + dy * dy <= r * r && !sealed.has(c + "," + row) && !Room.doorBetween(x, y, c * T + 8, row * T + 8)) explored[row][c] = 1;
       }
     }
   }
@@ -117,8 +158,10 @@ const Lighting = (() => {
     for (const l of lights) {
       const x = l.x - camX, y = l.y - camY;
       if (x + l.r < 0 || y + l.r < 0 || x - l.r > W || y - l.r > H) continue;      // off screen: nothing to cut
+      const clipped = clipDoors(lctx, l.x, l.y, l.r, camX, camY, 1, W, H);
       if (low) {                                              // low detail: a flat disc instead of a gradient
         lctx.fillStyle = `rgba(0,0,0,${l.i * 0.8})`; lctx.beginPath(); lctx.arc(x, y, l.r * 0.8, 0, Math.PI * 2); lctx.fill();
+        if (clipped) lctx.restore();
         continue;
       }
       const g = lctx.createRadialGradient(x, y, 0, x, y, l.r);
@@ -127,6 +170,7 @@ const Lighting = (() => {
       g.addColorStop(1, "rgba(0,0,0,0)");
       lctx.fillStyle = g;
       lctx.fillRect(x - l.r, y - l.r, l.r * 2, l.r * 2);
+      if (clipped) lctx.restore();
     }
     // Keep darkness only where the level has pixels; the void stays clear.
     if (mask) { lctx.globalCompositeOperation = "destination-in"; lctx.drawImage(mask, -camX, -camY); }
@@ -142,12 +186,14 @@ const Lighting = (() => {
       const g = ctx.createRadialGradient(x, y, 0, x, y, r), col = l.warm === "cold" ? "90,170,255" : "255,120,30";
       g.addColorStop(0, `rgba(${col},${0.22 * l.i})`);
       g.addColorStop(1, `rgba(${col},0)`);
+      const clipped = clipDoors(ctx, l.x, l.y, r, camX, camY, 1, W, H);
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      if (clipped) ctx.restore();
     }
     ctx.restore();
   }
 
-  return { reset, begin, add, reveal, isExplored, draw, drawFog, setMask, unexploredPath,
+  return { reset, begin, add, setViewers, isSealed: (c, r) => sealed.has(c + "," + r), reveal, isExplored, draw, drawFog, setMask, unexploredPath,
            fogCanvas: () => fog, fogPaints: () => paints, maskSize: () => mask && [mask.width, mask.height] };
 })();

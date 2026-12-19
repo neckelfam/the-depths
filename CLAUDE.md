@@ -120,6 +120,8 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
   Every hit follows the wall line-of-sight rule (`Dungeon.reaches`).
 
 ## Key design rules
+- Closed doors block sight (not walls): floor reachable only through a closed door is never revealed
+  (`Room.sealedTiles`, `Lighting.setViewers`), and light circles are clipped along the door (`Room.sightLine`).
 - Coordinates: pixels, 16x16 tiles, 480x272 screen scaled up. Entity (x, y) is the
   bottom-center of the feet; body center is (x, y - 8). Walk box is 10x6.
 - The ENGINE decides hits (`Dungeon.resolveHits`) and calls `enemy.hurt(dmg, fromX, fromY)`.
