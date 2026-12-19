@@ -137,7 +137,7 @@ const Hazards = (() => {
       if (o.dead || !reachable(o) || !inFire(o, h, len) || h.hits.get(o) === p.n) continue;
       h.hits.set(o, p.n);
       o.hurt(G.heroDamage);
-      o.ignite();
+      o.ignite(G.heroBurn);
     }
     for (const e of world.enemies) {
       if (e.removed || e.dying > 0 || !reachable(e) || !inFire(e, h, len) || h.hits.get(e) === p.n) continue;

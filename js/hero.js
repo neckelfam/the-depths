@@ -53,10 +53,10 @@ class Hero {
 
   // Set on fire: the Fire Arrow's burn (once a second, no knockback or invulnerability). Stone Skin
   // and the trap-door blink protect; catching fire again restarts it.
-  ignite() {
+  ignite(seconds = GameData.power.ranger.burnTime) {
     if (this.dead || this.fall || this.swallowed || this.buffs.shield > 0 || this.blink > 0) return false;
     const d = GameData.power.ranger;
-    this.burnTicks = d.burnTime; this.burnTick = 1; this.burn = d.burnTime;
+    this.burnTicks = seconds; this.burnTick = 1; this.burn = seconds;
     Sound.play("ignite", this);
     return true;
   }

@@ -381,7 +381,7 @@ const steps = [
      if (Lighting.fogPaints() !== p0 + 1) throw new Error("fog repainted an already revealed spot");
      const p1 = Lighting.fogPaints(); for (let i = 0; i < 30; i++) Dungeon.draw();
      if (Lighting.fogPaints() !== p1) throw new Error("standing still keeps repainting the fog");
-     Lighting.reveal(Dungeon.camX + W / 2, Dungeon.camY + H / 2, 400);
+     for (let r = 0; r < Room.height(); r++) for (let c = 0; c < Room.width(); c++) if (Room.tileAt(c, r) !== "#") Lighting.reveal(c * 16 + 8, r * 16 + 12, 60);    // (seen from every floor tile: walls block sight)
      if (n() >= before) throw new Error("revealing did not shrink the unexplored area");
      Dungeon.draw(); }`],
   ["splitter slime: splits 1.5x -> 2 x 1x -> 2 x 0.6x, counted as enemies; explosions don't split", `{
@@ -676,7 +676,7 @@ const steps = [
      Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }, { device: "kb2", look: "elf_f", cls: "ranger", ready: true }];
      setScene(Dungeon); Dungeon.level = 0; Dungeon.nextLevel();
      const room = ["#####################", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#####################"];
-     const fresh = () => { Room.load(room); Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.attacks.length = 0; Dungeon.effects = []; Dungeon.pickups = [];
+     const fresh = () => { Room.load(room); Traps.load(); Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.attacks.length = 0; Dungeon.effects = []; Dungeon.pickups = [];
        Dungeon.hostile = []; Dungeon.bombs = []; Dungeon.boss = null; Dungeon.level = 6; Dungeon.shakeAmp = 0;
        for (const h of Dungeon.heroes) { h.dead = false; h.hp = h.maxHp = 40; h.res = 0; h.inv = 0; h.air = null; h.z = 0; h.dizzy = 0; h.swallowed = null; h.noSwallow = 0; h.x = 280; h.y = 80; } 
        Dungeon.heroes[1].x = 290; Dungeon.heroes[1].y = 90; };
@@ -1293,13 +1293,13 @@ const steps = [
      at(G.period - G.fire - G.warn - 0.01); const heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); };
      try {
        __hold(40, 28, 0.3); if (Hazards.phase(f).name !== "warn" || !heard.includes("flameWarn") || h.hp !== 40 || Traps.lights().length) throw new Error("no harmless smoke warning first");
-       __hold(40, 28, 0.4); if (h.hp !== 39 || !(h.burn > 2)) throw new Error("fire should do half a heart and set you burning: hp " + h.hp + ", burn " + h.burn);
+       __hold(40, 28, 0.4); if (h.hp !== 39 || !(h.burn > 0.5)) throw new Error("fire should do half a heart and set you burning: hp " + h.hp + ", burn " + h.burn);
        if (!heard.includes("flameBlast") || !Traps.lights().length || !Dungeon.lightCircles().some(c => Math.abs(c.x - 26) < 2)) throw new Error("no blast sound or light");
      } finally { Sound.play = sp; }
      Dungeon.draw(); if (NetState.snapshot().heroes[0].burn !== h.burn && Math.abs(NetState.snapshot().heroes[0].burn - h.burn) > 0.01) throw new Error("burn not synced");
-     f.t = 0; __hold(120, 28, 4); if (Math.abs(h.hp - 36) > 0.01 && h.hp !== 36) throw new Error("burn should do 3 more: hp " + h.hp);
+     f.t = 0; __hold(120, 28, 2); if (h.hp !== 38) throw new Error("burn should do half a heart more, 1 heart in all: hp " + h.hp);
      if (h.burn > 0) throw new Error("still burning");
-     h.buffs.shield = 9; h.inv = 0; at(G.period - 0.5); __hold(40, 28, 0.2); if (h.hp !== 36 || h.burn > 0) throw new Error("Stone Skin should protect"); h.buffs.shield = 0;
+     h.buffs.shield = 9; h.inv = 0; at(G.period - 0.5); __hold(40, 28, 0.2); if (h.hp !== 38 || h.burn > 0) throw new Error("Stone Skin should protect"); h.buffs.shield = 0;
      const e = Dungeon.makeEnemy("ogre", 56, 28); e.hp = e.maxHp = 100; e.update = () => {}; Dungeon.enemies.push(e); f.t = G.period * 2 - 0.5; __hold(160, 28, 0.2);
      if (!(e.hp < 100) || !(e.burn > 0)) throw new Error("enemy not burned"); Dungeon.draw();
      Dungeon.enemies = []; Dungeon.makeBlocker("crate", 2, 1); f.t = G.period * 3 - 0.5; h.inv = 0; const hp = h.hp; __hold(72, 28, 0.2); if (h.hp !== hp) throw new Error("fire went through a crate");

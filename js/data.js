@@ -76,8 +76,9 @@ const GameData = {
              axe: { width: 3, period: 1.8, long: 9, heroDamage: 2, damage: 4 },
              log: { width: 5, period: 2.6, long: 13, throw: 40 },
              // Flamethrower: length in tiles, smoke warning then fire at the end of each period; contact
-             // damage (heroes: half hearts), then the Fire Arrow's burn (GameData.power.ranger).
-             flame: { length: 4, period: 3.5, warn: 0.5, fire: 1, heroDamage: 1, damage: 2 } },
+             // damage (heroes: half hearts), then the Fire Arrow's burn (GameData.power.ranger; heroes
+             // burn for heroBurn seconds only, so a blast costs 1 heart in all).
+             flame: { length: 4, period: 3.5, warn: 0.5, fire: 1, heroDamage: 1, heroBurn: 1, damage: 2 } },
   // Team vault: from level `from`, on `chance` of levels; twinChance: two plates instead of one.
   // open: seconds the door stays open; nudge: seconds the camera leans toward it. Loot: a gold bag of
   // bag + bagPerLevel * level, `coins` coins and 2 health potions.
