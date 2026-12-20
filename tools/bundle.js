@@ -12,7 +12,7 @@ const FOLDERS = ["js", "sounds", "dt2", "dtx", "chars", "fonts", "icons"];
 const SKIP = new Set(["js/netconfig.js", "js/netconfig.example.js"]);
 
 function copy(from, to, rel, count) {
-  if (SKIP.has(rel)) return;
+  if (SKIP.has(rel) || /\.bak$|(^|\/)\.DS_Store$/.test(rel)) return;     // local leftovers
   const st = fs.statSync(from);
   if (st.isDirectory()) {
     fs.mkdirSync(to, { recursive: true });
