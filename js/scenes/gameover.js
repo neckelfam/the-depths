@@ -8,7 +8,7 @@ const GameOver = {
   enter() {
     const d = Dungeon;
     this.score = d.score(); this.level = d.level; this.won = !!d.won; this.run = Object.assign({}, d.run);
-    this.qualifies = Scores.rankOf(this.score) >= 0;
+    this.qualifies = !d.shortcut && Scores.rankOf(this.score) >= 0;
     this.players = d.heroes.map((h, i) => ({ device: h.p.device, index: i, chars: [0, 0, 0], slot: 0, done: false }));
     this.phase = "count"; this.t = 0; this.shown = 0; this.tickT = 0; this.allDone = 0;
     Touch.releaseAll(); Touch.takeTaps();

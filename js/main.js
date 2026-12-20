@@ -73,6 +73,8 @@ const fontReady = typeof document !== "undefined" && document.fonts && document.
 Touch.init(); fit();
 Net.init();                    // shows "Network game" if a relay is set up and answering
 registerServiceWorker();
+// Ask the browser not to clear the saved scores and settings when it is short of space.
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* not supported */ }
 Promise.all([Sprites.preload(spriteList()), fontReady]).then(() => {
   setScene(Splash);
   requestAnimationFrame(frame);

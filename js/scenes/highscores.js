@@ -3,7 +3,7 @@
 const HighScores = {
   active: false, t: 0, flash: -1, list: [],
 
-  open(flash = -1) { this.active = true; this.t = 0; this.flash = flash; this.list = Scores.load(); Touch.takeTaps(); },
+  open(flash = -1) { this.active = true; this.t = 0; this.flash = flash; this.list = Scores.board(); Touch.takeTaps(); },
   close() { this.active = false; },
 
   // Any button or tap goes back (after a moment, so a held-over press doesn't skip the board).
@@ -29,13 +29,14 @@ const HighScores = {
     for (let i = 0; i < GameData.score.board; i++) {
       const e = this.list[i], y = 68 + i * 17, mine = i === this.flash;
       if (mine) { ctx.fillStyle = "rgba(255,210,63,0.16)"; ctx.fillRect(16, y - 11, W - 32, 15); }
-      const col = mine ? (Math.floor(this.t * 6) % 2 ? "#ffffff" : "#ffd23f") : e ? COLORS[i % COLORS.length] : "#4a3f52";
+      const col = mine ? (Math.floor(this.t * 6) % 2 ? "#ffffff" : "#ffd23f") : !e ? "#4a3f52" : e.ex ? "#6b5d73" : COLORS[i % COLORS.length];     // examples are dim
       text(RANKS[i] || String(i + 1), 56, y, col, 10, "right");
       text(e ? e.names.join("-") : "---", 76, y, col, 10, "left");
       text(e ? String(e.score) : "---", 276, y, col, 10, "right");
       text(e ? String(e.level) : "--", 332, y, col, 10, "right");
       text(e ? e.date : "---", 456, y, col, 10, "right");
     }
+    if (this.list.some(e => e.ex)) text("Dim rows are examples: beat them", W / 2, H - 23, "#4a3f52", 6);
     text(Touch.available ? "Tap to go back" : "Press attack to go back", W / 2, H - 12, "#6b5d73", 7);
   }
 };

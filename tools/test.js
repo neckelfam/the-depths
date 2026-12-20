@@ -1113,18 +1113,42 @@ const steps = [
      const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
      const add = score => Scores.submit({ names: ["ABC", "DEF"], score, level: 3, date: Scores.today() });
      if (Scores.load().length) throw new Error("board should start empty");
-     for (let i = 1; i <= 12; i++) add(i * 100);
+     for (let i = 1; i <= 12; i++) add(100000 + i * 100);
      let l = Scores.load();
-     if (l.length !== 10 || l[0].score !== 1200 || l[9].score !== 300) throw new Error("board wrong: " + l.map(e => e.score));
-     if (add(100) !== -1 || add(300) !== -1) throw new Error("a score that doesn't beat 10th got in");
-     if (add(1200) !== 1) throw new Error("a tie should go below the older entry");
+     if (l.length !== 10 || l[0].score !== 101200 || l[9].score !== 100300) throw new Error("board wrong: " + l.map(e => e.score));
+     if (add(100100) !== -1 || add(100300) !== -1) throw new Error("a score that doesn't beat 10th got in");
+     if (add(101200) !== 1) throw new Error("a tie should go below the older entry");
      if (!/^\\d{4}-\\d\\d-\\d\\d$/.test(Scores.load()[0].date)) throw new Error("date format");
      store["depths.scores.v1"] = "{broken"; Scores.load();
      store["depths.scores.v1"] = JSON.stringify([null, { names: ["<b>"], score: 1, level: 1, date: "x" }]);
      if (Scores.load().length) throw new Error("bad entries were not dropped");
      this.localStorage = { getItem: () => null, setItem() { throw new Error("full"); } };
-     add(500); if (Scores.load().length !== 1) throw new Error("entry lost when saving fails");
-     this.localStorage = undefined; Scores.load(); add(600); if (Scores.load().length !== 2) throw new Error("board broke without storage"); }`],
+     add(100500); if (Scores.load().length !== 1) throw new Error("entry lost when saving fails");
+     this.localStorage = undefined; Scores.load(); add(100600); if (Scores.load().length !== 2) throw new Error("board broke without storage"); }`],
+  ["saved scores survive updates and damage; examples fill the board and are pushed off; shortcut runs don't count", `{
+     const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+     const KEY = "depths.scores.v1", add = (score, who) => Scores.submit({ names: [who || "ABC"], score, level: 3, date: Scores.today() });
+     add(99999999); for (const k in store) delete store[k];                 // (start from nothing, whatever earlier steps left)
+     let b = Scores.board();
+     if (b.length !== 10 || !b.every(e => e.ex) || Scores.load().length) throw new Error("a new board should be 10 examples, none saved");
+     if (b.some((e, i) => i && e.score > b[i - 1].score) || new Set(b.map(e => e.score)).size !== 10) throw new Error("examples not sorted / varied");
+     if (add(1000) !== 9) throw new Error("a short first run should make the board");
+     if (add(99999, "TOP") !== 0 || Scores.board()[0].ex || Scores.board().filter(e => e.ex).length !== 9 || JSON.parse(store[KEY]).some(e => e.ex)) throw new Error("examples not pushed off");
+     for (let i = 0; i < 9; i++) add(50000 + i);
+     if (Scores.board().some(e => e.ex)) throw new Error("10 better real scores should clear the examples");
+     // Older shapes are converted, not dropped.
+     store[KEY] = JSON.stringify({ scores: [{ name: "old", score: "5000" }, { initials: "BOB", score: 70, level: 2, date: "x" }, { junk: 1 }] });
+     const l = Scores.load(); if (l.map(e => e.names[0] + e.score).join() !== "OLD5000,BOB70") throw new Error("migration " + JSON.stringify(l));
+     if (!store[KEY + ".bad"].includes("junk")) throw new Error("the unreadable entry was not set aside");
+     add(6000); if (!store[KEY + ".bak"].includes("BOB")) throw new Error("no backup copy");
+     const good = store[KEY]; store[KEY] = "{half a wri"; if (!Scores.load().some(e => e.names[0] === "BOB")) throw new Error("backup not used");
+     if (store[KEY + ".bad"] !== "{half a wri") throw new Error("damaged data not kept");
+     delete store[KEY]; if (!Scores.load().length) throw new Error("a lost key should fall back to the backup");
+     for (const k in store) delete store[k];
+     // A run started with ?level= is not recorded.
+     this.location = { search: "?level=40" }; Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
+     if (GameOver.qualifies) throw new Error("a ?level= run would go on the board"); this.location = undefined; setScene(Dungeon); setScene(GameOver);
+     if (!GameOver.qualifies) throw new Error("a normal run should qualify"); this.localStorage = undefined; }`],
   ["game over: count-up, everyone enters initials at once (keys, controller, touch), then the board", `{
      const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
      const realGet = Input.get, now = {}; Input.get = d => now[d] || null;
@@ -1158,7 +1182,7 @@ const steps = [
        Touch.taps.push({ x: GameOver.panelX(2) + 50, y: y + 130 }); step(); if (!c.done) throw new Error("touch OK");
        wait(2); if (Game.scene !== GameOver) throw new Error("did not wait for the keyboard player");
        step("kb1", "attackPressed"); wait(2);
-       if (Game.scene !== Lobby || !HighScores.active || HighScores.flash !== 0) throw new Error("board did not open with the new entry");
+       if (Game.scene !== Lobby || !HighScores.active || HighScores.flash !== 9) throw new Error("board did not open with the new entry");
        const e = Scores.load()[0];
        if (e.names.join("-") !== "B99-ASS-B9A" || e.score !== 1620 || e.level !== 1) throw new Error("saved " + JSON.stringify(e));
        let shown = false; ctx.fillText = s => { if (s === "B99-ASS-B9A") shown = true; }; Lobby.draw(); delete ctx.fillText;
@@ -1175,7 +1199,7 @@ const steps = [
        Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
        wait(4); if (GameOver.phase !== "done") throw new Error("low score should not ask for initials: " + GameOver.phase);
        wait(1); step("kb1", "attackPressed"); if (Game.scene !== Lobby || !HighScores.active) throw new Error("no board after a low score");
-       delete store["depths.scores.v1"];
+       for (const k in store) delete store[k];
        Game.players = [{ device: "pad0", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
        wait(4); delete now.pad0; for (let i = 0; i < 180 && Game.scene === GameOver; i++) GameOver.update(1 / 60);
        if (Game.scene !== Lobby || Scores.load()[0].names[0] !== "AAA") throw new Error("unplugged controller held up the entry");

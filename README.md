@@ -116,7 +116,9 @@ lobby (asks to confirm). Up/down and attack navigate; the ability/back button re
 game also pauses when the browser tab loses focus or a controller in use disconnects
 (reconnect it and press A).
 **Shop:** up/down to choose, attack to buy.
-**High scores:** initials are any 3 characters, A–Z or 0–9.
+**High scores:** initials are any 3 characters, A–Z or 0–9. The board starts with example scores (dim) that real
+runs push off. Scores are saved in the browser, per address: opening the game at a different address shows a
+different board. Runs started with `?level=` or `?upgrades=1` are not saved.
 
 ## Phones (one player per phone)
 

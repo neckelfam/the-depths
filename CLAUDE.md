@@ -40,7 +40,7 @@ Script load order is set in `index.html` (globals, no modules):
 | File | Owner | Purpose |
 |---|---|---|
 | js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap, score |
-| js/scores.js | engine | `Scores`: team score, local top 10 (`load()`, `submit(entry)`, localStorage in try/catch); initials are any 3 of A–Z / 0–9, not filtered |
+| js/scores.js | engine | `Scores`: team score, local top 10 (`load()`, `submit(entry)`, localStorage in try/catch); initials are any 3 of A–Z / 0–9, not filtered. Built-in examples are mixed in by `board()`. **Never reset saved scores: keep the storage key, and add new shapes to `migrate()`** |
 | js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw` (tint/outline), `Sprites.frameName`, tinted creatures (TINTED) |
 | js/touch.js | engine | Phones: the `touch` input device (floating stick, Attack/Ability/Reload/Pause buttons drawn on the `#touch` overlay canvas), tap queue (`Touch.takeTaps()`), fullscreen button |
 | js/perf.js | engine | Frame-time measurement and low-detail mode (`Perf.low`: fewer particles, flat lighting/fog, plainer void); pause menu toggles Auto/Low/High |

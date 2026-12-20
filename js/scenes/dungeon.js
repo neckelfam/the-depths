@@ -21,6 +21,8 @@ const Dungeon = {
 
   enter() {
     this.level = this.startLevel() - 1;
+    // Runs started with a test shortcut don't go on the high score board.
+    this.shortcut = this.level > 0 || (typeof location !== "undefined" && /[?&]upgrades=1/.test(location.search || ""));
     this.run = { kills: 0, gold: 0, bosses: 0 };     // team totals for the score
     this.heroes = Game.players.map((p, i) => new Hero(i, p, 0, 0));
     this.shop = null; this.upgrade = null;
