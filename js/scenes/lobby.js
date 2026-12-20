@@ -1,4 +1,4 @@
-// Lobby: players join and pick a hero look and a class.
+// Lobby: players join and pick a hero look. The race decides the class (GameData.raceClass).
 
 // Lobby text for each race (the ability itself comes from js/abilities.js).
 const LOBBY_RACES = {
@@ -8,6 +8,12 @@ const LOBBY_RACES = {
   lizard:  { name: "Lizard", desc: "Roar that slows enemies" },
   dwarf:   { name: "Dwarf",  desc: "Turns to stone: no damage" }
 };
+
+// The second line under "Hold: ...": what the upgrades can turn the power attack into.
+const LOBBY_ALT = { warrior: "or Crushing Blow", mage: "or Thunderbolt", berserker: "or Axe Throw", beast: "or Savage Pounce", ranger: "later: Volley / Pierce" };
+
+// A player's look and the class that comes with it.
+const lobbyHero = look => ({ look, cls: GameData.classOf(look) });
 
 function wrapText(str, x, y, maxW, color, size) {
   ctx.font = size + "px monospace";
@@ -28,8 +34,13 @@ const Lobby = {
   PW: 110, GAP: 6, PY: 49, PH: 192,
   panelX(i) { return (W - (this.PW * 4 + this.GAP * 3)) / 2 + i * (this.PW + this.GAP); },
 
-  // Taps (phones): tap an empty panel to join; on your own panel tap the arrows to change hero and
-  // class, the bar at the bottom to ready up (tap it again to undo), the x in the corner to leave.
+  join(device) {
+    Game.players.push(Object.assign({ device, ready: false }, lobbyHero(GameData.looks[(Game.players.length * 2) % GameData.looks.length])));
+    Sound.play("join");
+  },
+
+  // Taps (phones): tap an empty panel to join; on your own panel tap the arrows to change hero,
+  // the bar at the bottom to ready up (tap it again to undo), the x in the corner to leave.
   tap(t) {
     const dev = t.device || "touch", B = NetMenu.BUTTON;
     // The buttons belong to the screen they are on: network players can't open them.
@@ -42,7 +53,7 @@ const Lobby = {
       if (t.x < x || t.x > x + this.PW || t.y < this.PY || t.y > this.PY + this.PH) continue;
       const p = Game.players[i];
       if (!p) {
-        if (!mine && Game.players.length < 4) { Game.players.push({ device: dev, look: GameData.looks[(Game.players.length * 2) % GameData.looks.length], cls: GameData.classOrder[0], ready: false }); Sound.play("join"); }
+        if (!mine && Game.players.length < 4) this.join(dev);
         return;
       }
       if (p !== mine) return;
@@ -51,8 +62,7 @@ const Lobby = {
       if (rx > this.PW - 18 && ry < 14) { Game.players.splice(i, 1); return; }
       if (ry > this.PH - 24) { p.ready = true; Sound.play("ready"); return; }
       const dir = rx < this.PW * 0.4 ? -1 : rx > this.PW * 0.6 ? 1 : 0;
-      if (ry >= 28 && ry <= 84 && dir) { p.look = cycle(GameData.looks, p.look, dir); Sound.play("tick"); }
-      else if (ry >= 85 && ry <= 112 && dir) { p.cls = cycle(GameData.classOrder, p.cls, dir); Sound.play("tick"); }
+      if (ry >= 28 && ry <= 112 && dir) { Object.assign(p, lobbyHero(cycle(GameData.looks, p.look, dir))); Sound.play("tick"); }
       return;
     }
   },
@@ -75,18 +85,13 @@ const Lobby = {
       if (!inp) continue;
       const p = Game.players.find(p => p.device === d);
       if (!p) {
-        if (inp.attackPressed && Game.players.length < 4) {
-          Game.players.push({ device: d, look: GameData.looks[(Game.players.length * 2) % GameData.looks.length], cls: GameData.classOrder[0], ready: false });
-          Sound.play("join");
-        }
+        if (inp.attackPressed && Game.players.length < 4) this.join(d);
         continue;
       }
       if (p.ready) { if (inp.skillPressed) p.ready = false; continue; }
-      if (inp.leftPressed) p.look = cycle(GameData.looks, p.look, -1);
-      if (inp.rightPressed) p.look = cycle(GameData.looks, p.look, 1);
-      if (inp.upPressed) p.cls = cycle(GameData.classOrder, p.cls, -1);
-      if (inp.downPressed) p.cls = cycle(GameData.classOrder, p.cls, 1);
-      if (inp.leftPressed || inp.rightPressed || inp.upPressed || inp.downPressed) Sound.play("tick");
+      if (inp.leftPressed) Object.assign(p, lobbyHero(cycle(GameData.looks, p.look, -1)));
+      if (inp.rightPressed) Object.assign(p, lobbyHero(cycle(GameData.looks, p.look, 1)));
+      if (inp.leftPressed || inp.rightPressed) Sound.play("tick");
       if (inp.attackPressed) { p.ready = true; Sound.play("ready"); }
       else if (inp.skillPressed) Game.players.splice(Game.players.indexOf(p), 1);
     }
@@ -150,35 +155,36 @@ const Lobby = {
       ctx.fillStyle = spot; ctx.fillRect(hx - 34, hy - 50, 68, 64);
       ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.beginPath(); ctx.ellipse(hx, hy, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
       Sprites.draw(ctx, Sprites.frameName(p.look, "idle", Math.floor(t * 6)), hx, hy + 1, { scale: 2 });
-      Sprites.draw(ctx, cls.weapon, hx + 16, hy - 12, { rot: 0.25, ay: 0.85, scale: 2 });
+      if (cls.weapon) Sprites.draw(ctx, cls.weapon, hx + 16, hy - 12, { rot: 0.25, ay: 0.85, scale: 2 });
+      else new Chomp(hx + 20, hy - 14, 0, 0, true).draw(ctx);       // the Beast fights with its jaws
       if (!p.ready) {
         const nudge = Math.sin(t * 5) > 0 ? 1 : 0;
         text("<", x + 10 - nudge, hy - 18, "#e8dcc8", 10);
         text(">", x + pw - 10 + nudge, hy - 18, "#e8dcc8", 10);
       }
 
-      text(info.name + (p.look.endsWith("_f") ? " (F)" : " (M)"), hx, py + 92, "#e8dcc8", 8);
-      const horiz = Input.kindOf(p.device) === "touch";            // touch: the class arrows are left / right, like the hero's
-      text((p.ready ? "" : horiz ? "\u25C0 " : "\u25B2 ") + cls.name + (p.ready ? "" : horiz ? " \u25B6" : " \u25BC"), hx, py + 106, col, 9);
+      text(info.name + (p.look.endsWith("_f") ? " (F)" : " (M)"), hx, py + 91, "#e8dcc8", 8);
+      text(cls.name, hx, py + 102, col, 9);
 
-      // Stats: hearts and the class bar.
-      const hearts = Math.ceil(cls.hp / 2), RES = { armor: ["Armor", "#a9bccf"], mana: ["Mana", "#4ea8ff"], ammo: ["Arrows", "#ffd23f"] };
-      for (let k = 0; k < hearts; k++) Sprites.draw(ctx, "ui_heart_full", hx - hearts * 5 + k * 10, py + 111, { ax: 0, ay: 0 });
+      // Stats: hearts, then the weapon and the class bar.
+      const hearts = Math.ceil(cls.hp / 2), RES = { armor: ["Armor", "#a9bccf"], mana: ["Mana", "#4ea8ff"], ammo: ["Arrows", "#ffd23f"], fury: ["Fury", "#ff7a2e"] };
+      for (let k = 0; k < hearts; k++) Sprites.draw(ctx, "ui_heart_full", hx - hearts * 5 + k * 10, py + 106, { ax: 0, ay: 0 });
       const rs = RES[cls.resource] || ["", "#fff"];
-      ctx.fillStyle = rs[1]; ctx.fillRect(hx - 24, py + 124, 48, 3);
-      text(rs[0], hx, py + 133, rs[1], 6);
+      ctx.fillStyle = rs[1]; ctx.fillRect(hx - 24, py + 119, 48, 3);
+      text(cls.arms + "  -  " + rs[0], hx, py + 129, rs[1], 6);
 
       // Ability.
-      text(ab ? ab.name : "Ability", hx, py + 145, ab ? (ab.color || "#e8dcc8") : "#6b5d73", 8);
-      wrapText(info.desc, hx, py + 154, pw - 12, "#8c7d94", 6);
+      text(ab ? ab.name : "Ability", hx, py + 140, ab ? (ab.color || "#e8dcc8") : "#6b5d73", 8);
+      wrapText(info.desc, hx, py + 148, pw - 12, "#8c7d94", 6);
       // The class's charged attack (hold attack, release when the bar is full).
       const pd = GameData.power[p.cls];
       if (pd) {
         ctx.font = "6px monospace";
         const label = "Hold: " + pd.name, tw = ctx.measureText(label).width, lx = hx - (tw + 11 + 16) / 2;
-        Power.drawIcon(ctx, p.cls, Math.round(lx), py + 165, true);
-        text(label, lx + 11, py + 172, "#e8dcc8", 6, "left");
-        text("Lv 0", lx + tw + 15, py + 172, "#ffd23f", 6, "left");      // every run starts unupgraded
+        Power.drawIcon(ctx, p.cls, Math.round(lx), py + 158, true);
+        text(label, lx + 11, py + 165, "#e8dcc8", 6, "left");
+        text("Lv 0", lx + tw + 15, py + 165, "#ffd23f", 6, "left");      // every run starts unupgraded
+        text(LOBBY_ALT[p.cls], hx, py + 172, "#8c7d94", 6);
       }
 
       if (p.ready) {
@@ -197,7 +203,7 @@ const Lobby = {
     else if (Game.players.length) text("Everyone press attack when ready", W / 2, 253, "#8c7d94", 7);
     else text("100 levels down. How far can you go?", W / 2, 253, "#8c7d94", 7);
     const D = a => ["kb1", "kb2", "pad"].map(k => Input.describe(k, a)).join(" | ");
-    text("Left/Right: hero    Up/Down: class    Attack: ready    Back: " + D("skill") + "    M: mute", W / 2, 259, "#5a4d63", 6);
+    text("Left/Right: hero    Attack: ready    Back: " + D("skill") + "    M: mute", W / 2, 259, "#5a4d63", 6);
     text("Pause: " + Input.describe("kb1", "pause") + " | " + Input.describe("pad", "pause") + "    Reload: " + D("start") + "    C / Select: Controls", W / 2, 267, "#5a4d63", 6);
     // The Controls option.
     ctx.fillStyle = "rgba(18,12,22,0.88)"; ctx.fillRect(W - 92, 242, 88, 11);

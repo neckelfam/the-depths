@@ -48,6 +48,29 @@ class Spark {
   }
 }
 
+// The Beast's bite: two jaws snapping shut, facing `angle`. big: the pounce.
+class Chomp {
+  constructor(x, y, h, angle, big) { Object.assign(this, { x, y, h, angle, big: big ? 1 : 0, t: 0, dur: 0.2, removed: false, netKind: "chomp" }); }
+  update(dt) { this.t += dt; if (this.t >= this.dur) this.removed = true; }
+  draw(ctx) {
+    const k = Math.min(1, this.t / this.dur), gap = Math.max(0, 1 - k * 1.8) * 5, teeth = lowDetail() ? 2 : 4;
+    ctx.save();
+    ctx.translate(Math.round(this.x), Math.round(this.y - this.h));
+    ctx.rotate(this.angle);
+    ctx.scale(this.big ? 2 : 1, this.big ? 2 : 1);
+    ctx.globalAlpha = k < 0.6 ? 1 : (1 - k) / 0.4;
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = "#c0262b"; ctx.fillRect(-5, s * (gap + 4) - 1, 10, 2);
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < teeth; i++) {
+        const tx = -5 + (i + 0.5) * 10 / teeth;
+        ctx.beginPath(); ctx.moveTo(tx - 1.5, s * (gap + 3.5)); ctx.lineTo(tx + 1.5, s * (gap + 3.5)); ctx.lineTo(tx, s * gap); ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 // An arrow left in an enemy (it follows them, then drops to the floor when they die) or in a wall.
 // angle: the way it was flying. fire: a Fire Arrow, which smolders.
 class StuckArrow {

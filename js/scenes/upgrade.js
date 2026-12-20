@@ -92,7 +92,8 @@ const Upgrade = {
       ctx.strokeStyle = col; ctx.strokeRect(x + 0.5, y + 0.5, L.pw - 1, L.h - 1);
       text("P" + (h.slot + 1) + "  " + h.cls.name, cx, y + 13, col, 8);
       const w = Power.weapon(h, 1);                                   // the weapon this upgrade brings
-      Sprites.draw(ctx, w.sprite, x + 14, y + 40, { rot: 0.5, ay: 0.85, outline: w.outline });
+      if (w.sprite) Sprites.draw(ctx, w.sprite, x + 14, y + 40, { rot: 0.5, ay: 0.85, outline: w.outline });
+      else Power.drawIcon(ctx, h.p.cls, Math.round(x + 10), y + 22, true);
       text("Lv " + (Power.level(h) + 1), x + L.pw - 16, y + 27, "#e8dcc8", 7);
       text("STRENGTH", cx, y + 37, "#6b5d73", 6);
       text("STYLE", cx, y + 87, "#6b5d73", 6);

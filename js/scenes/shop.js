@@ -1,6 +1,6 @@
 // Shop between levels. Drawn over the dungeon while Dungeon.shop is set.
 const Shop = {
-  RES_NAMES: { armor: "Armor +1", mana: "Max mana +10", ammo: "Quiver +2 arrows" },
+  RES_NAMES: { armor: "Armor +1", mana: "Max mana +10", ammo: "Quiver +2 arrows", fury: "Faster Fury gain" },
 
   open(d) {
     d.shop = { sel: d.heroes.map(() => 0), ready: d.heroes.map(() => false) };
@@ -20,7 +20,7 @@ const Shop = {
     if (key === "health") { h.maxHp += 2; h.hp += 2; }
     if (key === "resource") {
       const r = h.cls.resource;
-      h.resMax += r === "armor" ? 1 : r === "mana" ? 10 : 2;
+      h.resMax += { armor: 1, mana: 10, ammo: 2, fury: 0 }[r];      // Fury: bought.resource speeds the gain (Hero.fed)
     }
     if (key === "heal") { h.dead = false; h.hp = h.maxHp; }
     h.bought[key]++;

@@ -7,10 +7,10 @@
 // A new field that an entity's draw() needs must be added to the lists below.
 const NetState = (() => {
   const HERO = ["x", "y", "z", "face", "aim", "moving", "t", "swing", "use", "inv", "blink", "dead", "fall", "frozen", "dizzy",
-    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn", "webbed", "up"];
+    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn", "webbed", "up", "thrown"];
   const ENEMY = ["x", "y", "z", "t", "face", "moving", "flash", "dying", "slowTime", "scale", "hp", "maxHp", "boss", "bossName", "sight",
     "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn", "untouchable", "stateT", "hatching", "hitT"];
-  const SHOT = ["kind", "x", "y", "vx", "vy", "t", "big"];
+  const SHOT = ["kind", "x", "y", "vx", "vy", "t", "big", "sprite", "outline"];
   const BOMB = ["x", "y", "h", "t", "dur", "tx", "ty", "landed", "blinkT", "spin"];
   const PICKUP = ["kind", "x", "y", "t", "pop"];
   const WORLD = ["level", "run", "camX", "camY", "time", "banner", "over", "won", "gathering", "clearTimer", "shakeAmp", "battleTimer",
@@ -120,7 +120,7 @@ const NetState = (() => {
     d.bombs = sync(s.bombs, b => new Bomb(b.x, b.y, b.tx, b.ty), seen);
     d.pickups = sync(s.pickups, p => new Pickup(p.kind, p.x, p.y, 0), seen);
     d.explosions = sync(s.explosions, x => new Explosion(x.x, x.y, 0, { r: x.r, color: x.color, silent: true }), seen);
-    d.effects = sync(s.effects, f => f.fx === "bolt" ? new Bolt(f.x, f.y, f.seed) : f.fx === "spark" ? new Spark(f.x, f.y, f.h, f.kind, f.seed) :
+    d.effects = sync(s.effects, f => f.fx === "bolt" ? new Bolt(f.x, f.y, f.seed) : f.fx === "chomp" ? new Chomp(f.x, f.y, f.h, f.angle, f.big) : f.fx === "spark" ? new Spark(f.x, f.y, f.h, f.kind, f.seed) :
       f.fx === "stuck" ? new StuckArrow(f.x, f.y, f.h, f.angle, f.fire, f.dur) : f.dust ? new Dust(f.x, f.y, 1) : new Ring(f.x, f.y, f.r, f.color), seen);
     objects = seen;
 

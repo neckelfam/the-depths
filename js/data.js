@@ -6,50 +6,69 @@ const GameData = {
     "wizzard_f", "lizard_m", "lizard_f", "dwarf_m", "dwarf_f"
   ],
 
-  classOrder: ["warrior", "ranger", "mage"],
+  // The race decides the class (male and female alike).
+  raceClass: { knight: "warrior", elf: "ranger", wizzard: "mage", dwarf: "berserker", lizard: "beast" },
+  classOf(look) { return this.raceClass[look.split("_")[0]]; },
+  classOrder: ["warrior", "ranger", "mage", "berserker", "beast"],
   // resource: what the class's bar tracks.
   //   armor: absorbs hits before health, regenerates after a few seconds without damage
   //   mana:  each attack costs mana, regenerates over time
   //   ammo:  arrows in the quiver, reload when empty (or press skill to reload early)
+  //   fury:  fills with each bite that lands, drains after drainDelay s without one; full = next power attack charges at once
+  // Melee: swingTime (seconds), arc (half the swing, radians), reach (hit circle radius), offset (its distance ahead).
   classes: {
     warrior: { name: "Warrior", weapon: "weapon_rusty_sword",     hp: 8, speed: 70, attack: "melee", cooldown: 0.35, damage: 3,
-               resource: "armor", resMax: 2, armorRegen: 3 },
+               resource: "armor", resMax: 2, armorRegen: 3, arms: "Sword", swingTime: 0.2, arc: 1.2, reach: 16, offset: 10 },
     ranger:  { name: "Ranger",  weapon: "weapon_bow",             hp: 6, speed: 85, attack: "arrow", cooldown: 0.30, damage: 2,
-               resource: "ammo",  resMax: 6, reloadTime: 1.4 },
+               resource: "ammo",  resMax: 6, reloadTime: 1.4, arms: "Bow" },
     mage:    { name: "Mage",    weapon: "weapon_red_magic_staff", hp: 5, speed: 75, attack: "bolt",  cooldown: 0.50, damage: 4,
-               resource: "mana",  resMax: 30, manaCost: 10, manaRegen: 5 }
+               resource: "mana",  resMax: 30, manaCost: 10, manaRegen: 5, arms: "Staff" },
+    berserker: { name: "Berserker", weapon: "weapon_axe",         hp: 9, speed: 65, attack: "melee", cooldown: 0.60, damage: 5,
+               resource: "armor", resMax: 2, armorRegen: 3, arms: "Axe", swingTime: 0.3, arc: 1.75, reach: 20, offset: 10 },
+    // lunge: px forward per bite. A fighter gets healEvery bites -> 1 hp (half a heart).
+    beast:   { name: "Beast",   weapon: null,                     hp: 8, speed: 88, attack: "bite",  cooldown: 0.25, damage: 2,
+               resource: "fury",  resMax: 10, furyGain: 1, furyShop: 0.25, furyDrain: 0.8, drainDelay: 2, healEvery: 4, arms: "Jaws", swingTime: 0.15, reach: 11, offset: 9, lunge: 8 }
   },
 
   // Charged power attacks (hold attack past holdDelay, fills over chargeTime, release when full).
   //   moveMul: speed while charging; cooldown: seconds before the next charge can start.
-  // Per class (js/power.js): ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind. Damage is a multiple of the class's normal hit.
+  // Per class (js/power.js): ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind, berserker Ground Slam,
+  // beast Tail Sweep. Damage is a multiple of the class's normal hit.
   power: {
     holdDelay: 0.25, chargeTime: 1, moveMul: 0.5, cooldown: 2,
     ranger:  { name: "Fire Arrow",       arrows: 1, dmgMul: 2, pierce: 3, speed: 260, burnTime: 3, burnDmg: 1 },
     mage:    { name: "Lightning Storm",  mana: 20, dmgMul: 2, radius: 70, targets: 6, stun: 0.5 },
-    warrior: { name: "Whirlwind",        dmgMul: 2, radius: 30, spins: 2, time: 0.5, moveMul: 0.4 }
+    warrior: { name: "Whirlwind",        dmgMul: 2, radius: 30, spins: 2, time: 0.5, moveMul: 0.4 },
+    berserker: { name: "Ground Slam",    dmgMul: 1.6, radius: 44, stun: 0.5, push: 20 },
+    beast:   { name: "Tail Sweep",       dmgMul: 2.5, radius: 32, spins: 1, time: 0.35, moveMul: 0.5 }
   },
 
   // Weapon upgrades, every `every` levels (js/scenes/upgrade.js). Each one gives a strength: +damage (adds up)
-  // or cheaper (mage: manaSave off the cost, compounding; ranger: no arrows; warrior: charges chargeFaster
+  // or cheaper (mage: manaSave off the cost, compounding; ranger: no arrows; the others: charge chargeFaster
   // quicker); and sets the style. Area styles grow by areaGrow of their radius per level, up to areaMax times.
   upgrade: {
     every: 5, damage: 0.4, manaSave: 0.3, chargeFaster: 0.4, areaGrow: 0.2, areaMax: 2,
     styles: {
       warrior: { area: { name: "Whirlwind", desc: "Wider spins" },              focus: { name: "Crushing Blow", desc: "One huge hit in front" } },
       ranger:  { area: { name: "Arrow Volley", desc: "5 fire arrows, spread" }, focus: { name: "Piercing Shot", desc: "3x, goes through all" } },
-      mage:    { area: { name: "Lightning Storm", desc: "Reaches further" },    focus: { name: "Thunderbolt", desc: "1 huge bolt, nearest" } }
+      mage:    { area: { name: "Lightning Storm", desc: "Reaches further" },    focus: { name: "Thunderbolt", desc: "1 huge bolt, nearest" } },
+      berserker: { area: { name: "Ground Slam", desc: "Wider shockwave" },      focus: { name: "Axe Throw", desc: "Out and back" } },
+      beast:   { area: { name: "Tail Sweep", desc: "Wider sweep" },             focus: { name: "Savage Pounce", desc: "Leap, huge bite" } }
     },
     crush:    { dmgMul: 8, r: 18 },                          // times the sword's damage
     volley:   { arrows: 5, spread: 0.9, pierce: 2 },         // spread: radians across; each enemy is hit by one arrow only
     piercing: { dmgMul: 3, speed: 330 },                     // times the Fire Arrow's damage
-    thunder:  { dmgMul: 7, range: 130, stun: 1 }             // times the staff's damage
+    thunder:  { dmgMul: 7, range: 130, stun: 1 },            // times the staff's damage
+    axethrow: { dmgMul: 2.2, range: 100, speed: 220 },       // times the axe's damage, each way
+    pounce:   { dmgMul: 8, range: 90, time: 0.28, r: 15 }    // times the bite's damage
   },
   // The weapon a hero carries at each upgrade level (the last one stays). outline: a colored glow line.
   weaponSteps: {
     warrior: ["weapon_rusty_sword", "weapon_regular_sword", "weapon_knight_sword", "weapon_red_gem_sword", "weapon_lavish_sword", "weapon_golden_sword", "weapon_anime_sword"].map(sprite => ({ sprite })),
     ranger:  [{ sprite: "weapon_bow" }, { sprite: "weapon_bow_2" }, { sprite: "weapon_bow_2", outline: "#ffd23f" }, { sprite: "weapon_bow_2", outline: "#ff7a2e" }, { sprite: "weapon_bow_2", outline: "#7fd4ff" }],
-    mage:    [{ sprite: "weapon_red_magic_staff" }, { sprite: "weapon_green_magic_staff" }, { sprite: "weapon_green_magic_staff", outline: "#ffd23f" }, { sprite: "weapon_red_magic_staff", outline: "#ffd23f" }, { sprite: "weapon_red_magic_staff", outline: "#7fd4ff" }]
+    mage:    [{ sprite: "weapon_red_magic_staff" }, { sprite: "weapon_green_magic_staff" }, { sprite: "weapon_green_magic_staff", outline: "#ffd23f" }, { sprite: "weapon_red_magic_staff", outline: "#ffd23f" }, { sprite: "weapon_red_magic_staff", outline: "#7fd4ff" }],
+    berserker: [{ sprite: "weapon_axe" }, { sprite: "weapon_waraxe" }, { sprite: "weapon_double_axe" }, { sprite: "weapon_double_axe", outline: "#ffd23f" }, { sprite: "weapon_double_axe", outline: "#ff7a2e" }, { sprite: "weapon_double_axe", outline: "#7fd4ff" }],
+    beast: [{ sprite: null }]                                // jaws: nothing to carry
   },
 
   // Shop between levels. Price = base + step * times already bought.

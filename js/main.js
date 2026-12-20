@@ -6,8 +6,8 @@ function spriteList() {
     "wall_edge_bottom_left", "wall_edge_bottom_right", "wall_edge_tshape_bottom_left", "wall_edge_tshape_bottom_right",
     "wall_outer_mid_left", "wall_outer_mid_right", "wall_outer_top_left", "wall_outer_top_right", "ui_heart_full", "ui_heart_half", "ui_heart_empty"];
   for (let i = 1; i <= 8; i++) names.push("floor_" + i);
-  for (const c of Object.values(GameData.classes)) names.push(c.weapon);
-  for (const steps of Object.values(GameData.weaponSteps)) names.push(...steps.map(s => s.sprite));
+  for (const c of Object.values(GameData.classes)) if (c.weapon) names.push(c.weapon);
+  for (const steps of Object.values(GameData.weaponSteps)) names.push(...steps.map(s => s.sprite).filter(Boolean));
   for (const e of Object.values(GameData.enemies || {})) {
     for (let f = 0; f < 4; f++) names.push(Sprites.frameName(e.sprite, "idle", f), Sprites.frameName(e.sprite, "run", f));
   }

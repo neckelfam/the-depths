@@ -54,12 +54,12 @@ Script load order is set in `index.html` (globals, no modules):
 | js/void.js | engine | Starry void background behind the level (pre-rendered parallax layers) |
 | js/effects.js | engine | Explosion, Ring effect, `Bolt` (lightning), `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
 | js/bomb.js | engine | `Bomb`: arc over walls, landing shadow, 1 s blinking fizz, barrel-style explosion (updated by `Dungeon.updateBombs`) |
-| js/combatfx.js | engine | `drawSlash` (swing trail), `Spark` (hit sparks), `StuckArrow` (in enemies and walls; `Dungeon.stick/stickWall`); enemy `hitT` = white hit flash (not in low detail) |
+| js/combatfx.js | engine | `drawSlash` (swing trail), `Spark` (hit sparks), `Chomp` (the Beast's jaws), `StuckArrow` (in enemies and walls; `Dungeon.stick/stickWall`); enemy `hitT` = white hit flash (not in low detail) |
 | js/pickups.js | engine | Gold, gold bags, health potions |
 | js/traps.js | engine | Floor features: trap doors (R), arrow plates (Y), conveyors (> < ^ v) |
 | js/hazards.js | engine | Timed traps kept in the Traps list: swinging axe (A), swinging log (L), flamethrower (H; heroes burn via `Hero.ignite`). State is just the clock `t`; tinted floor |
 | js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input, `updateCharge`: press = attack, hold = charge), Projectile (arrow, bolt, `fire`), HostileShot (trap arrows, enemy fireballs) |
-| js/power.js | engine | `Power`: charged power attacks (ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind): costs, firing, burning, charge bar / slash / flames / HUD icon drawing. Numbers in `GameData.power` |
+| js/power.js | engine | `Power`: charged power attacks (ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind, berserker Ground Slam / Axe Throw, beast Tail Sweep / Savage Pounce): costs, firing, burning, charge bar / slash / flames / HUD icon drawing. Numbers in `GameData.power` |
 | js/enemies.js | qwen | `class Enemy` — movement and reactions only |
 | js/caster.js | qwen | `class Caster extends Enemy` — ranged caster AI; `shot` in GameData picks fireball (orc_shaman) or ice (frost_caster) |
 | js/slime.js | qwen | `class Slime extends Enemy` — splitter slime chase/bite; the engine splits it (`Dungeon.splitSlime`) |
@@ -124,7 +124,7 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
   attack locks charging for `cooldown` s. All numbers are in `GameData.power`.
 - Hero state for drawing / the HUD icon: `charge` (0..1), `powerCd`, `spin`; enemy: `burn`; world: `flash`. They are in the lists in
   js/netstate.js, so joined devices draw the same bar, flames, bolts and flash. Lightning bolts are `Bolt` effects (`netKind`).
-- Damage types: Fire Arrow and burning count as "arrow" and Whirlwind as "melee" (wraiths take half), lightning is "magic" (full).
+- Damage types: Fire Arrow and burning count as "arrow"; Whirlwind, slam, axe, tail and bites as "melee" (wraiths take half), lightning is "magic" (full).
   Every hit follows the wall line-of-sight rule (`Dungeon.reaches`).
 
 ## Key design rules
@@ -143,8 +143,9 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
   `exit: "boss"` (only the boss kill ends the level).
 - Stairs are placed at least half the map away from the start.
 - Abilities are per race (knight, elf, wizzard, lizard, dwarf — the pack spells
-  "wizzard"). Classes (warrior/ranger/mage) are per weapon and independent of race.
-- Class resources: warrior = armor, mage = mana, ranger = arrows/reload.
+  "wizzard"). The race decides the class (`GameData.raceClass`): knight warrior, elf ranger, wizzard mage,
+  dwarf berserker, lizard beast (no weapon; `weapon` / `weaponSteps.sprite` are null).
+- Class resources: warrior / berserker = armor, mage = mana, ranger = arrows/reload, beast = fury (bites that land).
 - Gold is per player; shop opens between levels.
 
 ## The local model (qwen3:8b via Ollama)

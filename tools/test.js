@@ -931,7 +931,7 @@ const steps = [
        const p = Game.players[0], look0 = p.look, cls0 = p.cls, i = Game.players.indexOf(p), x = L.panelX(i);
        L.tap({ x: x + L.PW - 10, y: L.PY + 56 }); if (p.look === look0) throw new Error("the right hero arrow did nothing");
        L.tap({ x: x + 10, y: L.PY + 56 }); if (p.look !== look0) throw new Error("the left hero arrow did not go back");
-       L.tap({ x: x + L.PW - 10, y: L.PY + 100 }); if (p.cls === cls0) throw new Error("the class arrow did nothing");
+       if (p.cls !== GameData.classOf(p.look)) throw new Error("the class does not follow the race: " + p.look + " " + p.cls); if (p.look === look0 && p.cls !== cls0) throw new Error("class changed on its own");
        L.tap({ x: x + L.PW / 2, y: L.PY + L.PH - 8 }); if (!p.ready) throw new Error("tapping Ready did not ready up");
        L.tap({ x: x + L.PW - 10, y: L.PY + 56 }); if (p.look !== look0) throw new Error("hero changed while ready");
        L.tap({ x: x + L.PW / 2, y: L.PY + L.PH - 8 }); if (p.ready) throw new Error("tapping Ready again did not undo it");
@@ -1440,7 +1440,7 @@ const steps = [
        Dungeon.shop = null; const texts = [], ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); Dungeon.draw(); delete ctx.fillText;
        if (!texts.includes("Crushing Blow Lv2") || !texts.includes("Piercing Shot Lv2")) throw new Error("HUD: " + texts);
        if (Power.weapon(a).sprite !== "weapon_knight_sword" || Power.weapon(b).sprite !== "weapon_bow_2") throw new Error("weapon looks");
-       for (const cls in GameData.weaponSteps) for (const w of GameData.weaponSteps[cls]) if (!__frames.includes(w.sprite)) throw new Error("missing " + w.sprite);
+       for (const cls in GameData.weaponSteps) for (const w of GameData.weaponSteps[cls]) if (w.sprite && !__frames.includes(w.sprite)) throw new Error("missing " + w.sprite);
        // Network: state the other screens need.
        Upgrade.open(Dungeon); const s = JSON.parse(JSON.stringify(NetState.snapshot()));
        if (!s.upgrade || s.heroes[0].up.style !== "focus" || s.heroes[0].up.dmg !== 2) throw new Error("upgrade not in the snapshot"); Dungeon.upgrade = null;
@@ -1470,6 +1470,62 @@ const steps = [
      Dungeon.enemies = []; shoot(); run(30); const w = kind("stuck")[0]; if (!w || w.host || !(w.x > 160)) throw new Error("no arrow in the wall");
      run(100); if (kind("stuck").length) throw new Error("wall arrows should be brief");
      const f = new Projectile("fire", h.x + 8, h.y - 8, 1, 0, 1); Dungeon.projectiles.push(f); dummy(110, 44); run(20); if (!kind("stuck").some(s => s.fire)) throw new Error("no smoldering arrow"); }`],
+  ["the race decides the class: lobby has no class choice, shows class, weapon, resource and power attacks", `{
+     const want = { knight: "warrior", wizzard: "mage", elf: "ranger", dwarf: "berserker", lizard: "beast" };
+     for (const look of GameData.looks) if (GameData.classOf(look) !== want[look.split("_")[0]]) throw new Error(look + " -> " + GameData.classOf(look));
+     Game.players = []; setScene(Lobby); Lobby.join("kb1"); const p = Game.players[0];
+     for (let n = 0; n < GameData.looks.length; n++) {
+       const cls0 = p.cls; Input.keyDown("KeyS"); Input.update(); Lobby.update(1 / 60); Input.keyUp("KeyS"); Input.update(); if (p.cls !== cls0) throw new Error("down still changes the class");
+       const texts = [], ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); Lobby.draw(); ctx.fillText = ft;
+       const c = GameData.classes[p.cls];
+       if (p.cls !== GameData.classOf(p.look) || !texts.includes(c.name) || !texts.includes("Hold: " + GameData.power[p.cls].name) || !texts.some(t => t.startsWith(c.arms + "  -  "))) throw new Error(p.look + " panel: " + texts.join("|"));
+       Input.keyDown("KeyD"); Input.update(); Lobby.update(1 / 60); Input.keyUp("KeyD"); Input.update();
+     }
+     Game.players = []; }`],
+  ["Berserker and Beast: axe chop, Ground Slam, Axe Throw, bites, Fury, healing, Tail Sweep, Savage Pounce, shop, sync", `{
+     const boot = (look, up) => { Game.players = [{ device: "kb1", look, cls: GameData.classOf(look), ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: ["################", "#U.............#", "#..............#", "#..............#", "#..............#", "#..............#", "################"] };
+       Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0; const h = Dungeon.heroes[0]; h.x = 100; h.y = 60; h.aim = { x: 1, y: 0 }; h.stickAim = false; Object.assign(h.up, up || {}); return h; };
+     const dummy = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = e.fullHp = 100; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+     const run = s => { for (let i = 0; i < s * 60; i++) { Input.update(); Dungeon.update(1 / 60); Dungeon.draw(); } };
+     const lost = e => 100 - e.hp, near = (a, b, what) => { if (Math.abs(a - b) > 0.01) throw new Error(what + ": " + a + " expected " + b); };
+     // Berserker: a slower, wider, harder chop with chips; armor.
+     let h = boot("dwarf_m"), a = dummy(125, 60), b = dummy(108, 82); h.attack(Dungeon); Dungeon.resolveHits();
+     near(lost(a), 5, "chop damage"); near(lost(b), 5, "wide arc"); if (!Dungeon.effects.some(f => f.kind === "wood")) throw new Error("no wood chips");
+     if (!(h.cls.cooldown > GameData.classes.warrior.cooldown) || h.cls.resource !== "armor") throw new Error("berserker numbers");
+     // Ground Slam: everything around is hurt, pushed and stunned.
+     h = boot("dwarf_f"); a = dummy(135, 60); b = dummy(70, 60); const x0 = a.x; Power.fire(h, Dungeon); Dungeon.resolveHits();
+     near(lost(a), 8, "slam"); near(lost(b), 8, "slam behind"); if (!(a.x > x0 + 10) || !(a.stun >= 0.5) || !(b.x < 70)) throw new Error("no knockback / stun " + a.x + " " + a.stun);
+     // Axe Throw: each enemy on the line is hit going out and coming back.
+     h = boot("dwarf_m", { style: "focus" }); a = dummy(140, 60); b = dummy(170, 60); Power.fire(h, Dungeon);
+     if (!h.thrown || Power.usable(h) || Dungeon.projectiles[0].sprite !== "weapon_axe") throw new Error("no thrown axe");
+     run(0.2); const net = JSON.parse(JSON.stringify(NetState.snapshot())); if (net.projectiles[0].kind !== "axe" || !net.projectiles[0].sprite || !net.heroes[0].thrown) throw new Error("axe not synced");
+     run(1.5); near(lost(a), 22, "axe out and back"); near(lost(b), 22, "axe out and back 2"); if (h.thrown || Dungeon.projectiles.length) throw new Error("the axe did not come back");
+     // Beast: bites lunge, fill Fury, heal 1 hp every 4 that land; air bites do neither.
+     h = boot("lizard_m"); if (h.res !== 0 || h.cls.weapon) throw new Error("beast starts " + h.res);
+     h.hp = 4; let x = h.x; h.attack(Dungeon); run(0.3); if (!(h.x > x + 4) || h.res !== 0 || h.bites) throw new Error("lunge " + (h.x - x) + " fury " + h.res);
+     h.x = 100; h.aim = { x: 1, y: 0 }; a = dummy(118, 60); const c = dummy(118, 66);
+     for (let i = 0; i < 4; i++) { h.x = 100; h.y = 60; a.x = c.x = 118; a.y = 60; c.y = 66; Dungeon.attacks.length = 0; h.attack(Dungeon); if (!Dungeon.effects.some(f => f.netKind === "chomp")) throw new Error("no chomp"); Dungeon.resolveHits(); run(0.05); }
+     if (h.bites !== 4 || h.hp !== 5 || !(h.res > 3.5)) throw new Error("fed " + h.bites + " hp " + h.hp + " fury " + h.res);
+     const f = h.res; run(1.5); near(h.res, f - 0, "fury drained too early"); run(2); if (!(h.res < f)) throw new Error("fury should drain slowly");
+     // Full Fury: the next charge is instant and spends it; otherwise it takes a second.
+     h = boot("lizard_f"); h.res = h.resMax; h.sinceBite = 0; Input.keyDown("Space"); run(GameData.power.holdDelay + 0.05); if (h.charge !== 1) throw new Error("not instant: " + h.charge); Input.keyUp("Space"); run(0.05);
+     if (!(h.spin > 0) || h.res > 0.01) throw new Error("no sweep, or Fury not spent: " + h.res);
+     h = boot("lizard_m"); Input.keyDown("Space"); run(GameData.power.holdDelay + 0.3); if (!(h.charge > 0 && h.charge < 1)) throw new Error("charge without Fury " + h.charge); Input.keyUp("Space"); run(1);
+     // Tail Sweep hits all round; Savage Pounce leaps to the target.
+     h = boot("lizard_m"); a = dummy(125, 60); b = dummy(75, 60); Dungeon.attacks.length = 0; Power.fire(h, Dungeon); Dungeon.resolveHits(); run(0.5); near(lost(a), 5, "sweep"); near(lost(b), 5, "sweep behind");
+     h = boot("lizard_m", { style: "focus" }); a = dummy(170, 60); Power.fire(h, Dungeon); run(0.14); if (!(h.z > 5)) throw new Error("no leap"); run(0.3);
+     near(lost(a), 16, "pounce bite"); if (!(h.x > 140) || h.z || h.pounce) throw new Error("landed at " + h.x);
+     // A joined device rebuilds the new effects and the thrown axe.
+     h = boot("lizard_m"); Dungeon.effects.push(new Chomp(110, 60, 8, 0), new Spark(110, 60, 8, "wood"), new StuckArrow(120, 60, 8, 0, true));
+     const ax = new Projectile("axe", 120, 52, 1, 0, 1); Object.assign(ax, { sprite: "weapon_axe", owner: h, hits: new Set(), range: 50 }); Dungeon.projectiles.push(ax);
+     const snap = JSON.parse(JSON.stringify(NetState.snapshot())); NetState.clear(); NetState.applyWorld(snap, d => d);
+     if (Dungeon.effects.map(f => f.constructor.name).join() !== "Chomp,Spark,StuckArrow" || Dungeon.projectiles[0].sprite !== "weapon_axe") throw new Error("guest rebuild: " + Dungeon.effects.map(f => f.constructor.name));
+     Dungeon.draw(); NetState.clear();
+     // Shop: Fury gain for the Beast, armor for the Berserker.
+     if (Shop.items(h)[1].label !== "Faster Fury gain") throw new Error(Shop.items(h)[1].label); Shop.buy(h, "resource"); h.res = 0; h.fed(); near(h.res, 1.25, "faster Fury");
+     h = boot("dwarf_m"); if (Shop.items(h)[1].label !== "Armor +1") throw new Error("berserker shop"); Shop.buy(h, "resource"); near(h.resMax, 3, "armor");
+     for (const look of ["dwarf_m", "lizard_m"]) { h = boot(look); Upgrade.open(Dungeon); Upgrade.draw(Dungeon); Dungeon.upgrade = null; Controls.drawPower(10, 200); }
+     }`],
   ["upgraded power attacks: damage and cost, Crushing Blow, Arrow Volley, Piercing Shot, bigger Storm, Thunderbolt, walls", `{
      const MAP = ["########################"]; for (let r = 0; r < 14; r++) MAP.push("#" + ".".repeat(22) + "#"); MAP.push("########################"); MAP[13] = "#.U" + ".".repeat(20) + "#";
      const hero = (cls, up) => { Game.players = [{ device: "kb1", look: "elf_m", cls, ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: MAP }; Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];

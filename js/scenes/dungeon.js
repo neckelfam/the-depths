@@ -547,13 +547,25 @@ const Dungeon = {
         const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
         if ((inCircle || touching) && this.reaches(a, bx, by, e)) {
           this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic", a.noKnock);
-          if (a.melee) { Sound.play("hit", e); this.impact(e, a); }
+          if (a.melee) { Sound.play(a.sound || "hit", e); this.impact(e, a); }
+          if (a.stun && !e.boss && !(e.dying > 0)) e.stun = Math.max(e.stun || 0, a.stun);
+          if (a.push && !e.boss && !e.rooted) this.shove(e, a.ox, a.oy, a.push);
+          if (a.feed) { a.feed.fed(); a.feed = null; }        // Beast: one bite feeds once, however many it hits
           Sound.play(this.hurtSound(e), e);
         }
         if (e.dying > 0) break;
       }
       for (const p of this.projectiles) {
         if (p.dead || e.dying > 0) continue;
+        if (p.kind === "axe") {       // thrown axe: each enemy once on the way out and once on the way back
+          if (p.hits.has(e) || Math.hypot(bx - p.x, by - p.y) >= 14 + big || !this.reaches({ x: p.x, y: p.y }, bx, by, e)) continue;
+          p.hits.add(e);
+          const l = Math.hypot(p.vx, p.vy) || 1;
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "melee");
+          this.impact(e, { ox: p.x, spark: "wood" });
+          Sound.play("chopHit", e); Sound.play(this.hurtSound(e), e);
+          continue;
+        }
         if (p.kind === "fire") {      // Fire Arrow: goes through up to 3 enemies, burns each one (walls still block it)
           if (p.hits.has(e) || Math.hypot(bx - p.x, by - p.y) >= 12 + big || !this.reaches({ x: p.x, y: p.y }, bx, by, e)) continue;
           p.hits.add(e);
@@ -573,6 +585,14 @@ const Dungeon = {
           if (p.kind === "arrow") this.stick(p, e, false);
         }
       }
+    }
+  },
+  // Knock an enemy back from (fx, fy), a little at a time so walls stop it.
+  shove(e, fx, fy, dist) {
+    const dx = e.x - fx, dy = e.y - 8 - fy, l = Math.hypot(dx, dy) || 1;
+    for (let i = 0; i < dist; i += 4) {
+      if (!Room.boxBlocked(e.x + dx / l * 4, e.y, 10, 6)) e.x += dx / l * 4;
+      if (!Room.boxBlocked(e.x, e.y + dy / l * 4, 10, 6)) e.y += dy / l * 4;
     }
   },
   // A blow lands: sparks on the side it came from, and the enemy flashes white for a moment.
@@ -906,6 +926,12 @@ const Dungeon = {
       if (o.kind !== "brazier" && this.attacks.some(a => !a.heroesOnly && Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6 && this.reaches(a, o.cx, o.cy, o))) this.hitBlocker(o);
     }
     for (const p of this.projectiles) {
+      if (p.kind === "axe") {       // breaks what it bounced off
+        const hit = p.hitAt && Room.blockerAt(p.hitAt.x, p.hitAt.y);
+        if (hit) this.hitBlocker(hit);
+        p.hitAt = null;
+        continue;
+      }
       if (!p.dead) continue;
       if (p.kind === "arrow" || p.kind === "fire") this.stickWall(p, p.kind === "fire");
       const o = Room.blockerAt(p.x, p.y);
@@ -1084,6 +1110,7 @@ const Dungeon = {
     }
     for (const p of this.projectiles) {
       if (p.kind === "fire") { Lighting.add(p.x, p.y, 70 * flick(p.t * 9), true, 1); Lighting.reveal(p.x, p.y, 46); continue; }
+      if (p.kind === "axe") { Lighting.add(p.x, p.y, 36, false, 0.7); Lighting.reveal(p.x, p.y, 30); continue; }
       if (p.kind !== "bolt") continue;
       Lighting.add(p.x, p.y, 60 * flick(p.x), true);
       Lighting.reveal(p.x, p.y, 40);
@@ -1130,7 +1157,7 @@ const Dungeon = {
 
   // Player panels in the four corners; level in the top middle.
   drawHud() {
-    const RES_COLORS = { armor: "#a9bccf", mana: "#4ea8ff", ammo: "#ffd23f" };
+    const RES_COLORS = { armor: "#a9bccf", mana: "#4ea8ff", ammo: "#ffd23f", fury: "#ff7a2e" };
     this.heroes.forEach(h => {
       const i = h.slot, right = i % 2 === 1, bottom = i >= 2;
       const hearts = Math.ceil(h.maxHp / 2), panelW = 14 + hearts * 10;
@@ -1147,6 +1174,7 @@ const Dungeon = {
       ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(x + 13, by, bw, 4);
       ctx.fillStyle = RES_COLORS[h.cls.resource] || "#fff";
       ctx.fillRect(x + 13, by, Math.round(bw * Math.max(0, Math.min(1, h.resFrac()))), 4);
+      if (h.cls.resource === "fury" && h.res >= h.resMax && Math.floor(this.time * 8) % 2) { ctx.fillStyle = "#fff3b0"; ctx.fillRect(x + 13, by, bw, 4); }     // full Fury flashes
       if (h.cls.resource === "ammo" && h.reloading <= 0) text(Math.ceil(h.res) + "", x + 15 + bw, by + 4, "#ffd23f", 6, "left");
       if (Power.level(h)) text(Power.name(h) + " Lv" + Power.level(h), right ? W - 6 : x, bottom ? y - 3 : by + 21, col, 6, right ? "right" : "left");
       // Bottom row: gold, then the ability with its power attack icon (grey while that can't be used).
