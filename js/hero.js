@@ -335,6 +335,10 @@ class Hero {
       for (const [cx, cy] of [[-4, -6], [3, -14], [-2, -20], [5, -4]]) if (Math.floor(this.t * 6 + cx) % 3) ctx.fillRect(this.x + cx, this.y + cy, 1, 1);
     }
     if (!behind) weapon();
+    if (!spinning && this.swing > 0 && kind === "melee") {       // the slash trail, following the blade
+      const k = 1 - this.swing / 0.2, head = ang + (-1.2 + k * 2.4) * this.face;
+      drawSlash(ctx, hx, hy, head - Math.min(k * 2.4, 2) * this.face, head, 13, col);
+    }
     if (this.webbed > 0) {   // sticky strands across the body and feet
       ctx.strokeStyle = "rgba(225,232,245,0.85)"; ctx.lineWidth = 1; ctx.beginPath();
       for (const [x1, y1, x2, y2] of [[-7, -2, 6, -11], [-6, -10, 7, -3], [-8, 0, 0, -6], [8, 0, 1, -7], [-5, -15, 5, -14]]) { ctx.moveTo(this.x + x1, this.y + y1); ctx.lineTo(this.x + x2, this.y + y2); }
@@ -358,7 +362,7 @@ class Projectile {
   update(dt) {
     this.t += dt;
     this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt;
-    if (this.life <= 0 || Room.solidAt(this.x, this.y)) this.dead = true;
+    if (this.life <= 0 || Room.solidAt(this.x, this.y)) { this.dead = true; this.walled = this.life > 0; }
   }
 
   draw(ctx) {
@@ -392,7 +396,7 @@ class HostileShot {
 
   update(dt) {
     this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt; this.t += dt;
-    if (this.life <= 0 || Room.solidAt(this.x, this.y)) this.dead = true;
+    if (this.life <= 0 || Room.solidAt(this.x, this.y)) { this.dead = true; this.walled = this.life > 0; }
     if (this.kind === "ice") {    // frosty trail: flakes left behind that drift and fade
       this.trail = this.trail || [];
       this.trail.push({ x: this.x + (Math.random() - 0.5) * 4, y: this.y + (Math.random() - 0.5) * 4, a: 1 });

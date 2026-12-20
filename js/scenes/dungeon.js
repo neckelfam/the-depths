@@ -547,7 +547,7 @@ const Dungeon = {
         const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
         if ((inCircle || touching) && this.reaches(a, bx, by, e)) {
           this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic", a.noKnock);
-          if (a.melee) Sound.play("hit", e);
+          if (a.melee) { Sound.play("hit", e); this.impact(e, a); }
           Sound.play(this.hurtSound(e), e);
         }
         if (e.dying > 0) break;
@@ -562,6 +562,7 @@ const Dungeon = {
           this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "arrow");
           Sound.play(this.hurtSound(e), e);
           if (!(e.dying > 0)) Power.ignite(e);
+          this.stick(p, e, true);
           continue;
         }
         if (Math.hypot(bx - p.x, by - p.y) < 12 + big) {
@@ -569,9 +570,31 @@ const Dungeon = {
           const l = Math.hypot(p.vx, p.vy) || 1;
           this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, p.kind === "arrow" ? "arrow" : "magic");
           Sound.play(this.hurtSound(e), e);
+          if (p.kind === "arrow") this.stick(p, e, false);
         }
       }
     }
+  },
+  // A blow lands: sparks on the side it came from, and the enemy flashes white for a moment.
+  impact(e, a) {
+    const h = (e.boss ? 18 : 8) * (e.scale || 1), dx = Math.max(-5, Math.min(5, a.ox - e.x));
+    this.effects.push(new Spark(e.x + dx, e.y + 1, h, a.spark));
+    e.hitT = 0.08;
+  },
+  // Leave an arrow in the enemy it hit (up to 3 each; the oldest goes).
+  stick(p, e, fire) {
+    const sc = e.scale || 1, ox = Math.max(-4 * sc, Math.min(4 * sc, p.x - e.x)), oh = Math.max(5, Math.min((e.boss ? 26 : 13) * sc, e.y - p.y));
+    const arrow = new StuckArrow(e.x + ox, e.y + 0.5, oh, Math.atan2(p.vy, p.vx), fire).follow(e, ox, oh);
+    e.arrows = (e.arrows || []).filter(a => !a.removed);
+    e.arrows.push(arrow);
+    if (e.arrows.length > 3) e.arrows.shift().removed = true;
+    this.effects.push(arrow);
+  },
+  // An arrow that flew into a wall stays there briefly (not in crates and barrels, which react instead).
+  stickWall(p, fire) {
+    if (!p.walled || Room.blockerAt(p.x, p.y)) return;
+    const s = this.blastSpot(p);
+    this.effects.push(new StuckArrow(s.x, s.y, 0, Math.atan2(p.vy, p.vx), fire, fire ? 2.5 : 1.5));
   },
   hurtSound(e) { return GameData.enemies[e.type] && GameData.enemies[e.type].ai === "slime" ? "slimeSquish" : e.dying > 0 ? "enemyDie" : "enemyHurt"; },
 
@@ -693,9 +716,11 @@ const Dungeon = {
           const l = Math.hypot(p.vx, p.vy) || 1;
           this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "arrow");
           Sound.play(this.hurtSound(e), e);
+          if (p.kind === "trapArrow") this.stick(p, e, false);
         }
       }
       if (!p.dead) continue;
+      if (p.kind === "trapArrow") this.stickWall(p, false);
       if (p.kind === "trapArrow") Sound.play("thunk", p);
       else if (p.kind === "web") Fx.ring(this, p.x, p.y + 4, 8, "#cfd6e4");
       else if (p.kind === "ice") { Fx.ring(this, p.x, p.y + 4, 12, "#bfe6ff"); Sound.play("iceBreak", p); }
@@ -863,6 +888,7 @@ const Dungeon = {
       if (e.fall) continue;                       // dropping through a trap door
       if (e.dizzy > 0) { e.dizzy = Math.max(0, e.dizzy - dt); e.stun = Math.max(e.stun || 0, e.dizzy); }
       e.update(dt, this);
+      e.hitT = Math.max(0, (e.hitT || 0) - dt);
       if (e.floats) {                             // drifting through walls: stay on the map
         e.x = Math.max(8, Math.min(Room.width() * 16 - 8, e.x));
         e.y = Math.max(20, Math.min(Room.height() * 16 - 4, e.y));
@@ -881,6 +907,7 @@ const Dungeon = {
     }
     for (const p of this.projectiles) {
       if (!p.dead) continue;
+      if (p.kind === "arrow" || p.kind === "fire") this.stickWall(p, p.kind === "fire");
       const o = Room.blockerAt(p.x, p.y);
       if (o) this.hitBlocker(o);
     }
@@ -988,6 +1015,8 @@ const Dungeon = {
     const lit = ents.some(e => e.lightOnly) ? this.lightCircles() : null;
     for (const e of ents) {
       if (e.lightOnly) { this.drawInLight(e, lit); continue; }
+      const white = e.hitT > 0 && !lowDetail();      // just hit: drawn as a white shape
+      if (white) ctx.filter = "brightness(0) invert(1)";
       if (e.fall && !(e instanceof Hero)) {        // enemy dropping into a trap door: shrink
         const s = Math.max(0.05, 1 - e.fall.t / GameData.traps.enemyFallTime);
         ctx.save(); ctx.translate(e.x, e.y); ctx.scale(s, s); ctx.translate(-e.x, -e.y); e.draw(ctx); ctx.restore();
@@ -995,6 +1024,7 @@ const Dungeon = {
         Launch.drawShadow(ctx, e);
         ctx.save(); ctx.translate(0, -Math.round(e.z)); e.draw(ctx); ctx.restore();
       } else e.draw(ctx);
+      if (white) ctx.filter = "none";
       if (e.burn > 0 && !(e.dying > 0)) Power.drawFlames(ctx, e, this.time);
       if (e.dizzy > 0 && !e.dead && !(e.dying > 0)) Launch.drawDizzy(ctx, e, this.time, e.boss ? 40 : e instanceof Hero ? 27 : 21);
     }
@@ -1064,6 +1094,7 @@ const Dungeon = {
       Lighting.add(f.x, f.y - 6, 40 + 70 * k, "cold", 0.5 + 0.5 * k, f.x, f.y - 3);
       Lighting.reveal(f.x, f.y - 6, 30 + 40 * k, f.x, f.y - 3);
     }
+    if (!lowDetail()) for (const f of this.effects) if (f.netKind === "stuck" && f.fire) Lighting.add(f.x, f.y - f.h, 16, true, 0.6, f.x, f.y - 3);
     for (const e of this.enemies) if (e.burn > 0 && !(e.dying > 0)) { Lighting.add(e.x, e.y - 8, 34 * flick(e.x), true, 0.8, e.x, e.y - 3); Lighting.reveal(e.x, e.y - 8, 24, e.x, e.y - 3); }
     for (const h of this.heroes) if (h.burn > 0 && !h.dead) { Lighting.add(h.x, h.y - 8, 34 * flick(h.x), true, 0.8, h.x, h.y - 3); }
     for (const l of Traps.lights()) { Lighting.add(l.x, l.y, l.r * flick(l.x + l.y), true); Lighting.reveal(l.x, l.y, 30); }

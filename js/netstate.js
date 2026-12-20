@@ -9,7 +9,7 @@ const NetState = (() => {
   const HERO = ["x", "y", "z", "face", "aim", "moving", "t", "swing", "use", "inv", "blink", "dead", "fall", "frozen", "dizzy",
     "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn", "webbed", "up"];
   const ENEMY = ["x", "y", "z", "t", "face", "moving", "flash", "dying", "slowTime", "scale", "hp", "maxHp", "boss", "bossName", "sight",
-    "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn", "untouchable", "stateT", "hatching"];
+    "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn", "untouchable", "stateT", "hatching", "hitT"];
   const SHOT = ["kind", "x", "y", "vx", "vy", "t", "big"];
   const BOMB = ["x", "y", "h", "t", "dur", "tx", "ty", "landed", "blinkT", "spin"];
   const PICKUP = ["kind", "x", "y", "t", "pop"];
@@ -65,7 +65,7 @@ const NetState = (() => {
     s.bombs = d.bombs.map(b => pack(b, BOMB));
     s.pickups = d.pickups.map(p => pack(p, PICKUP));
     s.explosions = d.explosions.map(x => pack(x, ["x", "y", "r", "t"], { color: x.opts.color }));
-    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur", "big"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
+    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur", "big", "h", "angle", "fire", "kind", "lightOnly"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
     s.traps = Traps.list().filter(t => t.kind !== "belt").map(t => t.kind === "door" || t.hazard ? [round(t.t)] : t.kind === "vplate" ? [t.down ? 1 : 0] : [round(t.cd), round(t.warn), t.warn > 0 ? t.shot : 0]);
     s.doors = Room.doorStates();
     return s;
@@ -120,7 +120,8 @@ const NetState = (() => {
     d.bombs = sync(s.bombs, b => new Bomb(b.x, b.y, b.tx, b.ty), seen);
     d.pickups = sync(s.pickups, p => new Pickup(p.kind, p.x, p.y, 0), seen);
     d.explosions = sync(s.explosions, x => new Explosion(x.x, x.y, 0, { r: x.r, color: x.color, silent: true }), seen);
-    d.effects = sync(s.effects, f => f.fx === "bolt" ? new Bolt(f.x, f.y, f.seed) : f.dust ? new Dust(f.x, f.y, 1) : new Ring(f.x, f.y, f.r, f.color), seen);
+    d.effects = sync(s.effects, f => f.fx === "bolt" ? new Bolt(f.x, f.y, f.seed) : f.fx === "spark" ? new Spark(f.x, f.y, f.h, f.kind, f.seed) :
+      f.fx === "stuck" ? new StuckArrow(f.x, f.y, f.h, f.angle, f.fire, f.dur) : f.dust ? new Dust(f.x, f.y, 1) : new Ring(f.x, f.y, f.r, f.color), seen);
     objects = seen;
 
     if (s.blockers) {

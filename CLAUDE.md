@@ -54,6 +54,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/void.js | engine | Starry void background behind the level (pre-rendered parallax layers) |
 | js/effects.js | engine | Explosion, Ring effect, `Bolt` (lightning), `Fx.ring`, `Launch` (barrel throws, dizzy stars) |
 | js/bomb.js | engine | `Bomb`: arc over walls, landing shadow, 1 s blinking fizz, barrel-style explosion (updated by `Dungeon.updateBombs`) |
+| js/combatfx.js | engine | `drawSlash` (swing trail), `Spark` (hit sparks), `StuckArrow` (in enemies and walls; `Dungeon.stick/stickWall`); enemy `hitT` = white hit flash (not in low detail) |
 | js/pickups.js | engine | Gold, gold bags, health potions |
 | js/traps.js | engine | Floor features: trap doors (R), arrow plates (Y), conveyors (> < ^ v) |
 | js/hazards.js | engine | Timed traps kept in the Traps list: swinging axe (A), swinging log (L), flamethrower (H; heroes burn via `Hero.ignite`). State is just the clock `t`; tinted floor |

@@ -1446,6 +1446,30 @@ const steps = [
        if (!s.upgrade || s.heroes[0].up.style !== "focus" || s.heroes[0].up.dmg !== 2) throw new Error("upgrade not in the snapshot"); Dungeon.upgrade = null;
      } finally { Input.get = get; }
    }`],
+  ["attack effects: slash trail, sparks and white flash on a sword hit; arrows stick (max 3), follow, drop on death, stick in walls; low detail; synced", `{
+     const boot = (look, cls) => { Game.players = [{ device: "kb1", look, cls, ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: ["############", "#U.........#", "#..........#", "#..........#", "############"] };
+       Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0; const h = Dungeon.heroes[0]; h.x = 56; h.y = 44; h.aim = { x: 1, y: 0 }; return h; };
+     const dummy = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = e.fullHp = 100; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+     const run = n => { for (let i = 0; i < n; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } };
+     const kind = k => Dungeon.effects.filter(f => f.netKind === k);
+     let h = boot("knight_m", "warrior"); let e = dummy(76, 44); let arcs = 0; const arc = ctx.arc; h.attack(Dungeon); h.swing = 0.08; ctx.arc = () => { arcs++; }; h.draw(ctx); ctx.arc = arc;
+     if (!(arcs >= 18)) throw new Error("no slash trail: " + arcs);
+     Dungeon.resolveHits(); if (kind("spark").length !== 1 || !(e.hitT > 0)) throw new Error("no spark / flash");
+     const low = Perf.mode; let full = 0, few = 0; const fr = ctx.fillRect;
+     ctx.fillRect = () => { full++; }; Perf.mode = "high"; kind("spark")[0].draw(ctx); ctx.fillRect = () => { few++; }; Perf.mode = "low"; kind("spark")[0].draw(ctx); ctx.fillRect = fr; Perf.mode = low;
+     if (!(few < full)) throw new Error("low detail should draw fewer particles " + few + "/" + full);
+     run(20); if (e.hitT > 0 || kind("spark").length) throw new Error("the flash and sparks should be gone");
+     h = boot("elf_m", "ranger"); e = dummy(110, 44);
+     const shoot = () => { Dungeon.projectiles.push(new Projectile("arrow", h.x + 8, h.y - 8, 1, 0, 1)); run(20); };
+     shoot(); shoot(); shoot(); shoot(); if (kind("stuck").length !== 3) throw new Error("expected 3 stuck arrows, got " + kind("stuck").length);
+     const a = kind("stuck")[0], x0 = a.x; e.x += 30; run(1); if (Math.abs(a.x - x0 - 30) > 0.01) throw new Error("the arrow did not move with the enemy");
+     const net = JSON.parse(JSON.stringify(NetState.snapshot())).effects.find(f => f.fx === "stuck");
+     if (!net || net.angle !== 0 || !(net.h > 0)) throw new Error("stuck arrow not in the snapshot " + JSON.stringify(net));
+     e.dying = 0.4; run(30); if (a.h !== 0 || a.host) throw new Error("the arrow did not drop: h " + a.h);
+     run(240); if (kind("stuck").length) throw new Error("stuck arrows should be gone after 4 s");
+     Dungeon.enemies = []; shoot(); run(30); const w = kind("stuck")[0]; if (!w || w.host || !(w.x > 160)) throw new Error("no arrow in the wall");
+     run(100); if (kind("stuck").length) throw new Error("wall arrows should be brief");
+     const f = new Projectile("fire", h.x + 8, h.y - 8, 1, 0, 1); Dungeon.projectiles.push(f); dummy(110, 44); run(20); if (!kind("stuck").some(s => s.fire)) throw new Error("no smoldering arrow"); }`],
   ["upgraded power attacks: damage and cost, Crushing Blow, Arrow Volley, Piercing Shot, bigger Storm, Thunderbolt, walls", `{
      const MAP = ["########################"]; for (let r = 0; r < 14; r++) MAP.push("#" + ".".repeat(22) + "#"); MAP.push("########################"); MAP[13] = "#.U" + ".".repeat(20) + "#";
      const hero = (cls, up) => { Game.players = [{ device: "kb1", look: "elf_m", cls, ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: MAP }; Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
