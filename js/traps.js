@@ -3,6 +3,9 @@
 //   Y  arrow plate (yellow) - click, short warning, then an arrow flies across
 //      the plate's row or column (the longer clear run) from the far wall
 //   > < ^ v  conveyor (rolling logs) - pushes heroes, enemies and pickups that way
+//   %  tornado tile (grey-blue)  - sends a twister across the map that throws what it touches (tornado.js)
+//   P  blue pressure plate - opens the level's vault door (V) for a while. With two plates on a
+//      level, two different heroes must stand on both at once (a lone hero needs only one).
 // Traps.load() scans the Room after it loads; Traps.update(dt, world) runs them;
 // Traps.draw(ctx) draws them over the floor.
 const Traps = (() => {
@@ -12,6 +15,7 @@ const Traps = (() => {
 
   function load() {
     list = []; belts = new Map();
+    findVault();
     for (let r = 0; r < Room.height(); r++) {
       for (let c = 0; c < Room.width(); c++) {
         const ch = Room.tileAt(c, r);
@@ -21,6 +25,10 @@ const Traps = (() => {
           list.push(b); belts.set(c + "," + r, b);
         }
         if (ch === "Y") list.push({ kind: "plate", c, r, x: c * T + 8, y: r * T + 8, cd: 0, warn: 0, shot: null });
+        if (ch === "%") list.push(Tornado.make(c, r));
+        if (ch === "P") list.push({ kind: "vplate", c, r, x: c * T + 8, y: r * T + 8, down: false });
+        const hazard = Hazards.make(ch, c, r);                              // timed traps (hazards.js)
+        if (hazard) list.push(hazard);
       }
     }
   }
@@ -28,7 +36,7 @@ const Traps = (() => {
   // Tile under an entity's feet.
   const tileOf = ent => [Math.floor(ent.x / T), Math.floor((ent.y - 3) / T)];
   const on = (ent, d) => { const [c, r] = tileOf(ent); return c === d.c && r === d.r; };
-  const grounded = ent => !ent.air && !(ent.z > 0) && !ent.fall && !ent.floats;
+  const grounded = ent => !ent.air && !(ent.z > 0) && !ent.fall && !ent.floats && !ent.rooted;     // rooted: worms and egg sacs
 
   // Trap door timeline (seconds since it was triggered): swings open, stays open,
   // swings shut, then resets (t = -1).
@@ -92,7 +100,7 @@ const Traps = (() => {
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4, x = m.x + Math.cos(a) * dist, y = m.y + Math.sin(a) * dist;
         const [c, r] = tileOf({ x, y });
-        if (Room.boxBlocked(x, y, 10, 6) || "RY".includes(Room.tileAt(c, r))) continue;
+        if (Room.boxBlocked(x, y, 10, 6) || "RYALHP%".includes(Room.tileAt(c, r))) continue;
         if (world.lineOfSight && !world.lineOfSight(m.x, m.y - 3, x, y - 3)) continue;
         return { x, y };
       }
@@ -104,7 +112,6 @@ const Traps = (() => {
   // moved separately and stops at walls, so walking with a belt is faster,
   // against it slower, and across it drifts you sideways.
   function updateBelts(dt, world) {
-    time += dt;
     if (!belts.size) return;
     const sp = GameData.belts.speed * dt;
     let heroOn = null;
@@ -126,10 +133,69 @@ const Traps = (() => {
     if (heroOn && rumbleT <= 0) { Sound.play("belt", heroOn); rumbleT = 0.3; }
   }
 
+  // ---- The team vault ----
+  let held = false, vaultLeft = 0, tickT = 0, inside = new Set();     // inside: the vault's floor tiles "c,r"
+  // The vault is the smaller side of its door.
+  function findVault() {
+    const d = Room.vaultDoor();
+    inside = new Set(); held = false; vaultLeft = 0;
+    if (!d) return;
+    const door = new Set(d.cells.map(([c, r]) => c + "," + r));
+    const flood = (sc, sr) => {
+      const seen = new Set(), q = [];
+      const visit = (c, r) => { const ch = Room.tileAt(c, r), k = c + "," + r; if (ch !== undefined && ch !== "#" && !door.has(k) && !seen.has(k)) { seen.add(k); q.push([c, r]); } };
+      visit(sc, sr);
+      for (let i = 0; i < q.length && q.length < 200; i++) { const [c, r] = q[i]; visit(c + 1, r); visit(c - 1, r); visit(c, r + 1); visit(c, r - 1); }
+      return seen;
+    };
+    const sides = (d.side ? [[d.c - 1, d.r], [d.c + 1, d.r]] : [[d.c, d.r - 1], [d.c, d.r + 1]]).map(([c, r]) => flood(c, r)).filter(s => s.size);
+    if (sides.length) inside = sides.reduce((a, b) => b.size < a.size ? b : a);
+  }
+  // Are the plates pressed the way they must be?
+  function platesHeld(plates, world) {
+    const alive = world.heroes.filter(h => !h.dead);
+    const on1 = plates.map(p => alive.filter(h => grounded(h) && on(h, p)));
+    for (const [i, p] of plates.entries()) p.down = on1[i].length > 0;
+    if (plates.length < 2 || alive.length < 2) return plates.some(p => p.down);
+    return on1.some((a, i) => on1.some((b, j) => i < j && a.some(h => b.some(o => o !== h))));
+  }
+  function updateVault(dt, world) {
+    const plates = list.filter(p => p.kind === "vplate"), d = Room.vaultDoor();
+    if (!plates.length || !d) return;
+    const V = GameData.vault, was = held;
+    held = platesHeld(plates, world);
+    if (held && !was) {
+      vaultLeft = V.open; tickT = 1;
+      Sound.play("plate", plates.find(p => p.down));
+      if (!d.open) { d.open = true; Sound.play("vaultOpen", d); if (world.lookAt) world.lookAt(d.x, d.y); }
+    }
+    if (!d.open) return;
+    vaultLeft -= dt; tickT -= dt;
+    if (vaultLeft > 0) {
+      if (tickT <= 0) { Sound.play("vaultTick", d); tickT = vaultLeft < 4 ? 0.5 : 1; }
+      return;
+    }
+    // Time is up, but never shut anyone in the vault or inside the doorway.
+    if (world.heroes.some(h => !h.dead && inside.has(tileOf(h).join(",")))) return;
+    d.open = false;
+    const stuck = e => Room.boxBlocked(e.x, e.y, 10, 6);
+    if (world.heroes.some(h => !h.dead && stuck(h)) || world.enemies.some(e => !e.removed && !e.floats && stuck(e))) { d.open = true; return; }
+    Sound.play("vaultClose", d);
+  }
+
   function update(dt, world) {
     const G = GameData.traps;
+    time += dt;
+    updateVault(dt, world);
     updateBelts(dt, world);
     for (const p of list) if (p.kind === "plate") updatePlate(p, dt, world);
+    for (const h of list) if (h.hazard) Hazards.update(h, dt, world);
+    for (const p of list) {
+      if (p.kind !== "tornado") continue;
+      const stepped = p.cd <= dt && (world.heroes.some(h => !h.dead && grounded(h) && on(h, p)) ||
+                      world.enemies.some(e => !e.removed && !(e.dying > 0) && grounded(e) && on(e, p)));
+      Tornado.update(p, dt, world, stepped);
+    }
     for (const d of list) {
       if (d.kind !== "door") continue;
       if (d.t >= 0) {
@@ -161,7 +227,7 @@ const Traps = (() => {
       h.fall.t += dt;
       if (h.fall.t < G.fallTime) continue;
       h.fall = null;
-      h.hp = Math.max(1, h.hp - Math.ceil(h.hp / 2));
+      if (!(h.frozen > 0)) h.hp = Math.max(1, h.hp - Math.ceil(h.hp / 2));
       Sound.play("heroHurt", h);
       if (typeof Input !== "undefined") Input.rumble(h.p.device, 0.7, 200);
       const s = respawnSpot(h, world);
@@ -232,16 +298,32 @@ const Traps = (() => {
     }
   }
 
+  // Blue pressure plate: sinks and lights up while someone stands on it.
+  function drawVaultPlate(ctx, p) {
+    const x = p.c * T, y = p.r * T;
+    ctx.fillStyle = "#0c1838"; ctx.fillRect(x + 1, y + 1, 14, 14);
+    ctx.fillStyle = p.down ? "#8fc4ff" : "#2f6fe0"; ctx.fillRect(x + 3, y + (p.down ? 4 : 3), 10, p.down ? 9 : 10);
+    if (!p.down) { ctx.fillStyle = "#8fc4ff"; ctx.fillRect(x + 3, y + 3, 10, 1); ctx.fillStyle = "#1c3f8a"; ctx.fillRect(x + 3, y + 12, 10, 1); }
+    ctx.fillStyle = p.down ? "#ffffff" : "#cfe4ff"; ctx.fillRect(x + 7, y + 7, 2, 2);
+  }
+
   function draw(ctx) {
     for (const d of list) {
       if (d.kind === "door") drawDoor(ctx, d);
       else if (d.kind === "belt") drawBelt(ctx, d);
+      else if (d.hazard) Hazards.drawFloor(ctx, d);
+      else if (d.kind === "vplate") drawVaultPlate(ctx, d);
+      else if (d.kind === "tornado") Tornado.drawFloor(ctx, d, time);
       else drawPlate(ctx, d);
     }
   }
 
   // Belt animation only (a joined network device doesn't run the traps itself).
-  const tick = dt => { time += dt; };
+  const tick = dt => { time += dt; for (const h of list) { if (h.hazard) Hazards.tick(h, dt); if (h.twisters) for (const w of h.twisters) Tornado.tick(w, dt); } };
+  const lights = () => list.filter(h => h.hazard).flatMap(Hazards.lights);
+  // Moving parts of the timed traps, to draw among the heroes and enemies.
+  const sprites = () => list.filter(h => h.hazard).map(Hazards.sprite)
+    .concat(list.flatMap(p => p.twisters || []).map(w => ({ x: w.x, y: w.y, draw: ctx => Tornado.draw(ctx, w) })));
 
-  return { load, update, draw, tick, list: () => list, tileOf };
+  return { load, update, draw, tick, sprites, lights, list: () => list, tileOf };
 })();

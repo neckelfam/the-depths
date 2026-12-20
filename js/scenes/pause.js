@@ -26,7 +26,7 @@ const Pause = {
     if (!this.active) {
       const auto = this.auto; this.auto = false;
       // (In the shop a missing controller never holds up the party, so it doesn't pause there.)
-      if (!d.shop && this.missing().length) this.open("disconnect");
+      if (!d.shop && !d.upgrade && this.missing().length) this.open("disconnect");
       else if (auto || devs.some(dev => { const i = Input.get(dev); return i && i.pausePressed; })) this.open(null);
       else return false;
       return true;

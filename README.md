@@ -4,8 +4,25 @@ A game me and the family made for fun. Plenty still to fix and add.
 
 A 4-player local co-op dungeon crawler that runs in the browser. Fight down
 through 100 levels of randomly generated dungeons, with hand-made boss levels
-along the way. Pick a look and a class (Warrior, Ranger or Mage). Each character
-race has its own ability. Spend your gold in the shop between levels.
+along the way. Pick a hero: the race decides the class, the weapon and the ability
+(male and female alike). Spend your gold in the shop between levels.
+
+| Hero | Class | Weapon and normal attack | Resource | Ability |
+|---|---|---|---|---|
+| Knight | Warrior | Sword | Armor | Rally |
+| Elf | Ranger | Bow | Arrows | Haste |
+| Wizard | Mage | Staff, fireballs | Mana | Healing Circle |
+| Dwarf | Berserker | Axe: slower and heavier than the sword, wide chop | Armor | Stone Skin |
+| Lizard | Beast | No weapon: fast, short bites with a little lunge; 4 bites that land heal half a heart, and enemy bites can't hurt it mid-bite | Fury | Chill Roar |
+
+**Fury** fills with each bite that lands and drains slowly once you stop. At full Fury the next power attack charges
+instantly (and uses it up). In the shop the Beast buys faster Fury gain, the Berserker buys armor, and the Mage can also
+buy **Faster casting** (ability and power-attack cooldowns 15% shorter each time, up to 45%).
+
+A hero frozen by an ice bolt can't move or attack, but nothing can hurt them until the ice breaks.
+
+Sword and axe swings leave a slash trail, hits spark and flash, and arrows stay stuck in enemies (they drop when the
+enemy dies) and in walls.
 
 It's plain JavaScript with no build step, framework or dependencies.
 
@@ -41,7 +58,7 @@ These are the **default** bindings. Every one of them can be changed on the **Co
 | Aim | (movement direction) | (movement direction) | Right stick |
 | Attack / join / confirm | Space | Enter | A or RT |
 | Ability / back | Q | Right Shift | B or RB |
-| Reload (Ranger arrows) | E | \ (backslash) | X |
+| Reload (Elf arrows) | E | \ (backslash) | X |
 | Pause | Esc or P | Esc or P | Menu (Start) |
 | Mute | M | M | — |
 | Open Controls (lobby) | C | C | Select |
@@ -49,16 +66,35 @@ These are the **default** bindings. Every one of them can be changed on the **Co
 **Attack:** press it for a normal attack. **Hold** it (past a quarter of a second) to charge a
 **power attack**: a bar in your player color fills above your hero in 1 second, then glows and pulses.
 Let go when it is full to fire; let go early and nothing happens. There is no hold-to-repeat any more: tap to keep attacking.
-While charging you move at half speed, and being hit, frozen, stunned or swallowed cancels the charge
+While charging you move at half speed, and being frozen, stunned, swallowed or dropped through a trap door cancels the charge (ordinary hits don't)
+
+## New monsters
+Watch the floor: a little dirt mound is a worm. Spiders dash and spit webs that slow you, and their egg sacs hatch
+if you get close. From level 7 a phantom stalks every level. It drifts through walls, nothing can kill it and its
+touch is death, so listen for the heartbeat and keep moving.
+
+## Weapon upgrades
+After every 5th level each player upgrades their power attack: pick more damage or a cheaper attack, and an area
+or a focused style (Whirlwind or Crushing Blow, Arrow Volley or Piercing Shot, Lightning Storm or Thunderbolt,
+Ground Slam or Axe Throw, Frenzy or Crushing Jaws). Your weapon gets better looking each time (the Beast has none).
+
+## Traps and secrets
+Trapped floor is tinted a little, so look before you step. Swinging axes cost a heart, swinging logs send you
+flying, and flamethrowers puff smoke before they set you alight. From level 5, step on a grey-blue swirl and a
+tornado sets off across the whole map, throwing everyone it touches (no damage; bosses and the phantom shrug it off). Light and sight stop at walls and closed doors,
+and a door that shakes has something behind it. Some levels hide a locked vault: stand on the blue plate to open
+it (two plates need two heroes), then get to the chest before the ticking stops.
 (let go of the button to start again). After a power attack you can't charge again for 2 seconds.
 
 | Class | Power attack | Cost | What it does |
 |---|---|---|---|
-| Ranger | **Fire Arrow** | 1 arrow | A burning arrow that goes through up to 3 enemies for double damage and sets each on fire (1 damage a second for 3 seconds). Lights up the dark, sets off barrels and powder goblin bombs, breaks crates. |
-| Mage | **Lightning Storm** | 20 mana | Bolts strike up to 6 enemies within 70 px (they need to be in sight): double fireball damage and a half-second stun, with a screen flash and thunder. |
-| Warrior | **Whirlwind** | free | Spins twice in half a second, hitting everything within 30 px each time for double sword damage with knockback. You can still move slowly while spinning. |
+| Ranger (Elf) | **Fire Arrow** | 1 arrow | A burning arrow that goes through up to 3 enemies for double damage and sets each on fire (1 damage a second for 3 seconds). Lights up the dark, sets off barrels and powder goblin bombs, breaks crates. |
+| Mage (Wizard) | **Lightning Storm** | 20 mana | Bolts strike up to 6 enemies within 70 px (they need to be in sight): double fireball damage and a half-second stun, with a screen flash and thunder. |
+| Warrior (Knight) | **Whirlwind** | free | Spins twice in half a second, hitting everything within 30 px each time for double sword damage with knockback. You can still move slowly while spinning. |
+| Berserker (Dwarf) | **Ground Slam** | free | A shockwave hits everything within 44 px, knocks it back and stuns for half a second. With upgrades: **Axe Throw**, out and back, hitting both ways. |
+| Beast (Lizard) | **Triple Chomp** | free | A big set of jaws snaps three times in front. With upgrades: **Frenzy**, a wider arc, or **Crushing Jaws**, narrow with much more damage. |
 
-Wraiths take full damage from lightning and half from the other two. The panel under your hero shows the
+Wraiths take full damage from lightning and half from arrows and blows. The panel under your hero shows the
 class's power icon next to the ability name; it is grey when you can't use it (no mana or arrows, or cooling down).
 Power attacks work the same in network games.
 
@@ -75,21 +111,25 @@ button. **Reset to defaults** is per device. Custom bindings are saved in the br
 (localStorage) and loaded on startup; if the browser blocks storage, the game still works and just
 forgets them.
 
-**Lobby:** press attack to join. Left/right changes your look, up/down changes your
-class, and attack readies you. Ability un-readies you, or leaves if you're not ready.
+**Lobby:** press attack to join. Left/right changes your hero (and with it your class), and attack readies you. Ability un-readies you, or leaves if you're not ready.
 **Pause:** any player can pause. The menu has Resume, Controls, Sound on/off and Quit to
 lobby (asks to confirm). Up/down and attack navigate; the ability/back button resumes. The
 game also pauses when the browser tab loses focus or a controller in use disconnects
 (reconnect it and press A).
 **Shop:** up/down to choose, attack to buy.
+**After a game** (party wiped out, or all 100 levels cleared) a stats screen shows each player's gold collected,
+damage dealt, healing received and given, and kills, with party totals. Then the high scores.
+**High scores:** initials are any 3 characters, A–Z or 0–9. The board starts with example scores (dim) that real
+runs push off. Scores are saved in the browser, per address: opening the game at a different address shows a
+different board. Runs started with `?level=` or `?upgrades=1` are not saved.
 
 ## Phones (one player per phone)
 
 Open the game's address on a phone (landscape). On a touch screen the on-screen controls appear
 in game: a floating joystick on the left half (it appears where your thumb lands), and on the right a
 big **Attack** button (tap to attack, hold to charge a power attack), **Ability** (a ring fills as the cooldown ends), **Reload**
-(rangers only) and a small **Pause** button in the top-right corner. Touch is its own player device
-("Touch"): in the lobby tap an empty panel to join, tap the arrows to change hero and class, tap the bar
+(Elf only) and a small **Pause** button in the top-right corner. Touch is its own player device
+("Touch"): in the lobby tap an empty panel to join, tap the arrows to change hero, tap the bar
 at the bottom to get ready. The shop and the pause menu work with taps too. The controls hide when a
 keyboard or controller is used and come back when you touch the screen. The Controls page has a
 **Touch** tab showing the layout. In portrait you get a "Rotate your phone" screen.

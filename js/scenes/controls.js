@@ -157,9 +157,11 @@ const Controls = {
   // Power attacks: how to charge them, and what each class does (all keyboards, controllers and touch).
   drawPower(lx, y) {
     text("Power attack: hold Attack, release when the bar is full", lx, y, "#ffd23f", 6, "left");
-    [["warrior", "Warrior: Whirlwind, free"], ["ranger", "Ranger: Fire Arrow, 1 arrow"], ["mage", "Mage: Lightning Storm, 20 mana"]].forEach(([c, label], i) => {
-      Power.drawIcon(ctx, c, lx, y + 3 + i * 9, true);
-      text(label, lx + 12, y + 9 + i * 9, "#e8dcc8", 6, "left");
+    [["warrior", "Knight: Whirlwind, free"], ["ranger", "Elf: Fire Arrow, 1 arrow"], ["mage", "Wizard: Lightning Storm, 20 mana"],
+     ["berserker", "Dwarf: Ground Slam, free"], ["beast", "Lizard: Triple Chomp, instant at full Fury"]].forEach(([c, label], i) => {
+      const x = lx + Math.floor(i / 3) * 200, row = y + (i % 3) * 9;       // two columns
+      Power.drawIcon(ctx, c, x, row + 3, true);
+      text(label, x + 12, row + 9, "#e8dcc8", 6, "left");
     });
   },
 

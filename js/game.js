@@ -46,7 +46,7 @@ addEventListener("resize", fit); addEventListener("orientationchange", () => set
 
 const Game = { scene: null, players: [], insets: { t: 0, r: 0, b: 0, l: 0 }, portrait: false };
 fit();
-function setScene(s) { Game.scene = s; s.enter(); }
+function setScene(s) { if (typeof Dungeon !== "undefined") Dungeon.resetCamera(); Game.scene = s; s.enter(); }
 function cycle(list, cur, dir) { return list[(list.indexOf(cur) + dir + list.length) % list.length]; }
 function text(str, x, y, color = "#e8dcc8", size = 8, align = "center") {
   ctx.font = size + "px monospace"; ctx.textAlign = align; ctx.fillStyle = color; ctx.fillText(str, x, y);

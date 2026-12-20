@@ -7,15 +7,15 @@
 // A new field that an entity's draw() needs must be added to the lists below.
 const NetState = (() => {
   const HERO = ["x", "y", "z", "face", "aim", "moving", "t", "swing", "use", "inv", "blink", "dead", "fall", "frozen", "dizzy",
-    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin"];
+    "buffs", "hp", "maxHp", "res", "resMax", "reloading", "gold", "abilityCd", "bought", "charge", "powerCd", "spin", "burn", "webbed", "up", "thrown"];
   const ENEMY = ["x", "y", "z", "t", "face", "moving", "flash", "dying", "slowTime", "scale", "hp", "maxHp", "boss", "bossName", "sight",
-    "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn"];
-  const SHOT = ["kind", "x", "y", "vx", "vy", "t"];
+    "windup", "shot", "fall", "dizzy", "hop", "hopT", "lungeT", "state", "alpha", "swelling", "absorbed", "burn", "untouchable", "stateT", "hatching", "hitT"];
+  const SHOT = ["kind", "x", "y", "vx", "vy", "t", "big", "sprite", "outline"];
   const BOMB = ["x", "y", "h", "t", "dur", "tx", "ty", "landed", "blinkT", "spin"];
   const PICKUP = ["kind", "x", "y", "t", "pop"];
   const WORLD = ["level", "run", "camX", "camY", "time", "banner", "over", "won", "gathering", "clearTimer", "shakeAmp", "battleTimer",
     "startEnemies", "exitMode", "levelName", "flash"];
-  const OVER = ["phase", "t", "shown", "score", "level", "won", "run", "qualifies"];
+  const OVER = ["phase", "t", "shown", "score", "level", "won", "run", "qualifies", "stats"];
   const PAUSE = ["active", "screen", "sel", "confirmSel", "reason"];
 
   const round = v => typeof v === "number" ? Math.round(v * 100) / 100 : v;
@@ -56,6 +56,7 @@ const NetState = (() => {
     s.world = pick(d, WORLD);
     s.boss = d.boss ? idOf(d.boss) : 0;
     s.shop = d.shop;
+    s.upgrade = d.upgrade;
     s.pause = pick(Pause, PAUSE);
     s.heroes = d.heroes.map(h => pack(h, HERO, { slot: h.slot, device: h.p.device, look: h.p.look, cls: h.p.cls, swallowed: !!h.swallowed }));
     s.enemies = d.enemies.map(e => pack(e, ENEMY, { type: e.type, holding: e.holding ? e.holding.hero.slot : -1 }));
@@ -64,8 +65,8 @@ const NetState = (() => {
     s.bombs = d.bombs.map(b => pack(b, BOMB));
     s.pickups = d.pickups.map(p => pack(p, PICKUP));
     s.explosions = d.explosions.map(x => pack(x, ["x", "y", "r", "t"], { color: x.opts.color }));
-    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
-    s.traps = Traps.list().filter(t => t.kind !== "belt").map(t => t.kind === "door" ? [round(t.t)] : [round(t.cd), round(t.warn), t.warn > 0 ? t.shot : 0]);
+    s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur", "big", "h", "angle", "fire", "kind", "lightOnly"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
+    s.traps = Traps.list().filter(t => t.kind !== "belt").map(t => t.kind === "tornado" ? t.twisters.map(w => [round(w.x), round(w.y), round(w.vx), round(w.vy), round(w.t)]) : t.kind === "door" || t.hazard ? [round(t.t)] : t.kind === "vplate" ? [t.down ? 1 : 0] : [round(t.cd), round(t.warn), t.warn > 0 ? t.shot : 0]);
     s.doors = Room.doorStates();
     return s;
   }
@@ -95,7 +96,7 @@ const NetState = (() => {
     Traps.load();
     d.stairs = m.stairs; d.startPos = m.startPos; d.levelSeq = m.seq;
     d.heroes = []; d.enemies = []; d.projectiles = []; d.hostile = []; d.bombs = []; d.pickups = []; d.explosions = []; d.effects = []; d.attacks = [];
-    d.boss = null; d.shop = null;
+    d.boss = null; d.shop = null; d.upgrade = null;
     Sound.level({ boss: m.boss });
   }
 
@@ -104,6 +105,7 @@ const NetState = (() => {
     const d = Dungeon, seen = new Map();
     Object.assign(d, s.world);
     d.shop = s.shop;
+    d.upgrade = s.upgrade;
     Object.assign(Pause, s.pause);
     d.heroes = sync(s.heroes, h => new Hero(h.slot, { device: device(h.device), look: h.look, cls: h.cls }, h.x, h.y), seen);
     s.heroes.forEach((data, i) => { d.heroes[i].p.device = device(data.device); d.heroes[i].swallowed = data.swallowed; });
@@ -118,7 +120,8 @@ const NetState = (() => {
     d.bombs = sync(s.bombs, b => new Bomb(b.x, b.y, b.tx, b.ty), seen);
     d.pickups = sync(s.pickups, p => new Pickup(p.kind, p.x, p.y, 0), seen);
     d.explosions = sync(s.explosions, x => new Explosion(x.x, x.y, 0, { r: x.r, color: x.color, silent: true }), seen);
-    d.effects = sync(s.effects, f => f.fx === "bolt" ? new Bolt(f.x, f.y, f.seed) : f.dust ? new Dust(f.x, f.y, 1) : new Ring(f.x, f.y, f.r, f.color), seen);
+    d.effects = sync(s.effects, f => f.fx === "bolt" ? new Bolt(f.x, f.y, f.seed) : f.fx === "chomp" ? new Chomp(f.x, f.y, f.h, f.angle, f.big) : f.fx === "spark" ? new Spark(f.x, f.y, f.h, f.kind, f.seed) :
+      f.fx === "stuck" ? new StuckArrow(f.x, f.y, f.h, f.angle, f.fire, f.dur) : f.dust ? new Dust(f.x, f.y, 1) : new Ring(f.x, f.y, f.r, f.color), seen);
     objects = seen;
 
     if (s.blockers) {
@@ -135,7 +138,9 @@ const NetState = (() => {
     (s.traps || []).forEach((v, i) => {
       const t = traps[i];
       if (!t) return;
-      if (t.kind === "door") t.t = v[0];
+      if (t.kind === "tornado") t.twisters = v.map(([x, y, vx, vy, age]) => ({ x, y, vx, vy, t: age }));
+      else if (t.kind === "door" || t.hazard) t.t = v[0];
+      else if (t.kind === "vplate") t.down = !!v[0];
       else { t.cd = v[0]; t.warn = v[1]; t.shot = v[2] || null; }
     });
   }

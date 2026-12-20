@@ -35,7 +35,7 @@ const NetClient = {
     Net.close();
     this.view = "";
     Pause.reset();
-    Dungeon.shop = null;
+    Dungeon.shop = null; Dungeon.upgrade = null;
     setScene(Lobby);
     if (message) NetMenu.notice(message);
   },
@@ -71,7 +71,7 @@ const NetClient = {
     if (s.view !== this.view) {
       this.view = s.view;
       Touch.releaseAll();
-      if (s.view !== "Dungeon") { Pause.reset(); this.paused = false; Dungeon.shop = null; Sound.music("explore"); }
+      if (s.view !== "Dungeon") { Pause.reset(); this.paused = false; Dungeon.shop = null; Dungeon.upgrade = null; Sound.music("explore"); }
       if (s.view === "Lobby") Sound.level({});
     }
     Game.players = s.players.map(p => Object.assign({}, p, { device: this.localName(p.device) }));

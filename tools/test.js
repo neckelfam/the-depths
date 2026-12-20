@@ -377,11 +377,11 @@ const steps = [
      const d = draws.find(([im]) => im === fog);
      if (!d || d[1][2] !== Room.width() * 16 || d[1][3] !== Room.height() * 16) throw new Error("fog not drawn over the map");
      // Only new spots are painted: the same reveal twice paints once.
-     const p0 = Lighting.fogPaints(); Lighting.reveal(h.x + 200, h.y, 60); Lighting.reveal(h.x + 200, h.y, 60);
+     const p0 = Lighting.fogPaints(); Lighting.reveal(h.x, h.y - 8, 90); Lighting.reveal(h.x, h.y - 8, 90);
      if (Lighting.fogPaints() !== p0 + 1) throw new Error("fog repainted an already revealed spot");
      const p1 = Lighting.fogPaints(); for (let i = 0; i < 30; i++) Dungeon.draw();
      if (Lighting.fogPaints() !== p1) throw new Error("standing still keeps repainting the fog");
-     Lighting.reveal(Dungeon.camX + W / 2, Dungeon.camY + H / 2, 400);
+     for (let r = 0; r < Room.height(); r++) for (let c = 0; c < Room.width(); c++) if (Room.tileAt(c, r) !== "#") Lighting.reveal(c * 16 + 8, r * 16 + 12, 60);    // (seen from every floor tile: walls block sight)
      if (n() >= before) throw new Error("revealing did not shrink the unexplored area");
      Dungeon.draw(); }`],
   ["splitter slime: splits 1.5x -> 2 x 1x -> 2 x 0.6x, counted as enemies; explosions don't split", `{
@@ -676,7 +676,7 @@ const steps = [
      Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }, { device: "kb2", look: "elf_f", cls: "ranger", ready: true }];
      setScene(Dungeon); Dungeon.level = 0; Dungeon.nextLevel();
      const room = ["#####################", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#####################"];
-     const fresh = () => { Room.load(room); Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.attacks.length = 0; Dungeon.effects = []; Dungeon.pickups = [];
+     const fresh = () => { Room.load(room); Traps.load(); Dungeon.enemies = []; Dungeon.explosions = []; Dungeon.attacks.length = 0; Dungeon.effects = []; Dungeon.pickups = [];
        Dungeon.hostile = []; Dungeon.bombs = []; Dungeon.boss = null; Dungeon.level = 6; Dungeon.shakeAmp = 0;
        for (const h of Dungeon.heroes) { h.dead = false; h.hp = h.maxHp = 40; h.res = 0; h.inv = 0; h.air = null; h.z = 0; h.dizzy = 0; h.swallowed = null; h.noSwallow = 0; h.x = 280; h.y = 80; } 
        Dungeon.heroes[1].x = 290; Dungeon.heroes[1].y = 90; };
@@ -931,7 +931,7 @@ const steps = [
        const p = Game.players[0], look0 = p.look, cls0 = p.cls, i = Game.players.indexOf(p), x = L.panelX(i);
        L.tap({ x: x + L.PW - 10, y: L.PY + 56 }); if (p.look === look0) throw new Error("the right hero arrow did nothing");
        L.tap({ x: x + 10, y: L.PY + 56 }); if (p.look !== look0) throw new Error("the left hero arrow did not go back");
-       L.tap({ x: x + L.PW - 10, y: L.PY + 100 }); if (p.cls === cls0) throw new Error("the class arrow did nothing");
+       if (p.cls !== GameData.classOf(p.look)) throw new Error("the class does not follow the race: " + p.look + " " + p.cls); if (p.look === look0 && p.cls !== cls0) throw new Error("class changed on its own");
        L.tap({ x: x + L.PW / 2, y: L.PY + L.PH - 8 }); if (!p.ready) throw new Error("tapping Ready did not ready up");
        L.tap({ x: x + L.PW - 10, y: L.PY + 56 }); if (p.look !== look0) throw new Error("hero changed while ready");
        L.tap({ x: x + L.PW / 2, y: L.PY + L.PH - 8 }); if (p.ready) throw new Error("tapping Ready again did not undo it");
@@ -1109,24 +1109,46 @@ const steps = [
      if (Dungeon.run.kills !== 3) throw new Error("a trap door kill should count once, kills " + Dungeon.run.kills);
      let shown = false; ctx.fillText = s => { if (s === "Score " + Dungeon.score()) shown = true; }; Dungeon.draw(); delete ctx.fillText;
      if (!shown) throw new Error("score not in the HUD"); }`],
-  ["high score board: top 10, best first, saved, survives blocked or broken storage, blocked words", `{
+  ["high score board: top 10, best first, saved, survives blocked or broken storage", `{
      const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
      const add = score => Scores.submit({ names: ["ABC", "DEF"], score, level: 3, date: Scores.today() });
      if (Scores.load().length) throw new Error("board should start empty");
-     for (let i = 1; i <= 12; i++) add(i * 100);
+     for (let i = 1; i <= 12; i++) add(100000 + i * 100);
      let l = Scores.load();
-     if (l.length !== 10 || l[0].score !== 1200 || l[9].score !== 300) throw new Error("board wrong: " + l.map(e => e.score));
-     if (add(100) !== -1 || add(300) !== -1) throw new Error("a score that doesn't beat 10th got in");
-     if (add(1200) !== 1) throw new Error("a tie should go below the older entry");
+     if (l.length !== 10 || l[0].score !== 101200 || l[9].score !== 100300) throw new Error("board wrong: " + l.map(e => e.score));
+     if (add(100100) !== -1 || add(100300) !== -1) throw new Error("a score that doesn't beat 10th got in");
+     if (add(101200) !== 1) throw new Error("a tie should go below the older entry");
      if (!/^\\d{4}-\\d\\d-\\d\\d$/.test(Scores.load()[0].date)) throw new Error("date format");
      store["depths.scores.v1"] = "{broken"; Scores.load();
      store["depths.scores.v1"] = JSON.stringify([null, { names: ["<b>"], score: 1, level: 1, date: "x" }]);
      if (Scores.load().length) throw new Error("bad entries were not dropped");
      this.localStorage = { getItem: () => null, setItem() { throw new Error("full"); } };
-     add(500); if (Scores.load().length !== 1) throw new Error("entry lost when saving fails");
-     this.localStorage = undefined; Scores.load(); add(600); if (Scores.load().length !== 2) throw new Error("board broke without storage");
-     for (const w of ["ASS", "A55", "F4G", "N1G", "KKK"]) if (Scores.allowed(w)) throw new Error(w + " should be blocked");
-     for (const w of ["ABC", "AAA", "BOB", "Z99"]) if (!Scores.allowed(w)) throw new Error(w + " should be allowed"); }`],
+     add(100500); if (Scores.load().length !== 1) throw new Error("entry lost when saving fails");
+     this.localStorage = undefined; Scores.load(); add(100600); if (Scores.load().length !== 2) throw new Error("board broke without storage"); }`],
+  ["saved scores survive updates and damage; examples fill the board and are pushed off; shortcut runs don't count", `{
+     const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+     const KEY = "depths.scores.v1", add = (score, who) => Scores.submit({ names: [who || "ABC"], score, level: 3, date: Scores.today() });
+     add(99999999); for (const k in store) delete store[k];                 // (start from nothing, whatever earlier steps left)
+     let b = Scores.board();
+     if (b.length !== 10 || !b.every(e => e.ex) || Scores.load().length) throw new Error("a new board should be 10 examples, none saved");
+     if (b.some((e, i) => i && e.score > b[i - 1].score) || new Set(b.map(e => e.score)).size !== 10) throw new Error("examples not sorted / varied");
+     if (add(1000) !== 9) throw new Error("a short first run should make the board");
+     if (add(99999, "TOP") !== 0 || Scores.board()[0].ex || Scores.board().filter(e => e.ex).length !== 9 || JSON.parse(store[KEY]).some(e => e.ex)) throw new Error("examples not pushed off");
+     for (let i = 0; i < 9; i++) add(50000 + i);
+     if (Scores.board().some(e => e.ex)) throw new Error("10 better real scores should clear the examples");
+     // Older shapes are converted, not dropped.
+     store[KEY] = JSON.stringify({ scores: [{ name: "old", score: "5000" }, { initials: "BOB", score: 70, level: 2, date: "x" }, { junk: 1 }] });
+     const l = Scores.load(); if (l.map(e => e.names[0] + e.score).join() !== "OLD5000,BOB70") throw new Error("migration " + JSON.stringify(l));
+     if (!store[KEY + ".bad"].includes("junk")) throw new Error("the unreadable entry was not set aside");
+     add(6000); if (!store[KEY + ".bak"].includes("BOB")) throw new Error("no backup copy");
+     const good = store[KEY]; store[KEY] = "{half a wri"; if (!Scores.load().some(e => e.names[0] === "BOB")) throw new Error("backup not used");
+     if (store[KEY + ".bad"] !== "{half a wri") throw new Error("damaged data not kept");
+     delete store[KEY]; if (!Scores.load().length) throw new Error("a lost key should fall back to the backup");
+     for (const k in store) delete store[k];
+     // A run started with ?level= is not recorded.
+     this.location = { search: "?level=40" }; Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
+     if (GameOver.qualifies) throw new Error("a ?level= run would go on the board"); this.location = undefined; setScene(Dungeon); setScene(GameOver);
+     if (!GameOver.qualifies) throw new Error("a normal run should qualify"); this.localStorage = undefined; }`],
   ["game over: count-up, everyone enters initials at once (keys, controller, touch), then the board", `{
      const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
      const realGet = Input.get, now = {}; Input.get = d => now[d] || null;
@@ -1141,17 +1163,16 @@ const steps = [
        if (Game.scene !== GameOver) throw new Error("game over did not show the score screen");
        if (GameOver.score !== 1620) throw new Error("final score " + GameOver.score);
        wait(1); if (!(GameOver.shown > 0 && GameOver.shown < 1620)) throw new Error("no count-up: " + GameOver.shown);
-       wait(3); if (GameOver.phase !== "entry" || GameOver.shown !== 1620) throw new Error("phase " + GameOver.phase);
+       wait(3); if (GameOver.phase !== "stats" || GameOver.shown !== 1620) throw new Error("phase " + GameOver.phase);
+       GameOver.draw(); wait(1); step("pad0", "attackPressed"); if (GameOver.phase !== "entry") throw new Error("stats did not lead to initials: " + GameOver.phase);
        wait(1);
        const [a, b, c] = GameOver.players;
        // Keyboard: B, move right, Z (down wraps), move left twice (wraps to slot 3), 9.
        step("kb1", "upPressed"); step("kb1", "rightPressed"); step("kb1", "downPressed");
        step("kb1", "leftPressed"); step("kb1", "leftPressed"); step("kb1", "downPressed");
        if (GameOver.initials(a) !== "B99") throw new Error("keyboard entry " + GameOver.initials(a));
-       // Controller types a blocked word (ASS) and is refused.
-       b.chars = [0, 18, 18]; step("pad0", "attackPressed");
-       if (b.done || !(b.warn > 0)) throw new Error("blocked word was accepted");
-       step("pad0", "downPressed"); step("pad0", "attackPressed"); if (!b.done) throw new Error("controller could not confirm");
+       // Controller: any three characters are accepted, whatever they spell.
+       b.chars = [0, 18, 18]; step("pad0", "attackPressed"); if (!b.done || GameOver.initials(b) !== "ASS") throw new Error("controller could not confirm " + GameOver.initials(b));
        step("pad0", "skillPressed"); if (b.done) throw new Error("ability should undo");
        step("pad0", "attackPressed");
        // Touch: tap above the first letter (next), below the second (previous), then OK.
@@ -1162,10 +1183,10 @@ const steps = [
        Touch.taps.push({ x: GameOver.panelX(2) + 50, y: y + 130 }); step(); if (!c.done) throw new Error("touch OK");
        wait(2); if (Game.scene !== GameOver) throw new Error("did not wait for the keyboard player");
        step("kb1", "attackPressed"); wait(2);
-       if (Game.scene !== Lobby || !HighScores.active || HighScores.flash !== 0) throw new Error("board did not open with the new entry");
+       if (Game.scene !== Lobby || !HighScores.active || HighScores.flash !== 9) throw new Error("board did not open with the new entry");
        const e = Scores.load()[0];
-       if (e.names.join("-") !== "B99-9SS-B9A" || e.score !== 1620 || e.level !== 1) throw new Error("saved " + JSON.stringify(e));
-       let shown = false; ctx.fillText = s => { if (s === "B99-9SS-B9A") shown = true; }; Lobby.draw(); delete ctx.fillText;
+       if (e.names.join("-") !== "B99-ASS-B9A" || e.score !== 1620 || e.level !== 1) throw new Error("saved " + JSON.stringify(e));
+       let shown = false; ctx.fillText = s => { if (s === "B99-ASS-B9A") shown = true; }; Lobby.draw(); delete ctx.fillText;
        if (!shown) throw new Error("entry not on the board");
        for (let i = 0; i < 60; i++) Lobby.update(1 / 60);
        now.kb1 = { attackPressed: true }; Lobby.update(1 / 60); idle();
@@ -1177,14 +1198,476 @@ const steps = [
        // A score that misses the board skips initials; an unplugged controller doesn't block entry.
        for (let i = 0; i < 10; i++) Scores.submit({ names: ["TOP"], score: 999999, level: 99, date: "2026-01-01" });
        Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
-       wait(4); if (GameOver.phase !== "done") throw new Error("low score should not ask for initials: " + GameOver.phase);
+       wait(4); if (GameOver.phase !== "stats") throw new Error("low score should still show stats: " + GameOver.phase);
        wait(1); step("kb1", "attackPressed"); if (Game.scene !== Lobby || !HighScores.active) throw new Error("no board after a low score");
-       delete store["depths.scores.v1"];
+       for (const k in store) delete store[k];
        Game.players = [{ device: "pad0", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
-       wait(4); delete now.pad0; for (let i = 0; i < 180 && Game.scene === GameOver; i++) GameOver.update(1 / 60);
+       wait(5); step("pad0", "attackPressed"); delete now.pad0; for (let i = 0; i < 180 && Game.scene === GameOver; i++) GameOver.update(1 / 60);
        if (Game.scene !== Lobby || Scores.load()[0].names[0] !== "AAA") throw new Error("unplugged controller held up the entry");
      } finally { Input.get = realGet; delete ctx.fillText; this.localStorage = undefined; HighScores.close(); }
    }`],
+  ["closed doors block sight: nothing past them is revealed until they open", `{
+     // A room to the right behind a side door, and one above behind a top door.
+     Levels[998] = { torches: "none", map: [
+       "##############",
+       "#......#######",
+       "#......#######",
+       "###DD#########",
+       "#......#.....#",
+       "#......D.....#",
+       "#..U...D.....#",
+       "#......#.....#",
+       "##############"] };
+     Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     if (Room.closedDoors().length !== 2) throw new Error("expected two closed doors, got " + Room.closedDoors().length);
+     const at = (x, y) => Dungeon.heroes.forEach(h => { h.x = x; h.y = y; });
+     at(72, 90); Dungeon.draw();                     // 2.5 tiles from both doors
+     if (!Lighting.isExplored(5, 5)) throw new Error("the hero's own room is dark");
+     if (Lighting.isExplored(8, 5)) throw new Error("saw through the side door");
+     if (Lighting.isExplored(3, 1) || Lighting.isExplored(5, 2)) throw new Error("saw through the top door (or the wall beside it)");
+     Lighting.reveal(72, 82, 90); if (Lighting.isExplored(8, 5) || Lighting.isExplored(3, 1)) throw new Error("a big light revealed past a door");
+     if (Sight.sees(80, 90, 140, 90) || !Sight.sees(72, 90, 72, 120)) throw new Error("sight through a closed door is wrong");
+     Room.closedDoors().forEach(d => d.open = true); at(88, 90); Dungeon.draw();
+     if (!Lighting.isExplored(8, 5) || !Lighting.isExplored(3, 2)) throw new Error("still dark after the doors opened");
+   }`],
+  ["a door rattles and thumps while an enemy waits behind it", `{
+     Levels[998] = { torches: "none", map: [
+       "#################", "#.......#.......#", "#.......D.......#", "#..U....D.......#", "#.......#.......#", "#################"] };
+     Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     const d = Room.closedDoors()[0], heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); };
+     const run = s => { let shook = false; for (let i = 0; i < s * 60; i++) { Dungeon.heroes.forEach(h => { h.x = 72; h.y = 60; }); Dungeon.update(1 / 60); shook = shook || d.shake > 0; } return shook; };
+     const thumps = () => heard.filter(n => n === "doorThump").length;
+     try {
+       if (run(2) || thumps()) throw new Error("rattled with nothing behind it");
+       const e = Dungeon.makeEnemy("goblin", 168, 56); e.update = () => {}; Dungeon.enemies.push(e);     // 2.5 tiles beyond the door
+       if (!run(5) || thumps() < 2 || thumps() > 5) throw new Error("expected an occasional thump and shake, heard " + thumps() + " in 5 s");
+       if (!d.open) { d.shake = 0.3; if (Room.doorStates()[0] !== 2) throw new Error("the rattle is not in the network state");
+         Room.setDoorStates([2]); if (d.open || !(d.shake > 0)) throw new Error("a joined device would not rattle it"); Room.setDoorStates([0]); d.shake = 0; }
+       else throw new Error("the door opened");
+       Dungeon.draw(); heard.length = 0; e.x = 232; run(3); if (thumps()) throw new Error("thumped for an enemy far behind the door");
+       e.x = 104; run(3); if (thumps()) throw new Error("thumped for an enemy on the party's own side");
+     } finally { Sound.play = sp; }
+   }`],
+  ["walls block sight and light; shapes are cached, and cheaper in low detail", `{
+     // Two rooms side by side, a wall between them, joined by a passage along the bottom.
+     Levels[998] = { torches: "none", map: [
+       "#############", "#.....#.....#", "#.....#.....#", "#..U..#.....#", "#.....#.....#", "#...........#", "#############"] };
+     Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     Lighting.reset(13, 7); Lighting.reveal(72, 40, 110);
+     if (!Lighting.isExplored(4, 2) || !Lighting.isExplored(6, 2)) throw new Error("own room or its wall not seen");
+     if (Lighting.isExplored(8, 2) || Lighting.isExplored(9, 1)) throw new Error("saw through a wall");
+     if (Sight.sees(72, 40, 136, 40) || !Sight.sees(72, 88, 136, 88)) throw new Error("sees() is wrong");
+     const inside = (s, x, y) => { let n = false; for (let i = 0, j = s.pts.length - 2; i < s.pts.length; j = i, i += 2) {
+       const [ax, ay, bx, by] = [s.pts[i], s.pts[i + 1], s.pts[j], s.pts[j + 1]]; if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) n = !n; } return n; };
+     const a = Sight.shape(72, 40, 112), low = Sight.shape(72, 40, 112, true);
+     for (const s of [a, low]) if (!inside(s, 40, 40) || inside(s, 136, 40)) throw new Error("light shape crosses the wall");
+     if (!a.rects.some(r => r[0] === 96) || a.rects.some(r => r[0] === 128 && r[1] === 32)) throw new Error("wall faces wrong");
+     if (Sight.shape(72, 40, 112) !== a) throw new Error("shape not cached");
+     if (!(low.pts.length < a.pts.length)) throw new Error("low detail is not cheaper");
+     const o = Sight.origin(104, 40); if (!o || Room.blocksSight(Math.floor(o.x / 16), Math.floor(o.y / 16))) throw new Error("origin inside a wall not moved out");
+     Room.load(["#####", "#...#", "#####"]); if (Sight.shape(72, 40, 112) === a) throw new Error("cache kept across levels");
+     Dungeon.level = 0; Dungeon.nextLevel(); Dungeon.draw(); Perf.low = true; Dungeon.draw(); Perf.low = false;
+   }`],
+  ["swinging axe: swings across the corridor, 1 heart a hit, tinted floor, syncs, placed from level 4", `{
+     globalThis.__trap = (map, n = 1) => { Game.players = [["kb1", "knight_m"], ["kb2", "elf_f"]].slice(0, n).map(([device, look]) => ({ device, look, cls: "warrior", ready: true })); setScene(Dungeon); Levels[998] = { torches: "none", map }; Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998];
+       Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.pickups = []; Dungeon.heroes.forEach(h => { h.hp = h.maxHp = 40; h.res = 0; h.resMax = 0; h.inv = 0; h.dead = false; }); return Traps.list().find(t => t.hazard); };
+     globalThis.__hold = (x, y, s) => { for (let i = 0; i < s * 60; i++) { Dungeon.heroes.forEach(h => { h.x = x; h.y = y; }); Dungeon.update(1 / 60); } };
+     const a = __trap(["#########", "###U.####", "###..####", "###A.####", "###..####", "#########"]);
+     if (!a || a.kind !== "axe") throw new Error("A did not make an axe");
+     if (!a.horiz || a.tiles.length !== 2) throw new Error("should sweep the 2-wide corridor sideways: " + JSON.stringify([a.horiz, a.tiles]));
+     const xs = []; for (let i = 0; i < 120; i++) { xs.push(Hazards.swing(a).x); a.t += 1.8 / 120; }
+     if (!(Math.min(...xs) < 3 * 16 + 6 && Math.max(...xs) > 5 * 16 - 6)) throw new Error("the blade does not cross the corridor");
+     const h = Dungeon.heroes[0]; const hp = h.hp; __hold(56, 61, 1.8);
+     if (!(hp - h.hp >= 2 && (hp - h.hp) % 2 === 0 && hp - h.hp <= 4)) throw new Error("expected 1 heart a pass, lost " + (hp - h.hp));
+     const hp2 = h.hp; __hold(56, 30, 2); if (h.hp !== hp2) throw new Error("hit outside its strip");
+     const e = Dungeon.makeEnemy("ogre", 56, 61); e.hp = e.maxHp = 999; e.update = () => {}; Dungeon.enemies.push(e);
+     for (let i = 0; i < 110; i++) { e.x = 56; e.y = 61; Dungeon.update(1 / 60); } if (!(e.hp < 999)) throw new Error("the axe misses enemies");
+     const fills = []; const fr = ctx.fillRect; ctx.fillRect = () => fills.push(ctx.fillStyle); try { Traps.draw(ctx); } finally { ctx.fillRect = fr; }
+     if (!fills.includes("rgba(160,45,20,0.2)")) throw new Error("no rust red tint");
+     Dungeon.draw(); a.t = 1.23; const s = NetState.snapshot(); a.t = 0; NetState.applyWorld(JSON.parse(JSON.stringify(Object.assign(s, { at: 0 }))), d => d);
+     if (Math.abs(Traps.list().find(t => t.hazard).t - 1.23) > 0.01) throw new Error("axe phase not synced");
+     let seen = 0; for (let n = 0; n < 30; n++) { Dungeon.level = 3; Dungeon.nextLevel(); const list = Traps.list().filter(t => t.kind === "axe"); if (list.length > 2) throw new Error(list.length + " axes"); seen += list.length;
+       for (const t of list) if (Math.hypot(t.x - Dungeon.startPos.x, t.y - Dungeon.startPos.y) < 40 || (Dungeon.stairs && Math.hypot(t.x - Dungeon.stairs.x, t.y - Dungeon.stairs.y) < 30)) throw new Error("axe on the start or exit"); }
+     if (seen < 15) throw new Error("too few axes on random levels: " + seen);
+     for (let n = 0; n < 10; n++) { Dungeon.level = 2; Dungeon.nextLevel(); if (Traps.list().some(t => t.hazard)) throw new Error("a timed trap before level 4"); }
+   }`],
+  ["swinging log: throws and stuns like a barrel blast, no damage, synced, brown floor", `{
+     const l = __trap(["###########", "#U........#", "#.........#", "####...####", "####.L.####", "####...####", "###########"]);
+     if (!l || l.kind !== "log" || l.tiles.length < 2) throw new Error("L did not make a log");
+     const h = Dungeon.heroes[0]; let launched = false; const hp = h.hp;
+     for (let i = 0; i < 200 && !launched; i++) { if (!h.air) { h.x = l.x; h.y = l.r * 16 + 12; } Dungeon.update(1 / 60); Dungeon.draw(); launched = !!h.air; }
+     if (!launched) throw new Error("the log never threw the hero");
+     for (let i = 0; i < 40; i++) Dungeon.update(1 / 60);
+     if (!(h.dizzy > 0.3)) throw new Error("not stunned after landing: " + h.dizzy);
+     if (h.hp !== hp) throw new Error("the log did damage");
+     if (Room.boxBlocked(h.x, h.y, 10, 6)) throw new Error("thrown into a wall");
+     const e = Dungeon.makeEnemy("goblin", l.x, l.r * 16 + 12); e.update = () => {}; Dungeon.enemies.push(e); let flew = false;
+     for (let i = 0; i < 200 && !flew; i++) { Dungeon.heroes[0].x = 24; Dungeon.heroes[0].y = 28; if (!e.air) { e.x = l.x; e.y = l.r * 16 + 12; } Dungeon.update(1 / 60); flew = !!e.air; }
+     if (!flew || e.hp !== e.fullHp && e.fullHp) throw new Error("enemy not thrown, or hurt");
+     let seen = 0; for (let n = 0; n < 20; n++) { Dungeon.level = 3; Dungeon.nextLevel(); seen += Traps.list().filter(t => t.kind === "log").length; }
+     if (seen < 10) throw new Error("too few logs on random levels: " + seen);
+   }`],
+  ["flamethrower: smoke then fire, hurts and burns heroes and enemies, lights the dark, stops at walls and crates", `{
+     const f = __trap(["###########", "#H.......U#", "#.........#", "###########"]);
+     if (!f || f.kind !== "flame" || f.dx !== 1 || f.tiles.length !== 4) throw new Error("H should fire 4 tiles right, away from the wall: " + JSON.stringify(f && [f.dx, f.dy, f.tiles.length]));
+     const G = GameData.hazards.flame, h = Dungeon.heroes[0], at = s => { f.t = s; };
+     at(G.period - G.fire - G.warn - 0.01); const heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); };
+     try {
+       __hold(40, 28, 0.3); if (Hazards.phase(f).name !== "warn" || !heard.includes("flameWarn") || h.hp !== 40 || Traps.lights().length) throw new Error("no harmless smoke warning first");
+       __hold(40, 28, 0.4); if (h.hp !== 39 || !(h.burn > 0.5)) throw new Error("fire should do half a heart and set you burning: hp " + h.hp + ", burn " + h.burn);
+       if (!heard.includes("flameBlast") || !Traps.lights().length || !Dungeon.lightCircles().some(c => Math.abs(c.x - 26) < 2)) throw new Error("no blast sound or light");
+     } finally { Sound.play = sp; }
+     Dungeon.draw(); if (NetState.snapshot().heroes[0].burn !== h.burn && Math.abs(NetState.snapshot().heroes[0].burn - h.burn) > 0.01) throw new Error("burn not synced");
+     f.t = 0; __hold(120, 28, 2); if (h.hp !== 38) throw new Error("burn should do half a heart more, 1 heart in all: hp " + h.hp);
+     if (h.burn > 0) throw new Error("still burning");
+     h.buffs.shield = 9; h.inv = 0; at(G.period - 0.5); __hold(40, 28, 0.2); if (h.hp !== 38 || h.burn > 0) throw new Error("Stone Skin should protect"); h.buffs.shield = 0;
+     const e = Dungeon.makeEnemy("ogre", 56, 28); e.hp = e.maxHp = 100; e.update = () => {}; Dungeon.enemies.push(e); f.t = G.period * 2 - 0.5; __hold(160, 28, 0.2);
+     if (!(e.hp < 100) || !(e.burn > 0)) throw new Error("enemy not burned"); Dungeon.draw();
+     Dungeon.enemies = []; Dungeon.makeBlocker("crate", 2, 1); f.t = G.period * 3 - 0.5; h.inv = 0; const hp = h.hp; __hold(72, 28, 0.2); if (h.hp !== hp) throw new Error("fire went through a crate");
+     if (Hazards.flameLine(5, 2, 4, (c, r) => r < 1 || r > 3) !== null) throw new Error("a nozzle with no wall beside it");
+     let seen = 0; for (let n = 0; n < 20; n++) { Dungeon.level = 3; Dungeon.nextLevel(); seen += Traps.list().filter(t => t.kind === "flame").length; }
+     if (seen < 10) throw new Error("too few flamethrowers on random levels: " + seen);
+   }`],
+  ["team vault: plates open it for 15 s, twin plates need two heroes (one when solo), loot, safety, sync", `{
+     const MAP = ["##############", "#U...........#", "#.P....P.....#", "#............#", "####VV########", "#............#", "#............#", "##############"];
+     const boot = n => { __trap(MAP, n); return Room.vaultDoor(); };
+     const stand = (spots, s) => { for (let i = 0; i < s * 60; i++) { Dungeon.heroes.forEach((h, k) => { const p = spots[k]; if (p) { h.x = p[0]; h.y = p[1]; } }); Dungeon.update(1 / 60); } };
+     const A = [40, 44], B = [120, 44], AWAY = [184, 28], AWAY2 = [200, 28], IN = [72, 92];
+     let d = boot(2); if (!d || !d.vault || d.open) throw new Error("V did not make a locked door");
+     stand([[72, 60], [88, 60]], 1); if (d.open) throw new Error("the vault door opened by walking up to it");
+     stand([A, AWAY], 1); if (d.open) throw new Error("one hero opened twin plates");
+     stand([A, AWAY], 0.2); stand([AWAY, B], 0.2); if (d.open) throw new Error("twin plates one after the other must not open it");
+     const heard = [], sp = Sound.play; Sound.play = (n, p, v) => { heard.push(n); return sp(n, p, v); };
+     try {
+       stand([A, B], 0.1); if (!d.open) throw new Error("both plates held: still shut");
+       if (!heard.includes("vaultOpen") || !Dungeon.nudge) throw new Error("no sound or camera nudge");
+       const s = NetState.snapshot(); if (s.doors[0] !== 1 || s.traps.filter(t => t.length === 1 && t[0] === 1).length !== 2) throw new Error("vault not synced: " + JSON.stringify([s.doors, s.traps]));
+       Dungeon.draw(); stand([AWAY, AWAY2], 14); if (!d.open || heard.filter(n => n === "vaultTick").length < 12) throw new Error("should still be open and ticking");
+       stand([AWAY, AWAY2], 1.5); if (d.open || !heard.includes("vaultClose")) throw new Error("did not close after 15 s");
+       stand([A, B], 0.1); stand([IN, AWAY], 16); if (!d.open) throw new Error("shut a hero in the vault");
+       stand([AWAY, AWAY2], 0.1); if (d.open) throw new Error("did not close once the vault was empty");
+       stand([A, B], 0.1); stand([[80, 76], AWAY], 16); if (!d.open) throw new Error("shut a hero in the doorway");
+     } finally { Sound.play = sp; }
+     d = boot(1); stand([A], 0.1); if (!d.open) throw new Error("solo: one plate should be enough");
+     d = boot(2); Dungeon.heroes[1].dead = true; stand([B], 0.1); if (!d.open) throw new Error("only one hero left alive: one plate should be enough");
+     // A vault chest pays much better than an ordinary one.
+     d = boot(1); const loot = vault => { Dungeon.pickups = []; const c = Dungeon.makeBlocker("chest", 10, 5); c.vault = vault; c.opened = 0.01; Dungeon.updateChests(0.1); Room.removeBlocker(c); return Dungeon.pickups.reduce((s, p) => s + (p.kind === "health" ? 0 : p.amount), 0); };
+     Dungeon.level = 6; if (!(loot(true) > loot(false) * 2)) throw new Error("vault loot is not better");
+     // Random levels: about 1 in 3 from level 3, door shut, chest inside, plates far off and reachable.
+     let have = 0, twins = 0;
+     for (let n = 0; n < 150; n++) { Dungeon.level = 4; Dungeon.nextLevel(); const v = Room.vaultDoor(); if (!v) continue; have++;
+       const plates = Traps.list().filter(t => t.kind === "vplate"); if (plates.length === 2) twins++; else if (plates.length !== 1) throw new Error(plates.length + " plates");
+       const rows = Room.export().rows, start = { x: Math.floor(Dungeon.startPos.x / 16), y: Math.floor(Dungeon.startPos.y / 16) };
+       const chest = Room.blockerList("chest").find(c => c.vault); if (!chest) throw new Error("no vault chest");
+       const shut = rows.map(r => r.split("")); v.cells.forEach(([c, r]) => shut[r][c] = "#"); const dist = Dungeon.reach(shut.map(r => r.join("")), start.x, start.y);
+       if (dist[chest.r][chest.c] >= 0) throw new Error("the vault can be reached without the door " + rows.join("|"));
+       for (const p of plates) { if (!(dist[p.r][p.c] > 0)) throw new Error("plate not reachable"); if (Math.hypot(p.c - v.c, p.r - v.r) < 10) throw new Error("plate next to the vault"); }
+       const open = Dungeon.reach(rows, start.x, start.y); if (!(open[chest.r][chest.c] > 0)) throw new Error("vault not connected " + rows.join("|")); }
+     if (have < 28 || have > 75 || !twins) throw new Error("vaults on " + have + " of 150 levels (" + twins + " twin); expected about 1 in 3");
+     for (let n = 0; n < 15; n++) { Dungeon.level = 1; Dungeon.nextLevel(); if (Room.vaultDoor()) throw new Error("a vault before level 3"); }
+     delete globalThis.__trap; delete globalThis.__hold;
+   }`],
+  ["phantom (Z): unkillable, drifts through walls, kills on touch, shows through fog, heartbeat", `{
+     globalThis.__mon = (map, n = 1) => { Game.players = [["kb1", "knight_m"], ["kb2", "elf_f"]].slice(0, n).map(([device, look]) => ({ device, look, cls: "warrior", ready: true })); setScene(Dungeon);
+       Levels[998] = { torches: "none", map }; Dungeon.level = 997; Dungeon.shop = null; Dungeon.nextLevel(); delete Levels[998];
+       Dungeon.pickups = []; Dungeon.heroes.forEach(h => { h.hp = h.maxHp = 40; h.res = 0; h.resMax = 0; h.inv = 0; h.dead = false; h.blink = 0; }); return Dungeon.enemies; };
+     globalThis.__run = (s, x, y) => { for (let i = 0; i < s * 60; i++) { if (x !== undefined) Dungeon.heroes.forEach(h => { h.x = x; h.y = y; }); Dungeon.update(1 / 60); } };
+     const [p] = __mon(["###############", "#U....#.......#", "#.....#.....Z.#", "#.....#.......#", "###############"]);
+     if (!(p instanceof Phantom) || !p.floats || !p.ghost || !p.untouchable) throw new Error("Z did not make a phantom");
+     if (GameData.enemies.phantom.speed > GameData.classes.warrior.speed * 0.4) throw new Error("too fast");
+     if (Dungeon.foes().length !== 0 || Dungeon.startEnemies !== 0) throw new Error("the phantom counts as an enemy to beat");
+     const heard = [], sp = Sound.play; Sound.play = (n, a, v) => { heard.push([n, v]); return sp(n, a, v); };
+     try {
+       const x0 = p.x; __run(3, 40, 44); if (!(p.x < x0 - 60 && p.x > x0 - 90)) throw new Error("should drift slowly toward the hero, through the wall: " + x0 + " -> " + p.x);
+       Dungeon.hurtEnemy(p, 999, p.x - 5, p.y); p.hurt(999, 0, 0); Dungeon.attacks.push({ x: p.x, y: p.y - 8, r: 30, dmg: 99 }); Dungeon.resolveHits();
+       if (p.dying > 0 || p.removed) throw new Error("the phantom was hurt");
+       const before = heard.filter(h => h[0] === "heartbeat").map(h => h[1]);
+       const h = Dungeon.heroes[0]; h.buffs.shield = 99; __run(6, 40, 44); if (h.dead) throw new Error("Stone Skin should protect");
+       const after = heard.filter(h => h[0] === "heartbeat").map(h => h[1]); if (!before.length || !(after[after.length - 1] > before[0])) throw new Error("heartbeat should grow louder: " + after);
+       h.buffs.shield = 0; h.blink = 1; __run(0.2, 40, 44); if (h.dead) throw new Error("the trap-door blink should protect");
+       h.blink = 0; h.inv = 1; h.resMax = 5; h.res = 5; __run(0.1, 40, 44); if (!h.dead || h.hp !== 0 || !heard.some(n => n[0] === "reap")) throw new Error("the touch should kill at once");
+     } finally { Sound.play = sp; }
+     __mon(["#########", "#U.....Z#", "#########"]); const drawn = []; const fog = Lighting.drawFog; let fogged = false; Lighting.drawFog = (...a) => { fogged = true; return fog(...a); };
+     const q = Dungeon.enemies[0], qd = q.draw; q.draw = c => drawn.push(fogged); try { Dungeon.draw(); } finally { Lighting.drawFog = fog; } if (drawn.join() !== "true") throw new Error("phantom not drawn over the fog: " + drawn);
+     const s = JSON.parse(JSON.stringify(NetState.snapshot())); NetState.applyWorld(Object.assign(s, { at: 0 }), d => d); if (!Dungeon.enemies[0].ghost || !(Dungeon.enemies[0] instanceof Phantom)) throw new Error("phantom not synced");
+     for (let n = 0; n < 12; n++) { Dungeon.level = 6 + (n % 2) * 6; Dungeon.nextLevel(); const g = Dungeon.enemies.filter(e => e.ghost); if (g.length !== 1) throw new Error(g.length + " phantoms on level " + Dungeon.level);
+       if (Math.hypot(g[0].x - Dungeon.startPos.x, g[0].y - Dungeon.startPos.y) < 160) throw new Error("phantom starts next to the party"); }
+     for (let n = 0; n < 6; n++) { Dungeon.level = 5; Dungeon.nextLevel(); if (Dungeon.enemies.some(e => e.ghost)) throw new Error("a phantom before level 7"); }
+   }`],
+  ["worm (N): hidden mound, bursts and bites within 2 tiles, burrows, never moves, hit only while out", `{
+     const [w] = __mon(["###############", "#U............#", "#......N......#", "#.............#", "###############"]);
+     if (!(w instanceof Worm) || !w.rooted || !w.untouchable) throw new Error("N did not make a hidden worm");
+     const x = w.x, y = w.y, h = Dungeon.heroes[0];
+     __run(1, x + 60, y); if (w.state !== "hidden") throw new Error("burst out with the hero far away");
+     Dungeon.hurtEnemy(w, 99, x - 9, y); Dungeon.attacks.push({ x, y: y - 8, r: 30, dmg: 99 }); Dungeon.resolveHits(); Power.ignite(w); __run(2, x + 60, y);
+     if (w.hp !== w.fullHp || w.burn > 0) throw new Error("hit or burned while burrowed"); Dungeon.draw();
+     __run(0.1, x + 18, y); if (w.state !== "rise" || w.untouchable) throw new Error("did not burst: " + w.state); Dungeon.draw();
+     h.inv = 0; __run(0.6, x + 18, y); if (w.state !== "out" || h.hp !== 38) throw new Error("did not bite: " + w.state + " " + h.hp);
+     Dungeon.hurtEnemy(w, 3, x - 9, y); if (w.hp !== w.fullHp - 3 || w.x !== x || w.y !== y) throw new Error("should be hurt but not pushed"); Dungeon.draw();
+     __run(3, x + 60, y); if (w.state !== "hidden" || !w.untouchable) throw new Error("did not burrow again"); if (w.x !== x || w.y !== y) throw new Error("the worm moved");
+     __mon(["#######", "#U.#N.#", "#..#..#", "#######"]); const w2 = Dungeon.enemies[0]; __run(1, 40, w2.y); if (w2.state !== "hidden") throw new Error("noticed a hero through a wall");
+     __mon(["#########", "#U..N...#", "#########"]); const w3 = Dungeon.enemies[0]; __run(0.6, w3.x + 16, w3.y); Dungeon.hurtEnemy(w3, 99999, w3.x - 9, w3.y); __run(1); if (Dungeon.enemies.includes(w3)) throw new Error("the worm cannot be killed");
+   }`],
+  ["spider (Q) and egg sacs (&): skitters, bites, webs slow for 2 s, sacs hatch 3 small spiders", `{
+     const [s] = __mon(["##################", "#U...............#", "#..........Q.....#", "#................#", "##################"]);
+     if (!(s instanceof Spider) || !s.webs) throw new Error("Q did not make a spider");
+     const h = Dungeon.heroes[0], heard = [], sp = Sound.play; Sound.play = (n, a, v) => { heard.push(n); return sp(n, a, v); };
+     try {
+       let moved = 0, still = 0, lx = s.x; for (let i = 0; i < 90; i++) { h.x = 40; h.y = 44; Dungeon.update(1 / 60); if (Math.abs(s.x - lx) > 0.3) moved++; else still++; lx = s.x; }
+       if (moved < 10 || still < 30) throw new Error("should skitter in bursts: moving " + moved + ", still " + still);
+       s.x = 130; s.y = 46; s.webCd = 0; s.stateT = 0; s.state = "pause"; h.x = 40; h.y = 44; Dungeon.update(1 / 60); if (!Dungeon.hostile.some(p => p.kind === "web")) throw new Error("no web spat");
+       Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.draw(); __run(1, 40, 44); if (!(h.webbed > 0.5) || h.hp !== 40) throw new Error("the web should slow without damage: " + h.webbed + " " + h.hp);
+       const snap = NetState.snapshot(); if (!(snap.heroes[0].webbed > 0)) throw new Error("webbed not synced");
+       const walk = () => { const x0 = h.x, get = Input.get; Input.get = () => ({ x: 1, y: 0 }); try { for (let i = 0; i < 30; i++) h.update(1 / 60, Dungeon); } finally { Input.get = get; } return h.x - x0; };
+       const slow = walk(); __run(2); if (h.webbed > 0) throw new Error("web should last 2 s"); h.x = 40; const free = walk(); if (!(slow < free * 0.6)) throw new Error("not slowed: " + slow + " vs " + free);
+       Dungeon.draw(); h.buffs.shield = 5; if (h.web(2)) throw new Error("Stone Skin should protect"); h.buffs.shield = 0;
+       __mon(["#########", "#U.#..Q.#", "#..#....#", "#########"]); const q = Dungeon.enemies[0]; h.hp = 40; __run(3, 24, q.y); if (h.hp !== 40 || Dungeon.hostile.length) throw new Error("attacked through a wall");
+       __mon(["###########", "#U........#", "#.......&.#", "###########"]); const egg = Dungeon.enemies[0]; if (!(egg instanceof EggSac)) throw new Error("& did not make an egg sac");
+       __run(1, 24, 28); if (egg.hatching > 0) throw new Error("hatched from far away"); __run(0.1, egg.x - 30, egg.y); if (!(egg.hatching > 0)) throw new Error("did not crack");
+       Dungeon.draw(); __run(0.7, 24, 28); const young = Dungeon.enemies.filter(e => e.type === "spiderling"); if (young.length !== 3 || Dungeon.enemies.includes(egg)) throw new Error("expected 3 small spiders, got " + young.length);
+       if (young[0].webs || young[0].scale !== 0.65 || !heard.includes("eggHatch")) throw new Error("small spiders wrong"); Dungeon.draw();
+       __mon(["###########", "#U........#", "#.......&.#", "###########"]); Dungeon.hurtEnemy(Dungeon.enemies[0], 1, 0, 0); __run(0.05, 24, 28); if (Dungeon.enemies.filter(e => e.type === "spiderling").length !== 3) throw new Error("hitting a sac should hatch it");
+     } finally { Sound.play = sp; }
+     let sacs = 0, levels = 0; for (let n = 0; n < 60; n++) { Dungeon.level = 3; Dungeon.nextLevel(); const k = Dungeon.enemies.filter(e => e.type === "egg_sac").length; sacs += k; if (k) levels++; }
+     if (levels < 8 || levels > 36 || sacs > levels * 2) throw new Error("egg sacs on " + levels + " of 60 levels");
+     delete globalThis.__mon; delete globalThis.__run;
+   }`],
+  ["upgrade screen: every 5th level before the shop, all at once, keys and taps, unplugged players", `{
+     const boot = (...cls) => { Game.players = cls.map((c, i) => ({ device: ["kb1", "kb2"][i], look: "knight_m", cls: c, ready: true })); setScene(Dungeon); Dungeon.level = 0; Dungeon.nextLevel(); return Dungeon.heroes; };
+     const get = Input.get, press = {}; Input.get = d => press[d] === null ? null : Object.assign({ x: 0, y: 0 }, press[d]);
+     const tap = (dev, k) => { press[dev] = { [k + "Pressed"]: true }; Dungeon.update(1 / 60); Dungeon.draw(); press[dev] = {}; };
+     try {
+       const [a, b] = boot("warrior", "ranger");
+       Dungeon.level = 4; Dungeon.finishLevel(); if (Dungeon.upgrade || !Dungeon.shop) throw new Error("level 4 should go straight to the shop");
+       Dungeon.shop = null; Dungeon.level = 5; Dungeon.finishLevel(); if (!Dungeon.upgrade || Dungeon.shop) throw new Error("level 5 should open the upgrade screen");
+       tap("kb1", "attack"); if (Dungeon.upgrade.pick[0].strength) throw new Error("a held-over attack press picked something");
+       for (let i = 0; i < 40; i++) Dungeon.update(1 / 60);
+       for (let i = 0; i < 4; i++) tap("kb1", "down"); tap("kb1", "attack"); if (Dungeon.upgrade.ready[0]) throw new Error("done without choosing");
+       tap("kb1", "down"); tap("kb1", "attack"); tap("kb2", "down"); tap("kb2", "attack");                          // both choose at the same time
+       if (Dungeon.upgrade.pick[0].strength !== "dmg" || Dungeon.upgrade.pick[1].strength !== "cheap") throw new Error("picks " + JSON.stringify(Dungeon.upgrade.pick));
+       tap("kb1", "down"); tap("kb1", "down"); tap("kb1", "down"); tap("kb1", "attack"); if (Dungeon.upgrade.pick[0].style !== "focus") throw new Error("style not picked: " + JSON.stringify(Dungeon.upgrade.pick[0]));
+       tap("kb1", "down"); tap("kb1", "attack"); if (!Dungeon.upgrade.ready[0]) throw new Error("not ready"); tap("kb1", "skill"); if (Dungeon.upgrade.ready[0]) throw new Error("ability should undo"); tap("kb1", "attack");
+       const L = Upgrade.layout(Dungeon), bx = L.x0 + L.pw + L.gap + 50, row = k => ({ x: bx, y: L.y + Upgrade.ROWS[k].y + 5, device: "kb2" });
+       Touch.taps.push(row(2), row(4)); Dungeon.update(1 / 60);
+       if (Dungeon.upgrade || !Dungeon.shop) throw new Error("both ready: the shop should open");
+       if (a.up.dmg !== 1 || a.up.style !== "focus" || b.up.cheap !== 1 || b.up.style !== "area") throw new Error("not applied: " + JSON.stringify([a.up, b.up]));
+       if (Power.name(a) !== "Crushing Blow" || Power.name(b) !== "Arrow Volley") throw new Error("names");
+       // Next time the style is preselected and can be switched; a free-arrow ranger cannot take it again.
+       Dungeon.shop = null; Upgrade.open(Dungeon); if (Dungeon.upgrade.pick[0].style !== "focus") throw new Error("style not kept");
+       if (!Upgrade.items(b)[1].disabled) throw new Error("free arrows offered twice");
+       press.kb1 = null; Dungeon.upgrade.wait = 0; Dungeon.upgrade.pick[1] = { strength: "dmg", style: "focus" }; Dungeon.upgrade.ready[1] = true; Dungeon.update(1 / 60);
+       if (Dungeon.upgrade || a.up.dmg !== 2 || a.up.style !== "focus" || b.up.style !== "focus" || Power.level(b) !== 2) throw new Error("unplugged player held up the party: " + JSON.stringify([a.up, b.up]));
+       // The HUD names the style and level; the weapon gets better.
+       Dungeon.shop = null; const texts = [], ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); Dungeon.draw(); delete ctx.fillText;
+       if (!texts.includes("Crushing Blow Lv2") || !texts.includes("Piercing Shot Lv2")) throw new Error("HUD: " + texts);
+       if (Power.weapon(a).sprite !== "weapon_knight_sword" || Power.weapon(b).sprite !== "weapon_bow_2") throw new Error("weapon looks");
+       for (const cls in GameData.weaponSteps) for (const w of GameData.weaponSteps[cls]) if (w.sprite && !__frames.includes(w.sprite)) throw new Error("missing " + w.sprite);
+       // Network: state the other screens need.
+       Upgrade.open(Dungeon); const s = JSON.parse(JSON.stringify(NetState.snapshot()));
+       if (!s.upgrade || s.heroes[0].up.style !== "focus" || s.heroes[0].up.dmg !== 2) throw new Error("upgrade not in the snapshot"); Dungeon.upgrade = null;
+     } finally { Input.get = get; }
+   }`],
+  ["attack effects: slash trail, sparks and white flash on a sword hit; arrows stick (max 3), follow, drop on death, stick in walls; low detail; synced", `{
+     const boot = (look, cls) => { Game.players = [{ device: "kb1", look, cls, ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: ["############", "#U.........#", "#..........#", "#..........#", "############"] };
+       Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0; const h = Dungeon.heroes[0]; h.x = 56; h.y = 44; h.aim = { x: 1, y: 0 }; return h; };
+     const dummy = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = e.fullHp = 100; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+     const run = n => { for (let i = 0; i < n; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } };
+     const kind = k => Dungeon.effects.filter(f => f.netKind === k);
+     let h = boot("knight_m", "warrior"); let e = dummy(76, 44); let arcs = 0; const arc = ctx.arc; h.attack(Dungeon); h.swing = 0.08; ctx.arc = () => { arcs++; }; h.draw(ctx); ctx.arc = arc;
+     if (!(arcs >= 18)) throw new Error("no slash trail: " + arcs);
+     Dungeon.resolveHits(); if (kind("spark").length !== 1 || !(e.hitT > 0)) throw new Error("no spark / flash");
+     const low = Perf.mode; let full = 0, few = 0; const fr = ctx.fillRect;
+     ctx.fillRect = () => { full++; }; Perf.mode = "high"; kind("spark")[0].draw(ctx); ctx.fillRect = () => { few++; }; Perf.mode = "low"; kind("spark")[0].draw(ctx); ctx.fillRect = fr; Perf.mode = low;
+     if (!(few < full)) throw new Error("low detail should draw fewer particles " + few + "/" + full);
+     run(20); if (e.hitT > 0 || kind("spark").length) throw new Error("the flash and sparks should be gone");
+     h = boot("elf_m", "ranger"); e = dummy(110, 44);
+     const shoot = () => { Dungeon.projectiles.push(new Projectile("arrow", h.x + 8, h.y - 8, 1, 0, 1)); run(20); };
+     shoot(); shoot(); shoot(); shoot(); if (kind("stuck").length !== 3) throw new Error("expected 3 stuck arrows, got " + kind("stuck").length);
+     const a = kind("stuck")[0], x0 = a.x; e.x += 30; run(1); if (Math.abs(a.x - x0 - 30) > 0.01) throw new Error("the arrow did not move with the enemy");
+     const net = JSON.parse(JSON.stringify(NetState.snapshot())).effects.find(f => f.fx === "stuck");
+     if (!net || net.angle !== 0 || !(net.h > 0)) throw new Error("stuck arrow not in the snapshot " + JSON.stringify(net));
+     e.dying = 0.4; run(30); if (a.h !== 0 || a.host) throw new Error("the arrow did not drop: h " + a.h);
+     run(240); if (kind("stuck").length) throw new Error("stuck arrows should be gone after 4 s");
+     Dungeon.enemies = []; shoot(); run(30); const w = kind("stuck")[0]; if (!w || w.host || !(w.x > 160)) throw new Error("no arrow in the wall");
+     run(100); if (kind("stuck").length) throw new Error("wall arrows should be brief");
+     const f = new Projectile("fire", h.x + 8, h.y - 8, 1, 0, 1); Dungeon.projectiles.push(f); dummy(110, 44); run(20); if (!kind("stuck").some(s => s.fire)) throw new Error("no smoldering arrow"); }`],
+  ["the race decides the class: lobby has no class choice, shows class, weapon, resource and power attacks", `{
+     const want = { knight: "warrior", wizzard: "mage", elf: "ranger", dwarf: "berserker", lizard: "beast" };
+     for (const look of GameData.looks) if (GameData.classOf(look) !== want[look.split("_")[0]]) throw new Error(look + " -> " + GameData.classOf(look));
+     Game.players = []; setScene(Lobby); Lobby.join("kb1"); const p = Game.players[0];
+     for (let n = 0; n < GameData.looks.length; n++) {
+       const cls0 = p.cls; Input.keyDown("KeyS"); Input.update(); Lobby.update(1 / 60); Input.keyUp("KeyS"); Input.update(); if (p.cls !== cls0) throw new Error("down still changes the class");
+       const texts = [], ft = ctx.fillText; ctx.fillText = s => texts.push(String(s)); Lobby.draw(); ctx.fillText = ft;
+       const c = GameData.classes[p.cls];
+       if (p.cls !== GameData.classOf(p.look) || !texts.includes(c.name) || !texts.includes("Hold: " + GameData.power[p.cls].name) || !texts.some(t => t.startsWith(c.arms + "  -  "))) throw new Error(p.look + " panel: " + texts.join("|"));
+       Input.keyDown("KeyD"); Input.update(); Lobby.update(1 / 60); Input.keyUp("KeyD"); Input.update();
+     }
+     Game.players = []; }`],
+  ["Berserker and Beast: axe chop, Ground Slam, Axe Throw, bites, Fury, healing, Triple Chomp, Frenzy, Crushing Jaws, shop, sync", `{
+     const boot = (look, up) => { Game.players = [{ device: "kb1", look, cls: GameData.classOf(look), ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: ["################", "#U.............#", "#..............#", "#..............#", "#..............#", "#..............#", "################"] };
+       Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0; const h = Dungeon.heroes[0]; h.x = 100; h.y = 60; h.aim = { x: 1, y: 0 }; h.stickAim = false; Object.assign(h.up, up || {}); return h; };
+     const dummy = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = e.fullHp = 100; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+     const run = s => { for (let i = 0; i < s * 60; i++) { Input.update(); Dungeon.update(1 / 60); Dungeon.draw(); } };
+     const lost = e => 100 - e.hp, near = (a, b, what) => { if (Math.abs(a - b) > 0.01) throw new Error(what + ": " + a + " expected " + b); };
+     // Berserker: a slower, wider, harder chop with chips; armor.
+     let h = boot("dwarf_m"), a = dummy(125, 60), b = dummy(108, 82); h.attack(Dungeon); Dungeon.resolveHits();
+     near(lost(a), 5, "chop damage"); near(lost(b), 5, "wide arc"); if (!Dungeon.effects.some(f => f.kind === "wood")) throw new Error("no wood chips");
+     if (!(h.cls.cooldown > GameData.classes.warrior.cooldown) || h.cls.resource !== "armor") throw new Error("berserker numbers");
+     // Ground Slam: everything around is hurt, pushed and stunned.
+     h = boot("dwarf_f"); a = dummy(135, 60); b = dummy(70, 60); const x0 = a.x; Power.fire(h, Dungeon); Dungeon.resolveHits();
+     near(lost(a), 8, "slam"); near(lost(b), 8, "slam behind"); if (!(a.x > x0 + 10) || !(a.stun >= 0.5) || !(b.x < 70)) throw new Error("no knockback / stun " + a.x + " " + a.stun);
+     // Axe Throw: each enemy on the line is hit going out and coming back.
+     h = boot("dwarf_m", { style: "focus" }); a = dummy(140, 60); b = dummy(170, 60); Power.fire(h, Dungeon);
+     if (!h.thrown || Power.usable(h) || Dungeon.projectiles[0].sprite !== "weapon_axe") throw new Error("no thrown axe");
+     run(0.2); const net = JSON.parse(JSON.stringify(NetState.snapshot())); if (net.projectiles[0].kind !== "axe" || !net.projectiles[0].sprite || !net.heroes[0].thrown) throw new Error("axe not synced");
+     run(1.5); near(lost(a), 22, "axe out and back"); near(lost(b), 22, "axe out and back 2"); if (h.thrown || Dungeon.projectiles.length) throw new Error("the axe did not come back");
+     // Beast: bites lunge, fill Fury, heal 1 hp every 4 that land; air bites do neither.
+     h = boot("lizard_m"); if (h.res !== 0 || h.cls.weapon) throw new Error("beast starts " + h.res);
+     h.hp = 4; let x = h.x; h.attack(Dungeon); run(0.3); if (!(h.x > x + 4) || h.res !== 0 || h.bites) throw new Error("lunge " + (h.x - x) + " fury " + h.res);
+     h.x = 100; h.aim = { x: 1, y: 0 }; a = dummy(118, 60); const c = dummy(118, 66);
+     for (let i = 0; i < 4; i++) { h.x = 100; h.y = 60; a.x = c.x = 118; a.y = 60; c.y = 66; Dungeon.attacks.length = 0; h.attack(Dungeon); if (!Dungeon.effects.some(f => f.netKind === "chomp")) throw new Error("no chomp"); Dungeon.resolveHits(); run(0.05); }
+     if (h.bites !== 4 || h.hp !== 5 || !(h.res > 3.5)) throw new Error("fed " + h.bites + " hp " + h.hp + " fury " + h.res);
+     const f = h.res; run(1.5); near(h.res, f - 0, "fury drained too early"); run(2); if (!(h.res < f)) throw new Error("fury should drain slowly");
+     // Full Fury: the next charge is instant and spends it; otherwise it takes a second.
+     h = boot("lizard_f"); h.res = h.resMax; h.sinceBite = 0; Input.keyDown("Space"); run(GameData.power.holdDelay + 0.05); if (h.charge !== 1) throw new Error("not instant: " + h.charge); Input.keyUp("Space"); run(0.05);
+     if (!(h.spin > 0) || h.res > 0.01) throw new Error("no triple chomp, or Fury not spent: " + h.res);
+     h = boot("lizard_m"); Input.keyDown("Space"); run(GameData.power.holdDelay + 0.3); if (!(h.charge > 0 && h.charge < 1)) throw new Error("charge without Fury " + h.charge); Input.keyUp("Space"); run(1);
+     // Triple Chomp: three snaps of double-size jaws, only in front. Frenzy is wider, Crushing Jaws narrow and harder.
+     const at = (deg, r) => dummy(100 + Math.cos(deg * Math.PI / 180) * (r || 22), 60 + Math.sin(deg * Math.PI / 180) * (r || 22));
+     for (const [style, side, per] of [[null, [30], 4], ["area", [30, 70], 4], ["focus", [], 9]]) {
+       h = boot("lizard_m", { style }); h.stickAim = true; a = at(0); const s30 = at(30), s70 = at(70), back = at(180, 18);
+       const snd = [], play = Sound.play; Sound.play = n => snd.push(n); Dungeon.attacks.length = 0; Power.fire(h, Dungeon); Dungeon.resolveHits();
+       near(lost(a), per, style + " first snap"); if (Dungeon.effects.filter(f => f.netKind === "chomp" && f.big).length !== 1) throw new Error("no big jaws");
+       run(1); Sound.play = play; near(lost(a), 3 * per, style + " three snaps"); near(lost(back), 0, style + " bit behind");
+       near(lost(s30), side.includes(30) ? 3 * per : 0, style + " at 30 degrees"); near(lost(s70), side.includes(70) ? 3 * per : 0, style + " at 70 degrees");
+       if (snd.filter(n => n === "crunch").length !== 3 || h.spin > 0) throw new Error("crunches " + snd.join()); }
+     h = boot("lizard_m"); if (Upgrade.items(h).map(i => i.label).join("|").indexOf("Frenzy|Crushing Jaws") < 0) throw new Error("lizard styles");
+     // A joined device rebuilds the new effects and the thrown axe.
+     h = boot("lizard_m"); Dungeon.effects.push(new Chomp(110, 60, 8, 0), new Spark(110, 60, 8, "wood"), new StuckArrow(120, 60, 8, 0, true));
+     const ax = new Projectile("axe", 120, 52, 1, 0, 1); Object.assign(ax, { sprite: "weapon_axe", owner: h, hits: new Set(), range: 50 }); Dungeon.projectiles.push(ax);
+     const snap = JSON.parse(JSON.stringify(NetState.snapshot())); NetState.clear(); NetState.applyWorld(snap, d => d);
+     if (Dungeon.effects.map(f => f.constructor.name).join() !== "Chomp,Spark,StuckArrow" || Dungeon.projectiles[0].sprite !== "weapon_axe") throw new Error("guest rebuild: " + Dungeon.effects.map(f => f.constructor.name));
+     Dungeon.draw(); NetState.clear();
+     // Shop: Fury gain for the Beast, armor for the Berserker.
+     if (Shop.items(h)[1].label !== "Faster Fury gain") throw new Error(Shop.items(h)[1].label); Shop.buy(h, "resource"); h.res = 0; h.fed(); near(h.res, 1.25, "faster Fury");
+     h = boot("dwarf_m"); if (Shop.items(h)[1].label !== "Armor +1") throw new Error("berserker shop"); Shop.buy(h, "resource"); near(h.resMax, 3, "armor");
+     for (const look of ["dwarf_m", "lizard_m"]) { h = boot(look); Upgrade.open(Dungeon); Upgrade.draw(Dungeon); Dungeon.upgrade = null; Controls.drawPower(10, 200); }
+     }`],
+  ["upgraded power attacks: damage and cost, Crushing Blow, Arrow Volley, Piercing Shot, bigger Storm, Thunderbolt, walls", `{
+     const MAP = ["########################"]; for (let r = 0; r < 14; r++) MAP.push("#" + ".".repeat(22) + "#"); MAP.push("########################"); MAP[13] = "#.U" + ".".repeat(20) + "#";
+     const hero = (cls, up) => { Game.players = [{ device: "kb1", look: "elf_m", cls, ready: true }]; setScene(Dungeon); Levels[998] = { torches: "none", map: MAP }; Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998];
+       Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.pickups = []; const h = Dungeon.heroes[0]; Object.assign(h.up, up); h.x = 120; h.y = 120; h.aim = { x: 1, y: 0 }; h.stickAim = true; return h; };
+     const dummy = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = e.maxHp = 500; e.update = () => {}; Dungeon.enemies.push(e); return e; };
+     const fire = (h, s) => { Dungeon.attacks.length = 0; Power.fire(h, Dungeon); Dungeon.resolveHits(); for (let i = 0; i < (s || 1) * 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } };
+     const lost = e => 500 - e.hp, near = (a, b, what) => { if (Math.abs(a - b) > 0.01) throw new Error(what + ": " + a + ", expected " + b); };
+     let h = hero("warrior", { dmg: 1, style: "focus" }); let front = dummy(140, 120), behind = dummy(90, 120); Dungeon.attacks.length = 0; Power.fire(h, Dungeon); Dungeon.resolveHits();
+     near(lost(front), 3 * 8 * 1.4, "Crushing Blow"); near(lost(behind), 0, "Crushing Blow reaches behind");
+     h = hero("warrior", { dmg: 2, style: "area" }); const far = dummy(158, 120); fire(h); near(lost(far), 2 * 3 * 2 * 1.8, "wider Whirlwind at +80%");
+     h = hero("warrior", { cheap: 2 }); near(Power.chargeTime(h), 1 / 1.8, "faster charge"); Input.keyDown("Space"); for (let i = 0; i < 52; i++) { Input.update(); Dungeon.update(1 / 60); } if (h.charge < 1) throw new Error("not full after 0.85 s: " + h.charge); Input.keyUp("Space"); Input.update(); Dungeon.update(1 / 60);
+     h = hero("ranger", { dmg: 1, style: "area" }); h.res = 6; const row = [150, 190, 230].map(x => dummy(x, 120)), side = dummy(200, 160); Power.fire(h, Dungeon);
+     if (Dungeon.projectiles.filter(p => p.kind === "fire").length !== 5 || h.res !== 5) throw new Error("volley: 5 arrows for 1 arrow");
+     for (let i = 0; i < 60; i++) Dungeon.update(1 / 60); if (!(lost(side) > 0)) throw new Error("the spread missed an enemy off to the side");
+     const one = dummy(140, 120); Dungeon.enemies = [one]; h.res = 6; fire(h); if (lost(one) > 4 * 1.4 + 3.01) throw new Error("one enemy was hit by several volley arrows: " + lost(one));
+     h = hero("ranger", { cheap: 1, style: "focus" }); h.res = 0; h.reloading = 1; if (!Power.usable(h)) throw new Error("free arrows should not need a quiver");
+     const line = [150, 180, 210, 240, 270, 300].map(x => dummy(x, 120)); Power.fire(h, Dungeon); if (h.res !== 0) throw new Error("free arrows cost something"); for (let i = 0; i < 6; i++) Dungeon.draw(); for (let i = 0; i < 60; i++) Dungeon.update(1 / 60);
+     if (line.some(e => lost(e) < 12)) throw new Error("Piercing Shot should hit all six for triple: " + line.map(lost));
+     h = hero("mage", { style: "area", dmg: 1 }); const edge = dummy(120 + 78, 120); fire(h, 0.1); near(lost(edge), 4 * 2 * 1.4, "bigger Storm");
+     h = hero("mage", { cheap: 2, style: "focus" }); if (Power.manaCost(h) !== 10) throw new Error("mana cost " + Power.manaCost(h));
+     const n1 = dummy(160, 120), n2 = dummy(200, 120); h.res = 30; fire(h, 0.1); near(lost(n1), 4 * 7, "Thunderbolt"); near(lost(n2), 0, "Thunderbolt hit two"); if (h.res > 22) throw new Error("mana not spent");
+     if (!(n1.stun > 0)) throw new Error("no stun");
+     // Walls still stop everything.
+     for (const [cls, style] of [["warrior", "focus"], ["ranger", "focus"], ["ranger", "area"], ["mage", "focus"], ["mage", "area"]]) {
+       h = hero(cls, { style }); h.res = h.resMax = 30; Room.load(["##########", "#...#....#", "#...#....#", "##########"]); h.x = 56; h.y = 36; const e = dummy(88, 36); fire(h); if (lost(e)) throw new Error(cls + " " + style + " hit through a wall"); }
+   }`],
+  ["frozen heroes can't be hurt; health drops and the goblin bomb radius; the axe faces the way the dwarf does", `{
+     const boot = look => { Game.players = [{ device: "kb1", look, cls: GameData.classOf(look), ready: true }]; setScene(Dungeon); Dungeon.enemies = []; return Dungeon.heroes[0]; };
+     let h = boot("knight_m"); h.inv = 0; h.freeze(1); const hp = h.hp, res = h.res;
+     h.hurt(3); h.inv = 0; h.reap(); if (h.ignite()) throw new Error("set alight while frozen"); h.burnTicks = 2; h.burnTick = 0.01; h.updateBurn(0.1);
+     if (h.hp !== hp || h.res !== res || h.dead) throw new Error("a frozen hero was hurt: " + h.hp + " " + h.res);
+     h.burnTicks = 0; h.frozen = 0; h.inv = 0; h.hurt(3); if (h.res + h.hp >= res + hp) throw new Error("thawed heroes should be hurt again");
+     if (Math.abs(GameData.healthCrateChance - 1.25 / 11) > 1e-9) throw new Error("health drop chance");
+     if (Math.abs(GameData.bomb.blast - GameData.barrel.blast * 0.85) > 0.05 || GameData.barrel.blast !== 34) throw new Error("blast radii");
+     const b = new Bomb(100, 100, 100, 100); Dungeon.explosions = []; b.landed = true; b.fuse = 0; b.update(0.1, Dungeon); if (Dungeon.explosions[0].r !== GameData.bomb.blast) throw new Error("bomb radius " + Dungeon.explosions[0].r);
+     h = boot("dwarf_m"); const sd = Sprites.draw; let flip; Sprites.draw = (c, n, x, y, o) => { if (n === "weapon_axe") flip = !!(o && o.flip); };
+     try { for (const [face, swing] of [[1, 0], [-1, 0], [1, 0.15], [-1, 0.15]]) { h.face = face; h.swing = swing; h.aim = { x: face, y: 0 }; flip = null; h.draw(ctx); if (flip !== (face < 0)) throw new Error("axe flip " + flip + " facing " + face + " swing " + swing); } }
+     finally { Sprites.draw = sd; } }`],
+  ["mage shop: Faster casting cuts both cooldowns by 15% a time, up to 45%", `{
+     Game.players = [{ device: "kb1", look: "wizzard_m", cls: "mage", ready: true }, { device: "kb2", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); Dungeon.enemies = []; Dungeon.startEnemies = 0;
+     const [h, k] = Dungeon.heroes; if (Shop.items(k).some(i => i.key === "cast")) throw new Error("only the mage buys this");
+     Shop.open(Dungeon); h.gold = 1000; Dungeon.shop.sel[0] = Shop.items(h).findIndex(i => i.label === "Faster casting");
+     for (let i = 0; i < 4; i++) Shop.activate(h, 0, Dungeon.shop); Shop.draw(Dungeon); Dungeon.shop = null;
+     const it = Shop.items(h).find(i => i.key === "cast"); if (h.bought.cast !== 3 || !it.disabled || it.off !== "Max" || h.gold !== 1000 - 25 - 45 - 65) throw new Error("bought " + h.bought.cast + ", gold " + h.gold);
+     if (Math.abs(h.castMult - 0.55) > 1e-9) throw new Error("castMult " + h.castMult);
+     const get = Input.get; let now = { skillPressed: true }; Input.get = () => now;
+     try { h.update(1 / 60, Dungeon); if (Math.abs(h.abilityCd - h.ability().cooldown * 0.55) > 0.001) throw new Error("ability cooldown " + h.abilityCd);
+       h.charge = 1; h.res = 30; now = {}; h.updateCharge(1 / 60, now, false, Dungeon); if (Math.abs(h.powerCd - GameData.power.cooldown * 0.55) > 0.001) throw new Error("power cooldown " + h.powerCd); }
+     finally { Input.get = get; } }`],
+  ["screen shake and flash never carry into the next screen", `{
+     const boot = () => { Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); const d = Dungeon; d.addShake("barrel"); d.flash = 1; d.nudge = { x: 0, y: 0, t: 0 }; return d; };
+     const calm = what => { if (Dungeon.shakeAmp || Dungeon.flash || Dungeon.nudge) throw new Error("camera effects carried into " + what); };
+     let d = boot(); d.finishLevel(); calm("the shop"); d.shop = null;
+     d = boot(); d.level = GameData.upgrade.every; d.finishLevel(); calm("the upgrade screen"); d.upgrade = null;
+     d = boot(); d.heroes[0].dead = true; d.update(1 / 60); calm("game over");
+     for (const s of [Lobby, GameOver, Dungeon]) { d = boot(); setScene(s); calm("another scene"); } }`],
+  ["no menu or HUD text reads undefined or NaN, for any class, style or strength", `{
+     const bad = [], ft = ctx.fillText; ctx.fillText = s => { if (/undefined|NaN|null/.test(String(s))) bad.push(String(s)); };
+     try { for (const look of ["knight_m", "elf_m", "wizzard_m", "dwarf_m", "lizard_m"]) {
+       Game.players = []; setScene(Lobby); Lobby.join("kb1"); Object.assign(Game.players[0], { look, cls: GameData.classOf(look) }); Lobby.draw();
+       setScene(Dungeon); const h = Dungeon.heroes[0];
+       for (const style of [null, "area", "focus"]) for (const key of ["dmg", "cheap"]) { h.up = { dmg: 0, cheap: 0, style }; h.up[key] = 2;
+         Dungeon.draw(); Upgrade.open(Dungeon); Upgrade.draw(Dungeon); Dungeon.upgrade = null; Shop.open(Dungeon); Shop.draw(Dungeon); Dungeon.shop = null; }
+     } Controls.drawPower(0, 0); } finally { ctx.fillText = ft; }
+     if (bad.length) throw new Error(bad.join(" | ")); Game.players = []; }`],
+  ["a biting lizard shrugs off enemy bites and touches, but not shots, blasts, traps or the phantom", `{
+     const boot = look => { Game.players = [{ device: "kb1", look, cls: GameData.classOf(look), ready: true }]; setScene(Dungeon); Dungeon.enemies = []; const h = Dungeon.heroes[0]; h.hp = h.maxHp = 20; h.inv = 0; return h; };
+     for (const busy of ["swing", "spin"]) {
+       let h = boot("lizard_m"); h[busy] = 0.1; const g = new Enemy("goblin", h.x + 6, h.y); g.attackCd = 0; Dungeon.enemies = [g]; const los = Dungeon.lineOfSight; Dungeon.lineOfSight = () => true;
+       try { for (let i = 0; i < 4; i++) g.update(1 / 60, Dungeon); } finally { Dungeon.lineOfSight = los; }
+       h.hurt(2); if (h.hp !== 20 || h.inv) throw new Error("bitten while biting (" + busy + ") " + h.hp);
+       for (const from of ["shot", "blast", "trap"]) { h.inv = 0; h.hurt(1, from); } if (h.hp !== 17) throw new Error("shots and blasts should still hurt: " + h.hp);
+       h.reap(); if (!h.dead) throw new Error("the phantom should still kill"); }
+     let h = boot("lizard_m"); h.hurt(2); if (h.hp !== 18) throw new Error("a lizard not biting can be bitten");
+     h = boot("knight_m"); h.swing = 0.1; h.res = 0; h.hurt(2); if (h.hp !== 18) throw new Error("only the lizard is protected"); }`],
+  ["end-of-game stats: gold, damage, healing received and given, kills, party totals; synced", `{
+     const boot = () => { Game.players = [["kb1", "knight_m"], ["kb2", "wizzard_m"]].map(([device, look]) => ({ device, look, cls: GameData.classOf(look), ready: true })); setScene(Dungeon); Dungeon.enemies = []; Dungeon.startEnemies = 0; return Dungeon.heroes; };
+     const [k, m] = boot(); const g = Dungeon.makeEnemy("goblin", 100, 100); g.hp = 4;
+     Dungeon.hurtEnemy(g, 3, 90, 100, "melee", false, k); Dungeon.hurtEnemy(g, 30, 90, 100, "melee", false, k);
+     if (k.stats.damage !== 4 || k.stats.kills !== 1) throw new Error("damage/kills " + JSON.stringify(k.stats));
+     // A real swing, a fireball and a barrel are credited too.
+     const dum = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = 50; e.update = () => {}; Dungeon.enemies = [e]; return e; };
+     let e = dum(k.x + 14, k.y); k.aim = { x: 1, y: 0 }; k.stickAim = true; Dungeon.attacks.length = 0; k.attack(Dungeon); Dungeon.resolveHits(); if (!(k.stats.damage > 4)) throw new Error("sword not credited");
+     e = dum(m.x + 14, m.y); m.aim = { x: 1, y: 0 }; m.stickAim = true; m.attack(Dungeon); for (let i = 0; i < 20; i++) Dungeon.update(1 / 60); if (!(m.stats.damage > 0)) throw new Error("fireball not credited");
+     Dungeon.explosions = []; const bar = Dungeon.makeBlocker("barrel", 3, 3); e = dum(bar.cx + 12, bar.cy + 4); e.floats = true; const d0 = k.stats.damage; Dungeon.hitBlocker(bar, k); for (let i = 0; i < 30; i++) Dungeon.update(1 / 60); if (!(k.stats.damage > d0)) throw new Error("barrel not credited");
+     k.hp = 1; k.heal(3, m); k.heal(99); if (k.stats.healed !== k.maxHp - 1 || m.stats.given !== 3) throw new Error("healing " + k.stats.healed + " " + m.stats.given);
+     const p = new Pickup("gold", m.x, m.y, 12); p.pop = 0; p.update(1 / 60, Dungeon); if (m.stats.gold + k.stats.gold !== 12) throw new Error("gold");
+     setScene(GameOver); GameOver.go("stats"); const s = JSON.parse(JSON.stringify(NetState.snapshot()));
+     if (!s.over.stats || s.over.stats.length !== 2 || s.over.stats[1].given !== 3) throw new Error("stats not synced " + JSON.stringify(s.over));
+     const texts = [], ft = ctx.fillText; ctx.fillText = t => texts.push(String(t)); GameOver.draw(); ctx.fillText = ft;
+     for (const w of ["P1", "P2", "PARTY", "Gold collected", "Damage dealt", "Healing received (hearts)", "Healing given (hearts)", "Kills", "1.5"]) if (!texts.includes(w)) throw new Error("stats screen lacks " + w);
+     const [k2] = boot(); if (k2.stats.damage || k2.stats.gold) throw new Error("stats should be per game"); }`],
+  ["tornado trap: a twister crosses the map over walls, throws without damage, spares bosses and the phantom; placed from level 5; synced", `{
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }, { device: "kb2", look: "elf_m", cls: "ranger", ready: true }]; setScene(Dungeon);
+     Levels[998] = { torches: "none", map: ["############", "#U.........#", "#..%.......#", "#....#.....#", "#..........#", "############"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.stairs = null;
+     const [h, o] = Dungeon.heroes, p = Traps.list().find(t => t.kind === "tornado"); if (!p) throw new Error("% did not make a tornado trap");
+     o.x = 24; o.y = 76; h.x = p.x; h.y = p.y + 3; h.inv = 0; const hp = h.hp + h.res;
+     const rnd = Math.random; Math.random = () => 0; try { Dungeon.update(1 / 60); } finally { Math.random = rnd; }
+     if (p.twisters.length !== 1 || !h.air || !(p.cd > 5.9)) throw new Error("no tornado / not thrown " + p.twisters.length + " " + !!h.air);
+     for (let i = 0; i < 80; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } if (h.hp + h.res !== hp) throw new Error("the tornado did damage");
+     const w = p.twisters[0]; if (!w || Math.abs(Math.hypot(w.vx, w.vy) - GameData.classes.warrior.speed) > 0.01 || w.vy !== 0) throw new Error("not a straight line at walking speed");
+     // Over walls and off the map.
+     for (let i = 0; i < 200; i++) Dungeon.update(1 / 60); if (p.twisters.length) throw new Error("still on the map at " + p.twisters[0].x);
+     // Bosses, the phantom and dug-in things are immune; ordinary enemies and wraiths are not.
+     const mk = type => { const e = Dungeon.makeEnemy(type, 0, 0); e.update = () => {}; return e; };
+     const boss = mk("ogre"); boss.boss = true; const list = [mk("goblin"), mk("wraith"), boss, mk("phantom"), mk("egg_sac")];
+     p.cd = 6; h.x = o.x = 24; Dungeon.enemies = list; for (const e of list) { e.x = 130; e.y = 60; } p.twisters = [{ x: 130, y: 60, vx: 0, vy: 0, t: 0, howl: 0, done: new WeakSet() }]; Traps.update(1 / 60, Dungeon);
+     if (list.map(e => e.air ? 1 : 0).join("") !== "11000") throw new Error("thrown: " + list.map(e => e.air ? 1 : 0).join(""));
+     // Not through a wall: a twister inside one leaves a hero beside it alone.
+     h.air = null; h.x = 96; h.y = 56; Dungeon.enemies = []; p.twisters = [{ x: 87, y: 56, vx: 0, vy: 0, t: 0, howl: 0, done: new WeakSet() }]; Traps.update(1 / 60, Dungeon); if (h.air) throw new Error("reached through a wall");
+     p.twisters = [{ x: 50, y: 60, vx: 70, vy: 0, t: 0, howl: 0, done: new WeakSet() }]; const snap = JSON.parse(JSON.stringify(NetState.snapshot())); p.twisters = []; NetState.applyWorld(snap, d => d);
+     const g = Traps.list().find(t => t.kind === "tornado"); if (g.twisters.length !== 1 || g.twisters[0].x !== 50) throw new Error("not synced"); Traps.tick(0.1); if (Math.abs(g.twisters[0].x - 57) > 0.01) throw new Error("guest does not carry it on"); NetState.clear();
+     const G = GameData.tornado, seen = [];
+     for (const lv of [4, 5, 6, 7, 8, 9]) { Game.players = Game.players.slice(0, 1); setScene(Dungeon); Dungeon.level = lv - 1; Dungeon.nextLevel(); const n = Traps.list().filter(t => t.kind === "tornado").length; if (lv < G.from ? n : n < G.count[0] || n > G.count[1]) throw new Error(n + " tornado tiles on level " + lv); seen.push(n); } }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");
@@ -1227,18 +1710,18 @@ const steps = [
      Input.keyUp("Space"); __frames(0.1); if (Dungeon.projectiles.some(p => p.kind === "fire") || h.powerCd > 0 || h.res !== 5) throw new Error("an early release fired or cost something (res " + h.res + ")");
      Input.keyUp("Space");
    }`],
-  ["charging: half speed, and hits / freezing / stuns / swallowing cancel it (hold has to be released first)", `{
+  ["charging: half speed; hits don't cancel it, freezing / stuns / swallowing / trap doors do (hold has to be released first)", `{
      const h = __arena("warrior"); h.powerCd = 0;
      const dist = hold => { h.x = 150; h.y = 140; if (hold) Input.keyDown("Space"); Input.keyDown("KeyD"); __frames(hold ? 0.5 : 0.0); const x0 = h.x; __frames(0.4); Input.keyUp("KeyD"); Input.keyUp("Space"); __frames(0.05); return h.x - x0; };
      const free = dist(false), charging = dist(true); if (!(charging > 0 && Math.abs(charging / free - 0.5) < 0.12)) throw new Error("charging speed should be half (" + charging.toFixed(1) + " vs " + free.toFixed(1) + ")");
      __frames(0.5); h.powerCd = 0;
      const charged = () => { Input.keyDown("Space"); __frames(0.7); if (!(h.charge > 0)) throw new Error("could not start charging"); };
      const holdOn = what => { __frames(1.2); if (h.charge > 0) throw new Error(what + ": charging came back while the button was still held"); Input.keyUp("Space"); __frames(0.05); h.powerCd = 0; };
-     charged(); h.inv = 0; h.hurt(1); if (h.charge > 0) throw new Error("damage did not cancel the charge"); holdOn("damage");
+     charged(); h.inv = 0; const hp = h.hp; h.res = 0; h.hurt(1); if (h.hp !== hp - 1 || !(h.charge > 0)) throw new Error("an ordinary hit cancelled the charge (or did no damage)"); Input.keyUp("Space"); __frames(0.05); h.powerCd = 0;
+     charged(); h.fall = { t: 0, door: { x: h.x, y: h.y } }; h.updateCharge(1 / 60, { attack: true }, true, Dungeon); if (h.charge > 0) throw new Error("falling through a trap door did not cancel the charge"); h.fall = null; holdOn("trap door");
      charged(); h.frozen = 0; h.freeze(1); if (h.charge > 0) throw new Error("freezing did not cancel the charge"); h.frozen = 0; holdOn("freeze");
      charged(); h.dizzy = 0.5; __frames(0.05); if (h.charge > 0) throw new Error("a stun (dizzy) did not cancel the charge"); h.dizzy = 0; holdOn("stun");
      charged(); h.swallowed = {}; __frames(0.05); if (h.charge > 0) throw new Error("being swallowed did not cancel the charge"); h.swallowed = null; holdOn("swallowed");
-     charged(); h.buffs.shield = 5; h.inv = 0; h.hurt(1); if (!(h.charge > 0)) throw new Error("a blocked hit (Stone Skin) cancelled the charge"); h.buffs.shield = 0; Input.keyUp("Space"); __frames(0.05);
      // After a cancel the next hold charges again.
      h.powerCd = 0; charged(); Input.keyUp("Space"); __frames(0.05);
    }`],

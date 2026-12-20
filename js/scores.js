@@ -1,9 +1,16 @@
 // Scores: the team score and the local top 10 board (saved in this browser only).
 // An entry is { names: ["ABC", "DEF"], score, level, date: "YYYY-MM-DD" }.
+// Saved scores are never thrown away: older shapes are converted (migrate), anything unreadable is set
+// aside under KEY.bad, and the previous board is kept under KEY.bak. Keep KEY as it is in updates.
+// The board shows the saved scores mixed with built-in examples (ex: true, never saved).
 // If storage is missing or blocked the board still works until the page is closed.
 const Scores = (() => {
-  const KEY = "depths.scores.v1";
+  const KEY = "depths.scores.v1", BACKUP = KEY + ".bak", BAD = KEY + ".bad";
   let memory = [], unsaved = false;
+  const EXAMPLES = [
+    ["AXE ELF", 38500, 31], ["ZAP", 27100, 22], ["MOM DAD", 21400, 17], ["BOB", 15800, 13], ["KIT LIZ GUS", 12300, 10],
+    ["R4T", 9100, 8], ["PIP SAM", 6700, 6], ["0GR", 4300, 4], ["JIM", 2400, 2], ["NEW", 900, 1]
+  ].map(([names, score, level]) => ({ names: names.split(" "), score, level, date: "2026-01-01", ex: true }));
 
   // run = { kills, gold, bosses } (counted by the dungeon). Spending gold does not lower the score.
   function compute(level, run) {
@@ -15,40 +22,62 @@ const Scores = (() => {
     e.names.every(n => typeof n === "string" && /^[A-Z0-9]{3}$/.test(n)) &&
     Number.isFinite(e.score) && Number.isFinite(e.level) && typeof e.date === "string";
 
-  // The board, best first.
+  // Any earlier shape of an entry -> today's, or null. Add a case here when the format changes.
+  function migrate(e) {
+    if (!e || typeof e !== "object") return null;
+    const list = Array.isArray(e.names) ? e.names : typeof e.name === "string" ? [e.name] : typeof e.initials === "string" ? [e.initials] : [];
+    const out = { names: list.slice(0, 4).map(n => String(n).toUpperCase()), score: Number(e.score), level: Number(e.level || 1), date: typeof e.date === "string" ? e.date : "" };
+    return e.score !== null && e.score !== "" && valid(out) ? out : null;
+  }
+  // The entries in a stored string, or null if it can't be read.
+  function parse(raw) {
+    try {
+      const data = JSON.parse(raw), list = Array.isArray(data) ? data : data && (data.scores || data.entries);
+      return Array.isArray(list) ? list : null;
+    } catch (e) { return null; }
+  }
+  const sorted = list => list.sort((a, b) => b.score - a.score);
+
+  // The saved scores, best first.
   function load() {
     if (!unsaved) {
       try {
-        const raw = localStorage.getItem(KEY), data = raw ? JSON.parse(raw) : [];
-        memory = (Array.isArray(data) ? data : []).filter(valid).sort((a, b) => b.score - a.score).slice(0, GameData.score.board);
+        const raw = localStorage.getItem(KEY);
+        let list = raw ? parse(raw) : null;
+        if (raw && !list) localStorage.setItem(BAD, raw);
+        if (!list) list = parse(localStorage.getItem(BACKUP)) || [];
+        const good = list.map(migrate).filter(Boolean);
+        if (raw && good.length < list.length) localStorage.setItem(BAD, raw);
+        memory = sorted(good).slice(0, GameData.score.board);
       } catch (e) { /* no storage: keep what we have */ }
     }
     return memory.slice();
   }
+  // What the High Scores screen shows: saved scores and examples together, the best 10.
+  const board = () => sorted(load().concat(EXAMPLES)).slice(0, GameData.score.board);
 
-  // Where a score would land (0 = first), or -1 if it doesn't make the board. Ties go below older entries.
-  function rankOf(score, list = load()) {
+  // Where a score would land on the board (0 = first), or -1 if it doesn't make it. Ties go below older entries.
+  function rankOf(score, list = board()) {
     const i = list.findIndex(e => score > e.score), at = i < 0 ? list.length : i;
     return at < GameData.score.board ? at : -1;
   }
 
-  // Adds the entry if it makes the board. Returns its rank, or -1.
+  // Saves the entry if it makes the board. Returns its rank there, or -1.
   function submit(entry) {
-    const list = load(), at = rankOf(entry.score, list);
+    const at = rankOf(entry.score);
     if (at < 0) return -1;
-    list.splice(at, 0, entry);
+    const list = load(), i = rankOf(entry.score, list);
+    list.splice(i, 0, entry);
     memory = list.slice(0, GameData.score.board);
-    try { localStorage.setItem(KEY, JSON.stringify(memory)); unsaved = false; } catch (e) { unsaved = true; }
+    try {
+      const old = localStorage.getItem(KEY);
+      if (old && parse(old)) localStorage.setItem(BACKUP, old);
+      localStorage.setItem(KEY, JSON.stringify(memory)); unsaved = false;
+    } catch (e) { unsaved = true; }
     return at;
-  }
-
-  // False for blocked words, including digit look-alikes (A55).
-  function allowed(initials) {
-    const plain = initials.replace(/[013458]/g, c => ({ 0: "O", 1: "I", 3: "E", 4: "A", 5: "S", 8: "B" })[c]);
-    return !GameData.score.blocked.includes(initials) && !GameData.score.blocked.includes(plain);
   }
 
   const today = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
-  return { compute, load, submit, rankOf, allowed, today };
+  return { compute, load, board, submit, rankOf, today, EXAMPLES, migrate };
 })();

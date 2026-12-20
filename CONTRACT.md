@@ -67,6 +67,14 @@ Sound                           (js/sound.js)
 Fx                              (js/effects.js)
   Fx.ring(world, x, y, radius, color)   expanding ring effect
 
+  class Worm / Spider / Phantom extends Enemy  (js/worm.js, js/spider.js, js/phantom.js). You write movement,
+                                decisions and draw; the ENGINE handles hits, hatching and the webs.
+  enemy.untouchable             true: attacks and traps pass through it (burrowed worm, the phantom)
+  hero.reap()                   the phantom's touch: kills at once (Stone Skin and the trap-door blink protect)
+  GameData.worm    -> { range: 34, rise: 0.35, out: 3, rest: 1.5, bite: 1 }
+  GameData.spider  -> { pause: 0.7, dash: 0.35, web: 3.5, webRange: 130 }
+  GameData.phantom -> { reach: 11 }
+
 ## The world object
 Entities get update(dt, world) every frame. dt is seconds.
   world.heroes, world.enemies
@@ -79,6 +87,7 @@ Entities get update(dt, world) every frame. dt is seconds.
   world.throwBomb(x, y, tx, ty)      lob a bomb from (x, y) (the hand) that lands at (tx, ty) on
                                        the floor after an arc over any walls, fizzes 1 s and explodes
                                        like a barrel. The engine does all of it. Cooldown is yours.
+  world.enemyShot("web", x, y, tx, ty)  a spider's web: slows the hero it hits
   world.enemyFireball(x, y, tx, ty)    same as world.enemyShot("fireball", ...)
 The ENGINE decides when enemies are hit and calls enemy.hurt(). Enemy code must
 not read world.attacks or world.projectiles.

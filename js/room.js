@@ -11,7 +11,7 @@ const Room = (() => {
     grid = rows.map(r => r.split(""));
     floor = grid.map(r => r.map(() =>
       Math.random() < 0.75 ? "floor_1" : "floor_" + (2 + Math.floor(Math.random() * 7))));
-    torches = []; blockers = new Map(); doors = [];
+    torches = []; blockers = new Map(); doors = []; loads++;
     buildColumns();
     grid.forEach((row, r) => row.forEach((ch, c) => {
       // Torches on wall faces (wall with floor below), spaced apart.
@@ -36,17 +36,35 @@ const Room = (() => {
 
   // Network play: the map as data (without blockers, which change during a level) and back.
   function exportMap() {
-    return { rows: grid.map(r => r.join("")), floor, torches, doors: doors.map(d => [d.c, d.r, d.side]) };
+    return { rows: grid.map(r => r.join("")), floor, torches, doors: doors.map(d => [d.c, d.r, d.side, d.vault]) };
   }
   function importMap(m) {
     grid = m.rows.map(r => r.split(""));
-    floor = m.floor; torches = m.torches; blockers = new Map(); doors = [];
+    floor = m.floor; torches = m.torches; blockers = new Map(); doors = []; loads++;
     buildColumns();
-    for (const [c, r, side] of m.doors) addDoor(c, r, side);
+    for (const [c, r, side, vault] of m.doors) addDoor(c, r, side, vault);
     buildWalls();
   }
-  const doorStates = () => doors.map(d => d.open ? 1 : 0);
-  function setDoorStates(list) { doors.forEach((d, i) => { d.open = !!(list && list[i]); }); }
+  const doorStates = () => doors.map(d => d.open ? 1 : d.shake > 0 ? 2 : 0);      // 2: closed and rattling
+  function setDoorStates(list) { doors.forEach((d, i) => { d.open = !!list && list[i] === 1; d.shake = list && list[i] === 2 ? 1 : 0; }); }
+  // Sideways offset of a rattling door (px), for drawing.
+  const rattle = d => d.shake > 0 && !d.open ? (Math.floor(performance.now() / 45) % 2 ? 1 : -1) : 0;
+
+  // ---- What blocks sight (used by sight.js): walls, rock and closed doors ----
+  const closedDoors = () => doors.filter(d => !d.open);
+  function blocksSight(c, r) {
+    const ch = cell(c, r);
+    if (ch === undefined || ch === "#") return true;
+    return doors.some(d => !d.open && (d.side ? c === d.c && (r === d.r || r === d.r + 1) : r === d.r && (c === d.c || c === d.c + 1)));
+  }
+  // Deep rock with nothing drawn on it (the starry void shows there): nothing to hide.
+  function isVoid(c, r) {
+    for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 1; dx++) if (isOpen(cell(c + dx, r + dy))) return false;
+    return true;
+  }
+  // Changes whenever what blocks sight does: a new level, or a door opening.
+  let loads = 0;
+  const sightStamp = () => loads + ":" + doors.map(d => d.open ? 1 : 0).join("");
 
   function cell(c, r) { return grid[r] ? grid[r][c] : undefined; }
   function isOpen(ch) { return ch !== undefined && ch !== "#"; }
@@ -100,14 +118,17 @@ const Room = (() => {
     }
     return spots;
   }
-  function addDoor(c, r, side) {
+  // vault: a locked door that only the pressure plates open (traps.js), tinted blue like them.
+  function addDoor(c, r, side, vault = false) {
     doors.push(side
       ? { c, r, side, open: false, cells: [[c, r], [c, r + 1]], x: c * T + 8, y: r * T + 16 }
       : { c, r, side, open: false, cells: [[c, r], [c + 1, r]], x: c * T + 16, y: r * T + 8 });
+    doors[doors.length - 1].vault = !!vault;
   }
+  const vaultDoor = () => doors.find(d => d.vault) || null;
   function updateDoors(heroes) {
     for (const d of doors) {
-      if (!d.open && heroes.some(h => !h.dead && Math.hypot(h.x - d.x, h.y - d.y) < 28)) {
+      if (!d.open && !d.vault && heroes.some(h => !h.dead && Math.hypot(h.x - d.x, h.y - d.y) < 28)) {
         d.open = true;
         if (typeof Sound !== "undefined") Sound.play("door", d);
       }
@@ -116,14 +137,23 @@ const Room = (() => {
   function drawDoors(ctx) {
     for (const d of doors) {
       if (d.side) drawSideDoor(ctx, d);
-      else Sprites.draw(ctx, d.open ? "arch_door_open" : "arch_door_closed", d.c * T + 16, (d.r + 1) * T);
+      else Sprites.draw(ctx, d.open ? "arch_door_open" : "arch_door_closed", d.c * T + 16 + rattle(d), (d.r + 1) * T, d.vault && !d.open ? { tint: "rgba(60,130,255,0.5)" } : {});
+      if (d.vault && !d.open) drawLock(ctx, d.x + rattle(d), d.side ? d.y : d.y - 8);
     }
+  }
+
+  // The blue padlock on a vault door.
+  function drawLock(ctx, x, y) {
+    ctx.fillStyle = "#0c1838"; ctx.fillRect(x - 4, y - 5, 8, 10);
+    ctx.fillStyle = "#b8c8d8"; ctx.fillRect(x - 2, y - 4, 4, 1); ctx.fillRect(x - 2, y - 3, 1, 3); ctx.fillRect(x + 1, y - 3, 1, 3);
+    ctx.fillStyle = "#3f8cff"; ctx.fillRect(x - 3, y - 1, 6, 5);
+    ctx.fillStyle = "#d8ecff"; ctx.fillRect(x - 1, y, 2, 2);
   }
 
   // Side doors seen from above: a wooden door edge-on in the wall gap.
   // Closed: a plank across the 2-tile gap. Open: swung against the wall.
   function drawSideDoor(ctx, d) {
-    const x = d.c * T, y = d.r * T;
+    const x = d.c * T + rattle(d), y = d.r * T;
     ctx.fillStyle = "#3a2a22";                       // stone posts at both ends
     ctx.fillRect(x + 4, y - 3, 8, 4); ctx.fillRect(x + 4, y + 31, 8, 4);
     if (!d.open) {
@@ -245,7 +275,7 @@ const Room = (() => {
     width: () => (grid[0] || []).length, height: () => grid.length,
     props: () => props.concat(blockerList()), torches: () => torches,
     addBlocker, blockerAt, removeBlocker, blockerList,
-    findDoorSpots, addDoor, updateDoors,
+    findDoorSpots, addDoor, updateDoors, vaultDoor, closedDoors, blocksSight, isVoid, sightStamp,
     export: exportMap, import: importMap, doorStates, setDoorStates
   };
 })();
