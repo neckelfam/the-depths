@@ -4,10 +4,10 @@
 //   mage    Lightning Storm  bolts strike every enemy close to the mage (stun)
 //   warrior Whirlwind        two spins with the sword hit everything around the warrior
 //   berserker Ground Slam    a shockwave knocks back and stuns everything around
-//   beast   Tail Sweep       one spin of the tail
+//   beast   Triple Chomp     a big set of jaws snaps three times in front
 // Upgrades (hero.up, js/scenes/upgrade.js) add damage or cut the cost, and pick an area or focused style:
 // Whirlwind / Crushing Blow, Arrow Volley / Piercing Shot, Lightning Storm / Thunderbolt,
-// Ground Slam / Axe Throw, Tail Sweep / Savage Pounce.
+// Ground Slam / Axe Throw, Frenzy / Crushing Jaws.
 // Everything here runs on the host only; joined devices draw what the snapshots show (js/netstate.js).
 const Power = {
   data(hero) { return GameData.power[hero.p.cls]; },
@@ -44,7 +44,7 @@ const Power = {
     return true;
   },
   // Can a charge start now? Also drives the HUD icon (grey = no).
-  usable(hero) { return !hero.dead && !(hero.powerCd > 0) && !(hero.spin > 0) && !hero.thrown && !hero.pounce && this.hasResources(hero); },
+  usable(hero) { return !hero.dead && !(hero.powerCd > 0) && !(hero.spin > 0) && !hero.thrown && this.hasResources(hero); },
 
   fire(hero, world) {
     const cls = hero.p.cls, focus = hero.up.style === "focus";
@@ -52,7 +52,7 @@ const Power = {
     else if (cls === "mage") { if (focus) this.thunderbolt(hero, world); else this.lightning(hero, world); }
     else if (cls === "warrior") { if (focus) this.crush(hero, world); else this.whirlwind(hero, world); }
     else if (cls === "berserker") { if (focus) this.axeThrow(hero, world); else this.slam(hero, world); }
-    else if (cls === "beast") { hero.growl(); if (focus) this.pounce(hero, world); else this.whirlwind(hero, world); }
+    else if (cls === "beast") this.tripleChomp(hero, world);
   },
 
   // ---- Ranger ----
@@ -185,6 +185,7 @@ const Power = {
   // Each spin hits everything within `radius` once (the first at the start, the next halfway). Ordinary
   // melee hits: the engine applies knockback, the wall rule and the wraith's half damage.
   spinStep(hero, world) {
+    if (hero.p.cls === "beast") return this.chompStep(hero, world);
     const d = this.data(hero), per = d.time / d.spins, elapsed = d.time - hero.spin;
     while (hero.spinHits < d.spins && elapsed >= hero.spinHits * per - 1e-6) {
       hero.spinHits++;
@@ -216,38 +217,34 @@ const Power = {
   },
 
   // ---- Beast ----
-  // Focused beast: leap onto the nearest enemy in reach (or straight ahead) and bite hard.
-  pounce(hero, world) {
-    const G = GameData.upgrade.pounce, from = { x: hero.x, y: hero.y - 8 };
-    let best = null, near = G.range;
-    for (const e of world.enemies) {
-      if (e.removed || e.dying > 0 || e.fall || e.untouchable) continue;
-      const d = Math.hypot(e.x - hero.x, e.y - hero.y);
-      if (d <= near && world.reaches(from, e.x, e.y - 8, e)) { best = e; near = d; }
-    }
-    if (best) {
-      const l = Math.hypot(best.x - hero.x, best.y - hero.y) || 1;
-      hero.aim = { x: (best.x - hero.x) / l, y: (best.y - hero.y) / l };
-      if (Math.abs(best.x - hero.x) > 1) hero.face = best.x < hero.x ? -1 : 1;
-    }
-    const a = hero.aim;
-    hero.pounce = { t: 0, x: hero.x, y: hero.y, tx: best ? best.x - a.x * 10 : hero.x + a.x * 50, ty: best ? best.y - a.y * 8 : hero.y + a.y * 50 };
-    hero.inv = Math.max(hero.inv, G.time + 0.1);
-    Sound.play("pounce", hero);
+  // Triple Chomp. `spin` times it like the whirlwind; the aim is fixed when it starts.
+  tripleChomp(hero, world) {
+    hero.growl();
+    if (!hero.stickAim) hero.autoAim(world);
+    hero.snapAim = { x: hero.aim.x, y: hero.aim.y };
+    hero.spin = GameData.power.beast.time; hero.spinHits = 0;
+    this.chompStep(hero, world);
   },
-  pounceStep(hero, dt, world) {
-    const G = GameData.upgrade.pounce, p = hero.pounce;
-    p.t += dt;
-    const k = Math.min(1, p.t / G.time), x = p.x + (p.tx - p.x) * k, y = p.y + (p.ty - p.y) * k;
-    if (!p.stopped && !Room.boxBlocked(x, y, 10, 6)) { hero.x = x; hero.y = y; } else p.stopped = true;
-    hero.z = Math.sin(Math.PI * k) * 16;
-    if (k < 1) return;
-    hero.pounce = null; hero.z = 0;
-    const a = hero.aim;
-    world.attacks.push({ x: hero.x + a.x * 10, y: hero.y - 8 + a.y * 8, r: G.r, dmg: hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero), melee: true, ox: hero.x, oy: hero.y - 8 });
-    world.effects.push(new Chomp(hero.x + a.x * 12, hero.y + 4, 12 - a.y * 10, Math.atan2(a.y, a.x), true));
-    world.addShake("barrel");
-    Sound.play("chompBig", hero);
+  // Half the width of the chomp's arc (radians): Frenzy is wide and grows, Crushing Jaws narrow.
+  chompArc(hero) {
+    const G = GameData.upgrade;
+    if (hero.up.style === "area") return Math.min(G.frenzy.maxHalf, this.radius(hero, G.frenzy.half));
+    return hero.up.style === "focus" ? G.crushjaws.half : GameData.power.beast.half;
+  },
+  // Each snap hits everything in the arc once; only the last one knocks back, so all three land.
+  chompStep(hero, world) {
+    const d = GameData.power.beast, per = d.time / d.snaps, elapsed = d.time - hero.spin, a = hero.snapAim, half = this.chompArc(hero);
+    const mul = hero.up.style === "focus" ? GameData.upgrade.crushjaws.dmgMul : d.dmgMul, ang = Math.atan2(a.y, a.x);
+    while (hero.spinHits < d.snaps && elapsed >= hero.spinHits * per - 1e-6) {
+      const n = hero.spinHits++;
+      world.attacks.push({ x: hero.x + a.x * 14, y: hero.y - 8 + a.y * 12, r: 12, dmg: hero.cls.damage * mul * hero.dmgMult * this.boost(hero),
+                           melee: true, ox: hero.x, oy: hero.y - 8, cone: { x: a.x, y: a.y, half, reach: d.reach }, noKnock: hero.spinHits < d.snaps });
+      // The jaws are drawn across the arc: one side, the other, then the middle.
+      const j = ang + [-0.6, 0.6, 0][n % 3] * half;
+      world.effects.push(new Chomp(hero.x + Math.cos(j) * 18, hero.y + 4, 12 - Math.sin(j) * 14, j, true));
+      world.addShake("fireball");
+      Sound.play("crunch", hero);
+    }
   },
 
   // ---- Drawing ----
@@ -279,17 +276,8 @@ const Power = {
   // The whirlwind's circular slash, around the hero. p: 0..1 through the spin.
   spinAngle(h) { const d = this.data(h); return -Math.PI / 2 + (1 - h.spin / d.time) * d.spins * Math.PI * 2; },
   drawSpin(ctx, h) {
-    if (!(h.spin > 0)) return;
+    if (!(h.spin > 0) || h.p.cls === "beast") return;     // the Beast's jaws are Chomp effects
     const d = this.data(h), ang = this.spinAngle(h), cx = h.x, cy = h.y - 8, rx = this.radius(h, d.radius) - 2, ry = rx * 0.8;
-    if (h.p.cls === "beast") {             // the tail: thick at the body, curling behind the sweep
-      drawSlash(ctx, cx, cy, ang - 1.8, ang, rx, "#8fe08f", 3);
-      for (let i = 4; i <= 12; i++) {          // from behind the body out to the tip
-        const s = i / 12, a = ang - s * s * 0.9;
-        ctx.fillStyle = i % 3 ? "#5fae4f" : "#3d7a38";
-        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * rx * s, cy + 3 + Math.sin(a) * rx * s * 0.8, 3.5 - 2.5 * s, 0, Math.PI * 2); ctx.fill();
-      }
-      return;
-    }
     ctx.save(); ctx.lineCap = "round";
     for (let j = 0; j < 10; j++) {
       const a1 = ang - j * 0.22, a0 = a1 - 0.26, k = 1 - j / 10;

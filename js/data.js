@@ -24,7 +24,7 @@ const GameData = {
     mage:    { name: "Mage",    weapon: "weapon_red_magic_staff", hp: 5, speed: 75, attack: "bolt",  cooldown: 0.50, damage: 4,
                resource: "mana",  resMax: 30, manaCost: 10, manaRegen: 5, arms: "Staff" },
     berserker: { name: "Berserker", weapon: "weapon_axe",         hp: 9, speed: 65, attack: "melee", cooldown: 0.60, damage: 5,
-               resource: "armor", resMax: 2, armorRegen: 3, arms: "Axe", swingTime: 0.3, arc: 1.75, reach: 20, offset: 10 },
+               resource: "armor", resMax: 2, armorRegen: 3, arms: "Axe", flips: true, swingTime: 0.3, arc: 1.75, reach: 20, offset: 10 },
     // lunge: px forward per bite. A fighter gets healEvery bites -> 1 hp (half a heart).
     beast:   { name: "Beast",   weapon: null,                     hp: 8, speed: 88, attack: "bite",  cooldown: 0.25, damage: 2,
                resource: "fury",  resMax: 10, furyGain: 1, furyShop: 0.25, furyDrain: 0.8, drainDelay: 2, healEvery: 4, arms: "Jaws", swingTime: 0.15, reach: 11, offset: 9, lunge: 8 }
@@ -33,14 +33,15 @@ const GameData = {
   // Charged power attacks (hold attack past holdDelay, fills over chargeTime, release when full).
   //   moveMul: speed while charging; cooldown: seconds before the next charge can start.
   // Per class (js/power.js): ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind, berserker Ground Slam,
-  // beast Tail Sweep. Damage is a multiple of the class's normal hit.
+  // beast Triple Chomp. Damage is a multiple of the class's normal hit.
   power: {
     holdDelay: 0.25, chargeTime: 1, moveMul: 0.5, cooldown: 2,
     ranger:  { name: "Fire Arrow",       arrows: 1, dmgMul: 2, pierce: 3, speed: 260, burnTime: 3, burnDmg: 1 },
     mage:    { name: "Lightning Storm",  mana: 20, dmgMul: 2, radius: 70, targets: 6, stun: 0.5 },
     warrior: { name: "Whirlwind",        dmgMul: 2, radius: 30, spins: 2, time: 0.5, moveMul: 0.4 },
     berserker: { name: "Ground Slam",    dmgMul: 1.6, radius: 44, stun: 0.5, push: 20 },
-    beast:   { name: "Tail Sweep",       dmgMul: 2.5, radius: 32, spins: 1, time: 0.35, moveMul: 0.5 }
+    // snaps: bites spread over `time` seconds. reach (px) and half (radians each side of the aim) shape the hit.
+    beast:   { name: "Triple Chomp",     dmgMul: 2, snaps: 3, time: 0.6, reach: 26, half: 0.7, moveMul: 0.5 }
   },
 
   // Weapon upgrades, every `every` levels (js/scenes/upgrade.js). Each one gives a strength: +damage (adds up)
@@ -53,14 +54,15 @@ const GameData = {
       ranger:  { area: { name: "Arrow Volley", desc: "5 fire arrows, spread" }, focus: { name: "Piercing Shot", desc: "3x, goes through all" } },
       mage:    { area: { name: "Lightning Storm", desc: "Reaches further" },    focus: { name: "Thunderbolt", desc: "1 huge bolt, nearest" } },
       berserker: { area: { name: "Ground Slam", desc: "Wider shockwave" },      focus: { name: "Axe Throw", desc: "Out and back" } },
-      beast:   { area: { name: "Tail Sweep", desc: "Wider sweep" },             focus: { name: "Savage Pounce", desc: "Leap, huge bite" } }
+      beast:   { area: { name: "Frenzy", desc: "Wider arc" },                   focus: { name: "Crushing Jaws", desc: "Narrow, huge bites" } }
     },
     crush:    { dmgMul: 8, r: 18 },                          // times the sword's damage
     volley:   { arrows: 5, spread: 0.9, pierce: 2 },         // spread: radians across; each enemy is hit by one arrow only
     piercing: { dmgMul: 3, speed: 330 },                     // times the Fire Arrow's damage
     thunder:  { dmgMul: 7, range: 130, stun: 1 },            // times the staff's damage
     axethrow: { dmgMul: 2.2, range: 100, speed: 220 },       // times the axe's damage, each way
-    pounce:   { dmgMul: 8, range: 90, time: 0.28, r: 15 }    // times the bite's damage
+    frenzy:   { half: 1.4, maxHalf: 2.4 },                   // radians each side; grows like the other area styles
+    crushjaws: { dmgMul: 4.5, half: 0.4 }                    // times the bite's damage, each snap
   },
   // The weapon a hero carries at each upgrade level (the last one stays). outline: a colored glow line.
   weaponSteps: {
@@ -75,7 +77,8 @@ const GameData = {
   shop: {
     health:   { base: 25, step: 20 },   // +1 heart (2 hp)
     resource: { base: 25, step: 20 },   // armor +1 / mana +10 / quiver +2
-    heal:     { base: 10, step: 0 }     // refill health
+    heal:     { base: 10, step: 0 },    // refill health
+    cast:     { base: 25, step: 20, cut: 0.15, max: 3 }   // mage: ability and power-attack cooldowns -cut each time
   },
 
   // Gulper: each swallowed enemy adds `grow` to its scale and slows it by `slowPer` (never below minSpeedMul).
@@ -89,10 +92,7 @@ const GameData = {
   maxLevel: 100,
   // Team score = deepest level x perLevel + kills x perKill + gold picked up x perGold + bosses x perBoss.
   score: { perLevel: 1000, perKill: 10, perGold: 1, perBoss: 500,
-           board: 10,                            // entries on the high score board
-           // Initials that can't be entered (digit look-alikes like A55 are caught too).
-           blocked: ["ASS", "FUK", "FUC", "FUQ", "FCK", "FUX", "CUM", "SEX", "TIT", "CNT", "COC", "COK", "DIC", "DIK", "DCK",
-                     "PIS", "JIZ", "VAG", "SHT", "FAG", "FGT", "NIG", "NGR", "NGA", "KKK", "KYS", "JEW", "GAY", "HOE"] },
+           board: 10 },                          // entries on the high score board
   barrel: { count: [3, 5], blast: 34, damage: 6, heroDamage: 2,   // damage grows +1 per level
             launchMin: 16, launchMax: 72, bossDizzy: 0.5 },            // throw distance (px) by closeness
   // Floor traps per random level ([min, max]). Trap doors drop a hero next to the
@@ -142,12 +142,12 @@ const GameData = {
   // when a hero is within `wake` px (snap + shake px). Loot: gold bag + `coins` coins.
   mimic: { from: 3, chance: 0.25, wake: 28, shake: 2, coins: 5 },
   // Powder goblin bombs: seconds between lobs, fizz time after landing, flight speed (px/s),
-  // arc height (px). The blast is the barrel's (GameData.barrel).
-  bomb: { cooldown: 3, fuse: 1, speed: 140, arc: 30 },
+  // arc height (px), blast radius. Damage and launch are the barrel's (GameData.barrel).
+  bomb: { cooldown: 3, fuse: 1, speed: 140, arc: 30, blast: 28.9 },   // 15% under a barrel's 34
   // Wraith: seconds between teleports, fade-out time, warning flicker before the strike,
   // draw opacity (60% see-through).
   wraith: { teleport: 5, fade: 0.4, warn: 0.5, alpha: 0.6 },
-  healthCrateChance: 1 / 11,           // 1 health crate for every 10 gold crates
+  healthCrateChance: 1.25 / 11,        // share of crates and barrels that drop a health potion (the rest drop gold)
 
   // Enemy types. sprite = DT2 frame prefix. speed in px/sec, sight in px.
   enemies: {

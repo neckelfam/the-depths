@@ -158,7 +158,7 @@ const Controls = {
   drawPower(lx, y) {
     text("Power attack: hold Attack, release when the bar is full", lx, y, "#ffd23f", 6, "left");
     [["warrior", "Knight: Whirlwind, free"], ["ranger", "Elf: Fire Arrow, 1 arrow"], ["mage", "Wizard: Lightning Storm, 20 mana"],
-     ["berserker", "Dwarf: Ground Slam, free"], ["beast", "Lizard: Tail Sweep, instant at full Fury"]].forEach(([c, label], i) => {
+     ["berserker", "Dwarf: Ground Slam, free"], ["beast", "Lizard: Triple Chomp, instant at full Fury"]].forEach(([c, label], i) => {
       const x = lx + Math.floor(i / 3) * 200, row = y + (i % 3) * 9;       // two columns
       Power.drawIcon(ctx, c, x, row + 3, true);
       text(label, x + 12, row + 9, "#e8dcc8", 6, "left");

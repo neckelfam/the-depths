@@ -29,7 +29,7 @@ class Bomb {
     this.blinkT += dt * (6 + 24 * (1 - Math.max(0, this.fuse) / B.fuse));
     if (this.fuse <= 0) {
       const G = GameData.barrel;
-      world.explosions.push(new Explosion(this.x, this.y - 6, G.damage + world.level, { r: G.blast, hurtsHeroes: true, launch: true }));
+      world.explosions.push(new Explosion(this.x, this.y - 6, G.damage + world.level, { r: B.blast, hurtsHeroes: true, launch: true }));
       world.addShake("barrel");
       this.removed = true;
     }

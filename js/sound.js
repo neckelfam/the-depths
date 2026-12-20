@@ -134,8 +134,8 @@ const Sound = (() => {
     slam:     o => { tone(85, 28, 0.6, 0.55, "sine", 0, o); noise(0.5, 0.55, 900, 60, "lowpass", 0.02, o); },
     axeThrow: o => { for (let i = 0; i < 4; i++) noise(0.11, 0.2 - i * 0.03, 500, 2000, "bandpass", i * 0.13, o); },
     chomp:    o => { tone(380, 130, 0.05, 0.13, "square", 0, o); noise(0.05, 0.22, 2600, 700, "bandpass", 0.03, o); },
-    chompBig: o => { tone(260, 60, 0.15, 0.25, "square", 0, o); noise(0.14, 0.4, 2400, 300, "lowpass", 0.02, o); },
-    pounce:   o => { noise(0.3, 0.25, 400, 2600, "bandpass", 0, o); },
+    // Triple Chomp: jaws cracking through something.
+    crunch:   o => { tone(230, 55, 0.11, 0.24, "square", 0, o); noise(0.09, 0.38, 3200, 500, "bandpass", 0, o); noise(0.07, 0.25, 1400, 300, "lowpass", 0.05, o); },
     // The Beast's growl: two rough low notes falling, with breath noise ("ra-wr").
     rawr:     o => { tone(170, 95, 0.4, 0.13, "sawtooth", 0, o); tone(178, 88, 0.4, 0.1, "square", 0.02, o); noise(0.38, 0.12, 900, 300, "bandpass", 0, o); },
     dust:     o => noise(0.12, 0.025, 900, 300, "lowpass", 0, o),

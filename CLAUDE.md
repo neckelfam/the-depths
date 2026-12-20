@@ -40,7 +40,7 @@ Script load order is set in `index.html` (globals, no modules):
 | File | Owner | Purpose |
 |---|---|---|
 | js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap, score |
-| js/scores.js | engine | `Scores`: team score, local top 10 (`load()`, `submit(entry)`, localStorage in try/catch), blocked initials |
+| js/scores.js | engine | `Scores`: team score, local top 10 (`load()`, `submit(entry)`, localStorage in try/catch); initials are any 3 of A–Z / 0–9, not filtered |
 | js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw` (tint/outline), `Sprites.frameName`, tinted creatures (TINTED) |
 | js/touch.js | engine | Phones: the `touch` input device (floating stick, Attack/Ability/Reload/Pause buttons drawn on the `#touch` overlay canvas), tap queue (`Touch.takeTaps()`), fullscreen button |
 | js/perf.js | engine | Frame-time measurement and low-detail mode (`Perf.low`: fewer particles, flat lighting/fog, plainer void); pause menu toggles Auto/Low/High |
@@ -59,7 +59,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/traps.js | engine | Floor features: trap doors (R), arrow plates (Y), conveyors (> < ^ v) |
 | js/hazards.js | engine | Timed traps kept in the Traps list: swinging axe (A), swinging log (L), flamethrower (H; heroes burn via `Hero.ignite`). State is just the clock `t`; tinted floor |
 | js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input, `updateCharge`: press = attack, hold = charge), Projectile (arrow, bolt, `fire`), HostileShot (trap arrows, enemy fireballs) |
-| js/power.js | engine | `Power`: charged power attacks (ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind, berserker Ground Slam / Axe Throw, beast Tail Sweep / Savage Pounce): costs, firing, burning, charge bar / slash / flames / HUD icon drawing. Numbers in `GameData.power` |
+| js/power.js | engine | `Power`: charged power attacks (ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind, berserker Ground Slam / Axe Throw, beast Triple Chomp: Frenzy / Crushing Jaws): costs, firing, burning, charge bar / slash / flames / HUD icon drawing. Numbers in `GameData.power` |
 | js/enemies.js | qwen | `class Enemy` — movement and reactions only |
 | js/caster.js | qwen | `class Caster extends Enemy` — ranged caster AI; `shot` in GameData picks fireball (orc_shaman) or ice (frost_caster) |
 | js/slime.js | qwen | `class Slime extends Enemy` — splitter slime chase/bite; the engine splits it (`Dungeon.splitSlime`) |
@@ -124,7 +124,7 @@ After changing `server/relay.js`: rebuild, `docker rm -f depths-relay`, run agai
   attack locks charging for `cooldown` s. All numbers are in `GameData.power`.
 - Hero state for drawing / the HUD icon: `charge` (0..1), `powerCd`, `spin`; enemy: `burn`; world: `flash`. They are in the lists in
   js/netstate.js, so joined devices draw the same bar, flames, bolts and flash. Lightning bolts are `Bolt` effects (`netKind`).
-- Damage types: Fire Arrow and burning count as "arrow"; Whirlwind, slam, axe, tail and bites as "melee" (wraiths take half), lightning is "magic" (full).
+- Damage types: Fire Arrow and burning count as "arrow"; Whirlwind, slam, axe, chomps and bites as "melee" (wraiths take half), lightning is "magic" (full).
   Every hit follows the wall line-of-sight rule (`Dungeon.reaches`).
 
 ## Key design rules

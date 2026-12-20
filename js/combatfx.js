@@ -48,7 +48,7 @@ class Spark {
   }
 }
 
-// The Beast's bite: two jaws snapping shut, facing `angle`. big: the pounce.
+// The Beast's bite: two jaws snapping shut, facing `angle`. big: the Triple Chomp (twice the size).
 class Chomp {
   constructor(x, y, h, angle, big) { Object.assign(this, { x, y, h, angle, big: big ? 1 : 0, t: 0, dur: 0.2, removed: false, netKind: "chomp" }); }
   update(dt) { this.t += dt; if (this.t >= this.dur) this.removed = true; }

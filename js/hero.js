@@ -9,19 +9,19 @@ class Hero {
     this.race = player.look.split("_")[0];   // knight, elf, wizzard, lizard, dwarf
     this.buffs = { haste: 0, rally: 0, shield: 0 };
     this.abilityCd = 0;
-    this.bought = { health: 0, resource: 0, heal: 0 };
+    this.bought = { health: 0, resource: 0, heal: 0, cast: 0 };
     this.up = { dmg: 0, cheap: 0, style: null };     // power attack upgrades (js/scenes/upgrade.js)
     this.face = 1; this.aim = { x: 1, y: 0 }; this.moving = false;
     this.t = 0; this.cd = 0; this.swing = 0; this.use = 0; this.inv = 0; this.dead = false;
     this.charge = 0; this.powerCd = 0; this.spin = 0; this.holdT = 0; this.holdLock = false; this.buf = 0; this.humT = 0;
-    this.bites = 0; this.thrown = false; this.pounce = null;
+    this.bites = 0; this.thrown = false; this.snapAim = { x: 1, y: 0 };
     this.refill();
   }
 
   // Full resource and cleared timers (used on spawn and each new level).
   refill() {
     this.res = this.cls.resource === "fury" ? 0 : this.resMax;
-    this.sinceBite = 99; this.instant = false; this.dashT = 0; this.growlT = 0; this.thrown = false; this.pounce = null;
+    this.sinceBite = 99; this.instant = false; this.dashT = 0; this.growlT = 0; this.thrown = false;
     this.reloading = 0;
     this.sinceHit = 99;
     this.armorTimer = 0;
@@ -37,7 +37,7 @@ class Hero {
 
   // Called by enemies. Armor absorbs damage first. 1 second of invulnerability.
   hurt(dmg) {
-    if (this.dead || this.inv > 0 || this.fall || this.swallowed) return;
+    if (this.dead || this.inv > 0 || this.fall || this.swallowed || this.frozen > 0) return;     // frozen solid: nothing hurts
     if (this.buffs.shield > 0) { Sound.play("block", this); return; }
     if (this.cls.resource === "armor") {
       const absorbed = Math.min(this.res, dmg);
@@ -49,7 +49,7 @@ class Hero {
   // The phantom's touch: kills at once, through armor and hurt invulnerability. Stone Skin and the
   // trap-door blink protect.
   reap() {
-    if (this.dead || this.fall || this.swallowed || this.buffs.shield > 0 || this.blink > 0) return;
+    if (this.dead || this.fall || this.swallowed || this.buffs.shield > 0 || this.blink > 0 || this.frozen > 0) return;
     Sound.play("reap", this);
     this.lose(this.hp);
   }
@@ -57,14 +57,14 @@ class Hero {
   lose(dmg) {
     this.hp = Math.max(0, this.hp - dmg);
     this.sinceHit = 0;
-    if (this.hp <= 0) { this.dead = true; this.pounce = null; this.air = null; this.z = 0; this.dizzy = 0; this.burn = 0; this.burnTicks = 0; this.cancelCharge(true); Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
+    if (this.hp <= 0) { this.dead = true; this.air = null; this.z = 0; this.dizzy = 0; this.burn = 0; this.burnTicks = 0; this.cancelCharge(true); Sound.play("heroDie", this); Input.rumble(this.p.device, 1, 600); }
     else { Sound.play(dmg > 0 ? "heroHurt" : "block", this); Input.rumble(this.p.device, dmg > 0 ? 0.7 : 0.3, 160); }
   }
 
   // Set on fire: the Fire Arrow's burn (once a second, no knockback or invulnerability). Stone Skin
   // and the trap-door blink protect; catching fire again restarts it.
   ignite(seconds = GameData.power.ranger.burnTime) {
-    if (this.dead || this.fall || this.swallowed || this.buffs.shield > 0 || this.blink > 0) return false;
+    if (this.dead || this.fall || this.swallowed || this.buffs.shield > 0 || this.blink > 0 || this.frozen > 0) return false;
     const d = GameData.power.ranger;
     this.burnTicks = seconds; this.burnTick = 1; this.burn = seconds;
     Sound.play("ignite", this);
@@ -75,7 +75,7 @@ class Hero {
     this.burnTick -= dt;
     if (this.burnTick <= 0) {
       this.burnTick += 1; this.burnTicks--;
-      if (!(this.buffs.shield > 0)) {
+      if (!(this.buffs.shield > 0) && !(this.frozen > 0)) {
         let dmg = GameData.power.ranger.burnDmg;
         if (this.cls.resource === "armor") { const a = Math.min(this.res, dmg); this.res -= a; dmg -= a; }
         this.lose(dmg);
@@ -124,6 +124,7 @@ class Hero {
   buff(name, seconds) { this.buffs[name] = Math.max(this.buffs[name] || 0, seconds); }
   get speedMult() { return this.buffs.haste > 0 ? 1.6 : 1; }
   get dmgMult() { return this.buffs.rally > 0 ? 1.5 : 1; }
+  get castMult() { return 1 - GameData.shop.cast.cut * this.bought.cast; }     // the mage's Faster casting
   ability() { return typeof Abilities !== "undefined" ? Abilities[this.race] : null; }
 
   update(dt, world) {
@@ -138,10 +139,6 @@ class Hero {
     this.webbed = Math.max(0, (this.webbed || 0) - dt);
     this.noSwallow = Math.max(0, (this.noSwallow || 0) - dt);
     let busy = Launch.update(this, dt) || this.dizzy > 0 || !!this.fall || this.frozen > 0 || !!this.swallowed;   // swallowed: inside a Gulper
-    if (this.pounce) {                              // Savage Pounce: in the air, unless something stops it
-      if (busy) { this.pounce = null; if (!this.air) this.z = 0; }
-      else { busy = true; Power.pounceStep(this, dt, world); }
-    }
     const raw = Input.get(this.p.device) || { x: 0, y: 0 };
     const inp = busy ? { x: 0, y: 0 } : raw;
     let dx = inp.x, dy = inp.y;
@@ -191,7 +188,7 @@ class Hero {
     this.abilityCd = Math.max(0, this.abilityCd - dt);
     const ab = this.ability();
     if (inp.skillPressed && ab && this.abilityCd <= 0) {
-      try { ab.use(this, world); this.abilityCd = ab.cooldown; Sound.play("ab_" + this.race, this); }
+      try { ab.use(this, world); this.abilityCd = ab.cooldown * this.castMult; Sound.play("ab_" + this.race, this); }
       catch (e) { console.error("Ability failed:", this.race, e); }
     }
 
@@ -239,7 +236,7 @@ class Hero {
     // Let go.
     const fire = this.charge >= 1 && Power.hasResources(this);
     this.cancelCharge(false);
-    if (fire) { if (this.instant) { this.res = 0; this.instant = false; } Power.fire(this, world); this.powerCd = P.cooldown; this.cd = Math.max(this.cd, 0.3); }
+    if (fire) { if (this.instant) { this.res = 0; this.instant = false; } Power.fire(this, world); this.powerCd = P.cooldown * this.castMult; this.cd = Math.max(this.cd, 0.3); }
   }
 
   cancelCharge(lock) {
@@ -360,6 +357,7 @@ class Hero {
       rot = ang + Math.PI / 2; // staff points at the target
       hx = this.x + this.aim.x * 6; hy = this.y - 9 + this.aim.y * 5;
     }
+    if (this.cls.flips) flip = this.face < 0;    // a one-bladed axe leads with its edge either way
     const look = Power.weapon(this);
     const weapon = () => look.sprite && !this.thrown && Sprites.draw(ctx, look.sprite, hx, hy, { rot, flip, ay: kind === "arrow" ? 0.5 : 0.85, outline: look.outline });
     const behind = spinning ? Math.sin(sa) < -0.3 : using && this.aim.y < -0.5; // aiming up: weapon behind the body
@@ -372,7 +370,11 @@ class Hero {
     const ice = this.frozen > 0 ? { tint: "rgba(110,190,255,0.55)", outline: "#d8f4ff" } : {};
     Sprites.draw(ctx, Sprites.frameName(this.p.look, this.frozen > 0 ? "idle" : anim, this.frozen > 0 ? 0 : f), this.x, this.y + 1,
                  Object.assign({ flip: this.face < 0, alpha: blink ? 0.35 : 1 }, ice));
-    if (this.frozen > 0) {   // a few ice crystals glinting on the hero
+    if (this.frozen > 0) {   // a shell of ice (nothing hurts) and a few crystals glinting on the hero
+      ctx.fillStyle = "rgba(150,210,255,0.16)"; ctx.strokeStyle = "rgba(216,244,255,0.9)"; ctx.lineWidth = 1;
+      ctx.beginPath();
+      [[-9, 1], [-11, -12], [-6, -24], [1, -27], [8, -22], [11, -9], [8, 1]].forEach(([px, py], i) => i ? ctx.lineTo(this.x + px, this.y + py) : ctx.moveTo(this.x + px, this.y + py));
+      ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "rgba(230,248,255,0.9)";
       for (const [cx, cy] of [[-4, -6], [3, -14], [-2, -20], [5, -4]]) if (Math.floor(this.t * 6 + cx) % 3) ctx.fillRect(this.x + cx, this.y + cy, 1, 1);
     }

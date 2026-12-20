@@ -42,13 +42,7 @@ const Scores = (() => {
     return at;
   }
 
-  // False for blocked words, including digit look-alikes (A55).
-  function allowed(initials) {
-    const plain = initials.replace(/[013458]/g, c => ({ 0: "O", 1: "I", 3: "E", 4: "A", 5: "S", 8: "B" })[c]);
-    return !GameData.score.blocked.includes(initials) && !GameData.score.blocked.includes(plain);
-  }
-
   const today = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
-  return { compute, load, submit, rankOf, allowed, today };
+  return { compute, load, submit, rankOf, today };
 })();

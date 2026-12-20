@@ -219,7 +219,7 @@ const Traps = (() => {
       h.fall.t += dt;
       if (h.fall.t < G.fallTime) continue;
       h.fall = null;
-      h.hp = Math.max(1, h.hp - Math.ceil(h.hp / 2));
+      if (!(h.frozen > 0)) h.hp = Math.max(1, h.hp - Math.ceil(h.hp / 2));
       Sound.play("heroHurt", h);
       if (typeof Input !== "undefined") Input.rumble(h.p.device, 0.7, 200);
       const s = respawnSpot(h, world);

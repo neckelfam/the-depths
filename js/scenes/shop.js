@@ -8,9 +8,12 @@ const Shop = {
 
   items(h) {
     const P = GameData.shop, price = k => P[k].base + P[k].step * h.bought[k];
+    const C = P.cast, cast = h.cls.resource !== "mana" ? [] :
+      [{ key: "cast", label: "Faster casting", cost: price("cast"), disabled: h.bought.cast >= C.max, off: "Max" }];
     return [
       { key: "health", label: "Max health +1 heart", cost: price("health") },
       { key: "resource", label: this.RES_NAMES[h.cls.resource], cost: price("resource") },
+      ...cast,
       { key: "heal", label: "Refill health", cost: price("heal"), disabled: h.hp >= h.maxHp && !h.dead },
       { key: "done", label: "Continue", cost: 0 }
     ];
@@ -34,7 +37,10 @@ const Shop = {
     else Sound.play("deny");
   },
 
-  // Panel geometry (shared by drawing and taps): panel i, items at y + 50 + k * 30.
+  // Rows are closer together when there are five (the mage).
+  step(items) { return items.length > 4 ? 26 : 30; },
+
+  // Panel geometry (shared by drawing and taps): panel i, items at y + 50 + k * step.
   layout(d) { const pw = 112, gap = 6, n = d.heroes.length, x0 = (W - (pw * n + gap * (n - 1))) / 2; return { pw, x0, gap, y: 50 }; },
 
   update(d) {
@@ -47,7 +53,7 @@ const Shop = {
       const x = L.x0 + i * (L.pw + L.gap);
       if (t.x < x || t.x > x + L.pw || t.y < L.y || t.y > L.y + 190) continue;
       if (s.ready[i]) { if (t.y > L.y + 150) s.ready[i] = false; continue; }
-      const k = Math.floor((t.y - (L.y + 40)) / 30), items = this.items(d.heroes[i]);
+      const items = this.items(d.heroes[i]), k = Math.floor((t.y - (L.y + 40)) / this.step(items));
       if (k >= 0 && k < items.length) { s.sel[i] = k; this.activate(d.heroes[i], i, s); }
     }
     d.heroes.forEach((h, i) => {
@@ -74,12 +80,13 @@ const Shop = {
       ctx.strokeStyle = col; ctx.strokeRect(x + 0.5, y + 0.5, pw - 1, 190);
       text("P" + (h.slot + 1) + "  " + h.cls.name, x + pw / 2, y + 14, col, 8);
       text(h.gold + " gold", x + pw / 2, y + 28, "#ffd23f", 8);
-      this.items(h).forEach((it, k) => {
-        const iy = y + 50 + k * 30, selected = s.sel[i] === k && !s.ready[i];
+      const items = this.items(h), step = this.step(items);
+      items.forEach((it, k) => {
+        const iy = y + 50 + k * step, selected = s.sel[i] === k && !s.ready[i];
         const afford = it.key === "done" || (!it.disabled && h.gold >= it.cost);
-        if (selected) { ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fillRect(x + 4, iy - 10, pw - 8, 26); }
+        if (selected) { ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fillRect(x + 4, iy - 10, pw - 8, step - 4); }
         text(it.label, x + pw / 2, iy, afford ? "#e8dcc8" : "#6b5d73", 7);
-        if (it.key !== "done") text(it.disabled ? "Full" : it.cost + "g", x + pw / 2, iy + 10, afford ? "#ffd23f" : "#6b5d73", 7);
+        if (it.key !== "done") text(it.disabled ? it.off || "Full" : it.cost + "g", x + pw / 2, iy + 10, afford ? "#ffd23f" : "#6b5d73", 7);
       });
       if (s.ready[i]) text("Ready", x + pw / 2, y + 180, col, 9);
     });

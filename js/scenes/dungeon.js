@@ -472,8 +472,12 @@ const Dungeon = {
     });
     this.projectiles = []; this.hostile = []; this.attacks = []; this.explosions = []; this.bombs = []; this.effects = []; this.pickups = [];
     this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
-    this.summonT = 6; this.battleTimer = 0; this.shakeAmp = 0; this.flash = 0; this.nudge = null;
+    this.summonT = 6; this.battleTimer = 0;
+    this.resetCamera();
   },
+
+  // Camera effects (screen shake, lightning flash, the lean toward a vault) never outlive their screen.
+  resetCamera() { this.shakeAmp = 0; this.flash = 0; this.nudge = null; },
 
   // Called when an attack, arrow, or explosion hits a blocker.
   hitBlocker(o) {
@@ -543,8 +547,13 @@ const Dungeon = {
       const big = e.boss ? 10 : 0, bx = e.x, by = e.y - 8 - big;
       for (const a of this.attacks) {
         if (a.heroesOnly) continue;
-        const inCircle = Math.hypot(bx - a.x, by - a.y) < a.r + 10 + big;
-        const touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
+        let inCircle = Math.hypot(bx - a.x, by - a.y) < a.r + 10 + big;
+        let touching = a.melee && Math.hypot(bx - a.ox, by - a.oy) < 22 + big;
+        if (a.cone) {                  // Triple Chomp: only what is inside the arc in front
+          const c = a.cone, dx = bx - a.ox, dy = by - a.oy, d = Math.hypot(dx, dy);
+          inCircle = d < c.reach + 10 + big && (d < 6 || Math.acos(Math.max(-1, Math.min(1, (dx * c.x + dy * c.y) / d))) <= c.half);
+          touching = false;
+        }
         if ((inCircle || touching) && this.reaches(a, bx, by, e)) {
           this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic", a.noKnock);
           if (a.melee) { Sound.play(a.sound || "hit", e); this.impact(e, a); }
@@ -959,7 +968,7 @@ const Dungeon = {
     this.updateCamera();
 
     const alive = this.heroes.filter(h => !h.dead);
-    if (!alive.length) { this.over = 4; this.won = false; return; }
+    if (!alive.length) { this.resetCamera(); this.over = 4; this.won = false; return; }
     if (this.exitMode === "boss") {
       if (this.boss && (this.boss.removed || this.boss.dying > 0)) {
         if (this.clearTimer === 0) Sound.play("cleared");
@@ -982,6 +991,7 @@ const Dungeon = {
   },
 
   finishLevel() {
+    this.resetCamera();
     if (this.level >= GameData.maxLevel) { this.over = 6; this.won = true; }
     else if (Upgrade.due(this.level)) Upgrade.open(this);
     else Shop.open(this);

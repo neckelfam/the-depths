@@ -9,7 +9,7 @@ const GameOver = {
     const d = Dungeon;
     this.score = d.score(); this.level = d.level; this.won = !!d.won; this.run = Object.assign({}, d.run);
     this.qualifies = Scores.rankOf(this.score) >= 0;
-    this.players = d.heroes.map((h, i) => ({ device: h.p.device, index: i, chars: [0, 0, 0], slot: 0, done: false, warn: 0 }));
+    this.players = d.heroes.map((h, i) => ({ device: h.p.device, index: i, chars: [0, 0, 0], slot: 0, done: false }));
     this.phase = "count"; this.t = 0; this.shown = 0; this.tickT = 0; this.allDone = 0;
     Touch.releaseAll(); Touch.takeTaps();
     Sound.music("explore");
@@ -23,12 +23,9 @@ const GameOver = {
   go(phase) { this.phase = phase; this.t = 0; Touch.takeTaps(); },
 
   // One player's actions (from buttons or taps).
-  cycleChar(p, dir) { const n = this.CHARS.length; p.chars[p.slot] = (p.chars[p.slot] + dir + n) % n; p.warn = 0; Sound.play("tick"); },
+  cycleChar(p, dir) { const n = this.CHARS.length; p.chars[p.slot] = (p.chars[p.slot] + dir + n) % n; Sound.play("tick"); },
   moveSlot(p, dir) { p.slot = (p.slot + dir + 3) % 3; Sound.play("tick"); },
-  confirm(p) {
-    if (!Scores.allowed(this.initials(p))) { p.warn = 2; Sound.play("deny"); return; }
-    p.done = true; Sound.play("ready");
-  },
+  confirm(p) { p.done = true; Sound.play("ready"); },
 
   // Panel geometry (shared by drawing and taps): panel i, three slots 30 px apart.
   PW: 112, GAP: 6, PY: 78,
@@ -70,10 +67,9 @@ const GameOver = {
     if (this.t < 0.6) return;
     for (const t of taps) this.tap(t);
     for (const p of this.players) {
-      p.warn = Math.max(0, p.warn - dt);
       const inp = Input.get(p.device);
       // An unplugged controller doesn't hold up the party.
-      if (!inp) { if (!p.done) { if (!Scores.allowed(this.initials(p))) p.chars = [0, 0, 0]; p.done = p.away = true; } continue; }
+      if (!inp) { if (!p.done) p.done = p.away = true; continue; }
       if (p.away) { p.done = p.away = false; }
       if (p.done) { if (inp.skillPressed) p.done = false; continue; }
       if (inp.upPressed) this.cycleChar(p, 1);
@@ -138,7 +134,6 @@ const GameOver = {
       if (p.done) { ctx.fillStyle = col; ctx.fillRect(x + 8, y + 122, this.PW - 16, 20); text("DONE", x + this.PW / 2, y + 136, "#120c16", 10); }
       else if (Input.kindOf(p.device) === "touch") { ctx.strokeStyle = col; ctx.strokeRect(x + 8.5, y + 122.5, this.PW - 17, 19); text("TAP: OK", x + this.PW / 2, y + 136, col, 10); }
       else text(Input.describe(p.device, "attack") + ": OK", x + this.PW / 2, y + 136, "#8c7d94", 7);
-      if (p.warn > 0) text("Pick other letters", x + this.PW / 2, y + 113, "#ff5a4e", 7);
     });
     text("Up/Down: letter    Left/Right: move    Attack: OK    Ability: undo", W / 2, H - 14, "#6b5d73", 7);
   }

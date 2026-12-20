@@ -16,7 +16,10 @@ along the way. Pick a hero: the race decides the class, the weapon and the abili
 | Lizard | Beast | No weapon: fast, short bites with a little lunge; 4 bites that land heal half a heart | Fury | Chill Roar |
 
 **Fury** fills with each bite that lands and drains slowly once you stop. At full Fury the next power attack charges
-instantly (and uses it up). In the shop the Beast buys faster Fury gain and the Berserker buys armor.
+instantly (and uses it up). In the shop the Beast buys faster Fury gain, the Berserker buys armor, and the Mage can also
+buy **Faster casting** (ability and power-attack cooldowns 15% shorter each time, up to 45%).
+
+A hero frozen by an ice bolt can't move or attack, but nothing can hurt them until the ice breaks.
 
 Sword and axe swings leave a slash trail, hits spark and flash, and arrows stay stuck in enemies (they drop when the
 enemy dies) and in walls.
@@ -73,7 +76,7 @@ touch is death, so listen for the heartbeat and keep moving.
 ## Weapon upgrades
 After every 5th level each player upgrades their power attack: pick more damage or a cheaper attack, and an area
 or a focused style (Whirlwind or Crushing Blow, Arrow Volley or Piercing Shot, Lightning Storm or Thunderbolt,
-Ground Slam or Axe Throw, Tail Sweep or Savage Pounce). Your weapon gets better looking each time (the Beast has none).
+Ground Slam or Axe Throw, Frenzy or Crushing Jaws). Your weapon gets better looking each time (the Beast has none).
 
 ## Traps and secrets
 Trapped floor is tinted a little, so look before you step. Swinging axes cost a heart, swinging logs send you
@@ -88,7 +91,7 @@ it (two plates need two heroes), then get to the chest before the ticking stops.
 | Mage (Wizard) | **Lightning Storm** | 20 mana | Bolts strike up to 6 enemies within 70 px (they need to be in sight): double fireball damage and a half-second stun, with a screen flash and thunder. |
 | Warrior (Knight) | **Whirlwind** | free | Spins twice in half a second, hitting everything within 30 px each time for double sword damage with knockback. You can still move slowly while spinning. |
 | Berserker (Dwarf) | **Ground Slam** | free | A shockwave hits everything within 44 px, knocks it back and stuns for half a second. With upgrades: **Axe Throw**, out and back, hitting both ways. |
-| Beast (Lizard) | **Tail Sweep** | free | The tail swipes everything around. With upgrades: **Savage Pounce**, a leap onto the nearest enemy for a huge bite. |
+| Beast (Lizard) | **Triple Chomp** | free | A big set of jaws snaps three times in front. With upgrades: **Frenzy**, a wider arc, or **Crushing Jaws**, narrow with much more damage. |
 
 Wraiths take full damage from lightning and half from arrows and blows. The panel under your hero shows the
 class's power icon next to the ability name; it is grey when you can't use it (no mana or arrows, or cooling down).
@@ -113,6 +116,7 @@ lobby (asks to confirm). Up/down and attack navigate; the ability/back button re
 game also pauses when the browser tab loses focus or a controller in use disconnects
 (reconnect it and press A).
 **Shop:** up/down to choose, attack to buy.
+**High scores:** initials are any 3 characters, A–Z or 0–9.
 
 ## Phones (one player per phone)
 

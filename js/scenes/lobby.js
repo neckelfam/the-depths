@@ -10,7 +10,7 @@ const LOBBY_RACES = {
 };
 
 // The second line under "Hold: ...": what the upgrades can turn the power attack into.
-const LOBBY_ALT = { warrior: "or Crushing Blow", mage: "or Thunderbolt", berserker: "or Axe Throw", beast: "or Savage Pounce", ranger: "later: Volley / Pierce" };
+const LOBBY_ALT = { warrior: "or Crushing Blow", mage: "or Thunderbolt", berserker: "or Axe Throw", beast: "later: Frenzy / Crush", ranger: "later: Volley / Pierce" };
 
 // A player's look and the class that comes with it.
 const lobbyHero = look => ({ look, cls: GameData.classOf(look) });
