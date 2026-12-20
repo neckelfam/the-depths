@@ -120,6 +120,9 @@ const GameData = {
              // damage (heroes: half hearts), then the Fire Arrow's burn (GameData.power.ranger; heroes
              // burn for heroBurn seconds only, so a blast costs 1 heart in all).
              flame: { length: 4, period: 3.5, warn: 0.5, fire: 1, heroDamage: 1, heroBurn: 1, damage: 2 } },
+  // Tornado trap (tornado.js): from level `from`, `count` per random level. speed (px/s, a hero's walk),
+  // touch radius, throw distance (px), seconds before the tile can spawn another, howl heard within `hear` px.
+  tornado: { from: 5, count: [1, 2], speed: 70, radius: 11, dist: 48, cooldown: 6, hear: 240 },
   // Team vault: from level `from`, on `chance` of levels; twinChance: two plates instead of one.
   // open: seconds the door stays open; nudge: seconds the camera leans toward it. Loot: a gold bag of
   // bag + bagPerLevel * level, `coins` coins and 2 health potions.

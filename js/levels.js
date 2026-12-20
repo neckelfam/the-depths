@@ -11,6 +11,7 @@
 //   V  vault door (pairs across a 2-wide gap, like D; only the plates open it)
 //   > < ^ v  conveyor (rolling logs) pushing right / left / up / down
 //   A  swinging axe (swings across the corridor; 1 heart)
+//   %  tornado tile (grey-blue: sends a twister across the map that throws what it touches; no damage)
 //   L  swinging log (across a room or corridor; throws you, 1 s stun, no damage)
 //   H  flamethrower (nozzle on the wall beside H; fires a 3-4 tile line, smoke 0.5 s before)
 //   G  powder goblin (keeps its distance, lobs bombs over walls)

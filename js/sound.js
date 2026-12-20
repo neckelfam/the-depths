@@ -143,6 +143,8 @@ const Sound = (() => {
     iceCast:  o => { noise(0.4, 0.18, 6000, 2500, "bandpass", 0, o); tone(1800, 900, 0.3, 0.05, "sine", 0, o); },
     iceBreak: o => { noise(0.15, 0.15, 7000, 4000, "highpass", 0, o); tone(2600, 2000, 0.08, 0.05, "triangle", 0, o); },
     freeze:   o => { [2093, 2637, 3136].forEach((f, i) => tone(f, f, 0.3, 0.05, "triangle", i * 0.04, o)); noise(0.5, 0.2, 9000, 3000, "highpass", 0, o); },
+    tornadoRise: o => { noise(0.8, 0.35, 250, 1800, "bandpass", 0, o); tone(120, 420, 0.7, 0.07, "sawtooth", 0, o); },
+    howl:     o => { noise(0.45, 0.22, 450, 900, "bandpass", 0, o); noise(0.4, 0.14, 1100, 600, "bandpass", 0.08, o); tone(330, 420, 0.4, 0.035, "sine", 0, o); },
     belt:     o => { noise(0.34, 0.05, 220, 120, "lowpass", 0, o); tone(55, 50, 0.3, 0.03, "triangle", 0, o); },
     fuse:     o => noise(0.15, 0.12, 6000, 3000, "highpass", 0, o),
     coin:     o => { tone(988, 988, 0.07, 0.1, "square", 0, o); tone(1319, 1319, 0.18, 0.1, "square", 0.06, o); },

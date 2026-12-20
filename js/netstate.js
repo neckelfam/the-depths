@@ -66,7 +66,7 @@ const NetState = (() => {
     s.pickups = d.pickups.map(p => pack(p, PICKUP));
     s.explosions = d.explosions.map(x => pack(x, ["x", "y", "r", "t"], { color: x.opts.color }));
     s.effects = d.effects.map(f => pack(f, ["x", "y", "r", "t", "color", "seed", "dur", "big", "h", "angle", "fire", "kind", "lightOnly"], { dust: f instanceof Dust ? 1 : 0, fx: f.netKind || "" }));
-    s.traps = Traps.list().filter(t => t.kind !== "belt").map(t => t.kind === "door" || t.hazard ? [round(t.t)] : t.kind === "vplate" ? [t.down ? 1 : 0] : [round(t.cd), round(t.warn), t.warn > 0 ? t.shot : 0]);
+    s.traps = Traps.list().filter(t => t.kind !== "belt").map(t => t.kind === "tornado" ? t.twisters.map(w => [round(w.x), round(w.y), round(w.vx), round(w.vy), round(w.t)]) : t.kind === "door" || t.hazard ? [round(t.t)] : t.kind === "vplate" ? [t.down ? 1 : 0] : [round(t.cd), round(t.warn), t.warn > 0 ? t.shot : 0]);
     s.doors = Room.doorStates();
     return s;
   }
@@ -138,7 +138,8 @@ const NetState = (() => {
     (s.traps || []).forEach((v, i) => {
       const t = traps[i];
       if (!t) return;
-      if (t.kind === "door" || t.hazard) t.t = v[0];
+      if (t.kind === "tornado") t.twisters = v.map(([x, y, vx, vy, age]) => ({ x, y, vx, vy, t: age }));
+      else if (t.kind === "door" || t.hazard) t.t = v[0];
       else if (t.kind === "vplate") t.down = !!v[0];
       else { t.cd = v[0]; t.warn = v[1]; t.shot = v[2] || null; }
     });

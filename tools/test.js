@@ -1645,6 +1645,29 @@ const steps = [
      const texts = [], ft = ctx.fillText; ctx.fillText = t => texts.push(String(t)); GameOver.draw(); ctx.fillText = ft;
      for (const w of ["P1", "P2", "PARTY", "Gold collected", "Damage dealt", "Healing received (hearts)", "Healing given (hearts)", "Kills", "1.5"]) if (!texts.includes(w)) throw new Error("stats screen lacks " + w);
      const [k2] = boot(); if (k2.stats.damage || k2.stats.gold) throw new Error("stats should be per game"); }`],
+  ["tornado trap: a twister crosses the map over walls, throws without damage, spares bosses and the phantom; placed from level 5; synced", `{
+     Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }, { device: "kb2", look: "elf_m", cls: "ranger", ready: true }]; setScene(Dungeon);
+     Levels[998] = { torches: "none", map: ["############", "#U.........#", "#..%.......#", "#....#.....#", "#..........#", "############"] };
+     Dungeon.level = 997; Dungeon.nextLevel(); delete Levels[998]; Dungeon.enemies = []; Dungeon.startEnemies = 0; Dungeon.stairs = null;
+     const [h, o] = Dungeon.heroes, p = Traps.list().find(t => t.kind === "tornado"); if (!p) throw new Error("% did not make a tornado trap");
+     o.x = 24; o.y = 76; h.x = p.x; h.y = p.y + 3; h.inv = 0; const hp = h.hp + h.res;
+     const rnd = Math.random; Math.random = () => 0; try { Dungeon.update(1 / 60); } finally { Math.random = rnd; }
+     if (p.twisters.length !== 1 || !h.air || !(p.cd > 5.9)) throw new Error("no tornado / not thrown " + p.twisters.length + " " + !!h.air);
+     for (let i = 0; i < 80; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } if (h.hp + h.res !== hp) throw new Error("the tornado did damage");
+     const w = p.twisters[0]; if (!w || Math.abs(Math.hypot(w.vx, w.vy) - GameData.classes.warrior.speed) > 0.01 || w.vy !== 0) throw new Error("not a straight line at walking speed");
+     // Over walls and off the map.
+     for (let i = 0; i < 200; i++) Dungeon.update(1 / 60); if (p.twisters.length) throw new Error("still on the map at " + p.twisters[0].x);
+     // Bosses, the phantom and dug-in things are immune; ordinary enemies and wraiths are not.
+     const mk = type => { const e = Dungeon.makeEnemy(type, 0, 0); e.update = () => {}; return e; };
+     const boss = mk("ogre"); boss.boss = true; const list = [mk("goblin"), mk("wraith"), boss, mk("phantom"), mk("egg_sac")];
+     p.cd = 6; h.x = o.x = 24; Dungeon.enemies = list; for (const e of list) { e.x = 130; e.y = 60; } p.twisters = [{ x: 130, y: 60, vx: 0, vy: 0, t: 0, howl: 0, done: new WeakSet() }]; Traps.update(1 / 60, Dungeon);
+     if (list.map(e => e.air ? 1 : 0).join("") !== "11000") throw new Error("thrown: " + list.map(e => e.air ? 1 : 0).join(""));
+     // Not through a wall: a twister inside one leaves a hero beside it alone.
+     h.air = null; h.x = 96; h.y = 56; Dungeon.enemies = []; p.twisters = [{ x: 87, y: 56, vx: 0, vy: 0, t: 0, howl: 0, done: new WeakSet() }]; Traps.update(1 / 60, Dungeon); if (h.air) throw new Error("reached through a wall");
+     p.twisters = [{ x: 50, y: 60, vx: 70, vy: 0, t: 0, howl: 0, done: new WeakSet() }]; const snap = JSON.parse(JSON.stringify(NetState.snapshot())); p.twisters = []; NetState.applyWorld(snap, d => d);
+     const g = Traps.list().find(t => t.kind === "tornado"); if (g.twisters.length !== 1 || g.twisters[0].x !== 50) throw new Error("not synced"); Traps.tick(0.1); if (Math.abs(g.twisters[0].x - 57) > 0.01) throw new Error("guest does not carry it on"); NetState.clear();
+     const G = GameData.tornado, seen = [];
+     for (const lv of [4, 5, 6, 7, 8, 9]) { Game.players = Game.players.slice(0, 1); setScene(Dungeon); Dungeon.level = lv - 1; Dungeon.nextLevel(); const n = Traps.list().filter(t => t.kind === "tornado").length; if (lv < G.from ? n : n < G.count[0] || n > G.count[1]) throw new Error(n + " tornado tiles on level " + lv); seen.push(n); } }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

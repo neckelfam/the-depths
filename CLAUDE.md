@@ -58,6 +58,7 @@ Script load order is set in `index.html` (globals, no modules):
 | js/pickups.js | engine | Gold, gold bags, health potions |
 | js/traps.js | engine | Floor features: trap doors (R), arrow plates (Y), conveyors (> < ^ v) |
 | js/hazards.js | engine | Timed traps kept in the Traps list: swinging axe (A), swinging log (L), flamethrower (H; heroes burn via `Hero.ignite`). State is just the clock `t`; tinted floor |
+| js/tornado.js | engine | `Tornado` trap (%): twisters that fly over walls and launch what they touch; numbers in `GameData.tornado` |
 | js/hero.js | engine | Hero (movement, attacks, class resources, buffs, abilities input, `updateCharge`: press = attack, hold = charge), Projectile (arrow, bolt, `fire`), HostileShot (trap arrows, enemy fireballs) |
 | js/power.js | engine | `Power`: charged power attacks (ranger Fire Arrow, mage Lightning Storm, warrior Whirlwind, berserker Ground Slam / Axe Throw, beast Triple Chomp: Frenzy / Crushing Jaws): costs, firing, burning, charge bar / slash / flames / HUD icon drawing. Numbers in `GameData.power` |
 | js/enemies.js | qwen | `class Enemy` — movement and reactions only |

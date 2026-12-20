@@ -89,6 +89,7 @@ const Dungeon = {
     this.trapTiles = new Set();                       // floor the timed traps sweep: nothing else goes there
     this.placeTraps(rows, dist, st, ex, spawns);
     this.placeHazards(rows, dist, st, ex);
+    this.placeTornadoes(rows, dist, st, ex, spawns);
     this.placeBelts(rows, dist, st, ex);
     const vault = this.placeVault(rows, dist, st, ex);
     Room.load(rows);
@@ -163,7 +164,7 @@ const Dungeon = {
 
   placeDoors(st, ex) {
     const far = (s, p) => !p || Math.hypot(s.c - p.x, s.r - p.y) > 3;
-    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYALHP<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
+    const trapNear = s => [-1, 0, 1, 2].some(dy => [-1, 0, 1, 2].some(dx => "RYALHP%<>^v".includes(Room.tileAt(s.c + dx, s.r + dy) || "#")));
     const vault = Room.vaultDoor(), clear = s => !vault || Math.hypot(s.c - vault.c, s.r - vault.r) > 6;
     const spots = Room.findDoorSpots().filter(s => far(s, st) && far(s, ex) && !trapNear(s) && clear(s)).sort(() => Math.random() - 0.5);
     for (const s of spots.slice(0, 5)) Room.addDoor(s.c, s.r, s.side);
@@ -312,6 +313,24 @@ const Dungeon = {
     }
   },
 
+  // Tornado tiles: from GameData.tornado.from, away from the ladder, the stairs, enemy spawns and other traps.
+  placeTornadoes(rows, dist, st, ex, spawns) {
+    const G = GameData.tornado;
+    if (this.level < G.from) return;
+    const clear = (x, y) => [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => !"RYALH%".includes((rows[y + dy] || "")[x + dx] || "#") && !this.trapTiles.has((x + dx) + "," + (y + dy))));
+    const spots = [];
+    rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === "." && dist[y][x] > 0 && Math.hypot(x - st.x, y - st.y) >= 5 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3) && !spawns.some(sp => Math.abs(sp.x - x) <= 1 && Math.abs(sp.y - y) <= 1)) spots.push({ x, y });
+    }));
+    const want = G.count[0] + Math.floor(Math.random() * (G.count[1] - G.count[0] + 1));
+    for (let tries = 0, n = 0; tries < 300 && n < want && spots.length; tries++) {
+      const { x, y } = spots[Math.floor(Math.random() * spots.length)];
+      if (!clear(x, y)) continue;
+      rows[y] = rows[y].slice(0, x) + "%" + rows[y].slice(x + 1);
+      this.trapTiles.add(x + "," + y); n++;
+    }
+  },
+
   // Conveyor strips: straight runs of 3-6 floor tiles, along a corridor or across
   // a room, never on or next to a trap and never near the ladder or stairs.
   placeBelts(rows, dist, st, ex) {
@@ -321,7 +340,7 @@ const Dungeon = {
     const h = rows.length, w = rows[0].length;
     const ok = (x, y) => y > 0 && y < h - 1 && x > 0 && x < w - 1 && rows[y][x] === "." && dist[y][x] > 0 && !this.trapTiles.has(x + "," + y) &&
       Math.hypot(x - st.x, y - st.y) >= 3 && !(ex && Math.hypot(x - ex.x, y - ex.y) < 3) &&
-      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RYALH<>^v".includes(rows[y + dy][x + dx])));
+      ![-1, 0, 1].some(dy => [-1, 0, 1].some(dx => "RYALH%<>^v".includes(rows[y + dy][x + dx])));
     const want = B.count[0] + Math.floor(Math.random() * (B.count[1] - B.count[0] + 1));
     for (let tries = 0; tries < 400 && this.beltStrips.length < want; tries++) {
       const x = 1 + Math.floor(Math.random() * (w - 2)), y = 1 + Math.floor(Math.random() * (h - 2));

@@ -80,7 +80,8 @@ Ground Slam or Axe Throw, Frenzy or Crushing Jaws). Your weapon gets better look
 
 ## Traps and secrets
 Trapped floor is tinted a little, so look before you step. Swinging axes cost a heart, swinging logs send you
-flying, and flamethrowers puff smoke before they set you alight. Light and sight stop at walls and closed doors,
+flying, and flamethrowers puff smoke before they set you alight. From level 5, step on a grey-blue swirl and a
+tornado sets off across the whole map, throwing everyone it touches (no damage; bosses and the phantom shrug it off). Light and sight stop at walls and closed doors,
 and a door that shakes has something behind it. Some levels hide a locked vault: stand on the blue plate to open
 it (two plates need two heroes), then get to the chest before the ticking stops.
 (let go of the button to start again). After a power attack you can't charge again for 2 seconds.
