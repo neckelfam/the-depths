@@ -96,7 +96,7 @@ const Hazards = (() => {
     if (before * p.off <= 0 && before !== p.off && heroNear(h, world, 150)) Sound.play(h.kind + "Swing", p);
     for (const o of world.heroes) {
       if (o.dead || !reachable(o) || !under(o, h, p, G.long) || !once(h, o, 0.8)) continue;
-      if (h.kind === "axe") o.hurt(G.heroDamage);
+      if (h.kind === "axe") o.hurt(G.heroDamage, "trap");
       else if (!o.air && !(o.dizzy > 0) && !(o.blink > 0)) throwOff(o, h, p);
     }
     for (const e of world.enemies) {
@@ -136,7 +136,7 @@ const Hazards = (() => {
     for (const o of world.heroes) {                    // each blast catches a body once
       if (o.dead || !reachable(o) || !inFire(o, h, len) || h.hits.get(o) === p.n) continue;
       h.hits.set(o, p.n);
-      o.hurt(G.heroDamage);
+      o.hurt(G.heroDamage, "trap");
       o.ignite(G.heroBurn);
     }
     for (const e of world.enemies) {

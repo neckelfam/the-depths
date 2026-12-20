@@ -13,7 +13,7 @@ along the way. Pick a hero: the race decides the class, the weapon and the abili
 | Elf | Ranger | Bow | Arrows | Haste |
 | Wizard | Mage | Staff, fireballs | Mana | Healing Circle |
 | Dwarf | Berserker | Axe: slower and heavier than the sword, wide chop | Armor | Stone Skin |
-| Lizard | Beast | No weapon: fast, short bites with a little lunge; 4 bites that land heal half a heart | Fury | Chill Roar |
+| Lizard | Beast | No weapon: fast, short bites with a little lunge; 4 bites that land heal half a heart, and enemy bites can't hurt it mid-bite | Fury | Chill Roar |
 
 **Fury** fills with each bite that lands and drains slowly once you stop. At full Fury the next power attack charges
 instantly (and uses it up). In the shop the Beast buys faster Fury gain, the Berserker buys armor, and the Mage can also

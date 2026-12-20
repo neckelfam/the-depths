@@ -1593,6 +1593,16 @@ const steps = [
          Dungeon.draw(); Upgrade.open(Dungeon); Upgrade.draw(Dungeon); Dungeon.upgrade = null; Shop.open(Dungeon); Shop.draw(Dungeon); Dungeon.shop = null; }
      } Controls.drawPower(0, 0); } finally { ctx.fillText = ft; }
      if (bad.length) throw new Error(bad.join(" | ")); Game.players = []; }`],
+  ["a biting lizard shrugs off enemy bites and touches, but not shots, blasts, traps or the phantom", `{
+     const boot = look => { Game.players = [{ device: "kb1", look, cls: GameData.classOf(look), ready: true }]; setScene(Dungeon); Dungeon.enemies = []; const h = Dungeon.heroes[0]; h.hp = h.maxHp = 20; h.inv = 0; return h; };
+     for (const busy of ["swing", "spin"]) {
+       let h = boot("lizard_m"); h[busy] = 0.1; const g = new Enemy("goblin", h.x + 6, h.y); g.attackCd = 0; Dungeon.enemies = [g]; const los = Dungeon.lineOfSight; Dungeon.lineOfSight = () => true;
+       try { for (let i = 0; i < 4; i++) g.update(1 / 60, Dungeon); } finally { Dungeon.lineOfSight = los; }
+       h.hurt(2); if (h.hp !== 20 || h.inv) throw new Error("bitten while biting (" + busy + ") " + h.hp);
+       for (const from of ["shot", "blast", "trap"]) { h.inv = 0; h.hurt(1, from); } if (h.hp !== 17) throw new Error("shots and blasts should still hurt: " + h.hp);
+       h.reap(); if (!h.dead) throw new Error("the phantom should still kill"); }
+     let h = boot("lizard_m"); h.hurt(2); if (h.hp !== 18) throw new Error("a lizard not biting can be bitten");
+     h = boot("knight_m"); h.swing = 0.1; h.res = 0; h.hurt(2); if (h.hp !== 18) throw new Error("only the lizard is protected"); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

@@ -35,9 +35,13 @@ class Hero {
     return this.resMax ? this.res / this.resMax : 0;
   }
 
-  // Called by enemies. Armor absorbs damage first. 1 second of invulnerability.
-  hurt(dmg) {
+  // The Beast's mouth is busy: a bite or the Triple Chomp.
+  get biting() { return this.cls.attack === "bite" && (this.swing > 0 || this.spin > 0); }
+  // Armor absorbs damage first. 1 second of invulnerability. Enemy code calls it for bites and touches
+  // (no `from`); the engine says "shot", "blast" or "trap", which a biting Beast is not safe from.
+  hurt(dmg, from) {
     if (this.dead || this.inv > 0 || this.fall || this.swallowed || this.frozen > 0) return;     // frozen solid: nothing hurts
+    if (!from && this.biting) return;
     if (this.buffs.shield > 0) { Sound.play("block", this); return; }
     if (this.cls.resource === "armor") {
       const absorbed = Math.min(this.res, dmg);

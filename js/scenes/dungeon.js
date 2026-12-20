@@ -733,7 +733,7 @@ const Dungeon = {
         const h = this.heroes.find(h => !h.dead && hits(h, p, 8));
         if (h) {
           p.dead = true;
-          if (p.kind === "trapArrow") h.hurt(p.heroDmg);
+          if (p.kind === "trapArrow") h.hurt(p.heroDmg, "shot");
           if (p.kind === "ice") h.freeze(GameData.iceBolt.freeze);
           if (p.kind === "web") h.web(GameData.web.slow);
         }
@@ -908,7 +908,7 @@ const Dungeon = {
     this.updateHeartbeat(dt);
     for (const a of this.attacks) {
       if (!a.hurtsHeroes) continue;
-      for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4 && this.reaches(a, h.x, h.y - 8, h)) h.hurt(a.heroDmg || GameData.barrel.heroDamage);
+      for (const h of this.heroes) if (Math.hypot(h.x - a.x, h.y - 8 - a.y) < a.r + 4 && this.reaches(a, h.x, h.y - 8, h)) h.hurt(a.heroDmg || GameData.barrel.heroDamage, "blast");
       if (a.launch) this.launchFrom(a);
     }
     for (const e of this.enemies) {
