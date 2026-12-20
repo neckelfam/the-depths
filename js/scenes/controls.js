@@ -5,10 +5,17 @@
 // action on that device, the two actions swap. Menu Confirm = Attack and Back = Ability.
 const Controls = {
   active: false, tab: 0, sel: 0, capturing: null, msg: "", msgT: 0, t: 0, escPrev: false,
-  TABS: [{ kind: "kb1", name: "Keyboard 1" }, { kind: "kb2", name: "Keyboard 2" }, { kind: "pad", name: "Controller" }, { kind: "touch", name: "Touch" }],
+  TABS: [{ kind: "kb1", name: "Keyboard 1" }, { kind: "kb2", name: "Keyboard 2" }, { kind: "pad", name: "Controller" }, { kind: "touch", name: "Touch" }, { kind: "data", name: "Save data" }],
+  // The Save data tab: move scores, settings and the saved run to another device.
+  DATA: [{ key: "export", label: "Export save", y: 62 }, { key: "import", label: "Import save", y: 82 }],
+  tabW() { return Math.floor(424 / this.TABS.length); },
 
   // Selectable rows: the 8 actions, then "reset". (The Touch tab only shows the layout.)
-  rows() { return this.TABS[this.tab].kind === "touch" ? [] : Input.ACTIONS.concat("reset"); },
+  rows() { const k = this.TABS[this.tab].kind; return k === "touch" ? [] : k === "data" ? this.DATA.map(d => d.key) : Input.ACTIONS.concat("reset"); },
+  transfer(key) {
+    this.say("...");
+    (key === "export" ? Save.exportFile() : Save.importFile()).then(m => { this.say(m); Sound.play("ready"); }, e => { this.say(e.message); Sound.play("deny"); });
+  },
 
   // Taps (phones): a tab, a row, or Close. Returns true if the tap was used.
   tap(t) {
@@ -16,8 +23,13 @@ const Controls = {
     const x = 20, y = 14, w = 440, h = 244;
     if (t.x >= x + w - 62 && t.x <= x + w - 6 && t.y >= y + h - 18 && t.y <= y + h - 4) { this.close(); return true; }
     if (t.y >= y + 16 && t.y <= y + 28) {
-      const i = Math.floor((t.x - (x + 8)) / 106);
-      if (i >= 0 && i < this.TABS.length && t.x - (x + 8) - i * 106 <= 102) { this.tab = i; this.sel = 0; Sound.play("tick"); return true; }
+      const tw = this.tabW(), i = Math.floor((t.x - (x + 8)) / tw);
+      if (i >= 0 && i < this.TABS.length && t.x - (x + 8) - i * tw <= tw - 4) { this.tab = i; this.sel = 0; Sound.play("tick"); return true; }
+    }
+    if (this.TABS[this.tab].kind === "data") {
+      const k = this.DATA.findIndex(d => t.x >= x + 8 && t.x <= x + 200 && t.y >= y + d.y - 12 && t.y <= y + d.y + 6);
+      if (k >= 0) { this.sel = k; this.transfer(this.DATA[k].key); return true; }
+      return false;
     }
     const rows = this.rows(), ly0 = y + 42, LH = 12;
     if (rows.length && t.x >= x + 8 && t.x <= x + 190) {
@@ -80,7 +92,8 @@ const Controls = {
       if (i.leftPressed || i.rightPressed) { this.tab = (this.tab + (i.rightPressed ? 1 : this.TABS.length - 1)) % this.TABS.length; Sound.play("tick"); return; }
       if (i.skillPressed) { this.close(); return; }
       if (i.attackPressed) {
-        if (rows[this.sel] === "reset") { Input.reset(kind); this.say(this.TABS[this.tab].name + " reset to defaults"); Sound.play("ready"); }
+        if (kind === "data") this.transfer(rows[this.sel]);
+        else if (rows[this.sel] === "reset") { Input.reset(kind); this.say(this.TABS[this.tab].name + " reset to defaults"); Sound.play("ready"); }
         else { this.capturing = { action: rows[this.sel] }; Input.captureStart(kind); }
         return;
       }
@@ -102,14 +115,26 @@ const Controls = {
     this.panel(x, y, w, h, "CONTROLS");
     // Tabs.
     this.TABS.forEach((t, i) => {
-      const on = i === this.tab, tx = x + 8 + i * 106;
-      ctx.fillStyle = on ? "#ffd23f" : "#2a2230"; ctx.fillRect(tx, y + 16, 102, 12);
-      text(t.name, tx + 51, y + 25, on ? "#120c16" : "#8c7d94", 7);
+      const on = i === this.tab, tw = this.tabW(), tx = x + 8 + i * tw;
+      ctx.fillStyle = on ? "#ffd23f" : "#2a2230"; ctx.fillRect(tx, y + 16, tw - 4, 12);
+      text(t.name, tx + (tw - 4) / 2, y + 25, on ? "#120c16" : "#8c7d94", 7);
     });
     // A Close button for touch screens.
     if (Touch.available) { ctx.fillStyle = "#2a2230"; ctx.fillRect(x + w - 62, y + h - 18, 56, 14); text("Close", x + w - 34, y + h - 8, "#ffd23f", 7); }
     if (kind === "touch") { this.drawTouch(); if (this.msgT <= 0) text("Tap a tab to switch    Close: back", W / 2, y + h - 6, "#6b5d73", 6); return; }
 
+    if (kind === "data") {
+      this.DATA.forEach((d, i) => {
+        const on = this.sel === i;
+        if (on) { ctx.fillStyle = "rgba(255,210,63,0.14)"; ctx.fillRect(x + 12, y + d.y - 10, 180, 15); }
+        text(d.label, x + 20, y + d.y, on ? "#ffd23f" : "#e8dcc8", 9, "left");
+      });
+      ["Export writes your high scores, settings, controls, recent hosts and saved run to one file.",
+       "Import on another device: scores and hosts are added to what is there,",
+       "settings and the saved run are replaced."].forEach((l, i) => text(l, W / 2, y + 130 + i * 12, "#8c7d94", 7));
+      text(this.msgT > 0 ? this.msg : "Up/Down: choose    Left/Right: tab    Attack: do it    Back / Esc: close", W / 2, y + h - 6, this.msgT > 0 ? "#7bd66b" : "#6b5d73", 7);
+      return;
+    }
     // Action list.
     const lx = x + 12, bx = x + 92, ly0 = y + 42, LH = 12;
     let line = 0;

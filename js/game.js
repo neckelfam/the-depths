@@ -44,7 +44,7 @@ function fit() {
 }
 addEventListener("resize", fit); addEventListener("orientationchange", () => setTimeout(fit, 120));
 
-const Game = { scene: null, players: [], insets: { t: 0, r: 0, b: 0, l: 0 }, portrait: false };
+const Game = { scene: null, resume: null, players: [], insets: { t: 0, r: 0, b: 0, l: 0 }, portrait: false };
 fit();
 function setScene(s) { if (typeof Dungeon !== "undefined") Dungeon.resetCamera(); Game.scene = s; s.enter(); }
 function cycle(list, cur, dir) { return list[(list.indexOf(cur) + dir + list.length) % list.length]; }

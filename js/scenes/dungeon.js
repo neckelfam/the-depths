@@ -20,11 +20,15 @@ const Dungeon = {
   },
 
   enter() {
-    this.level = this.startLevel() - 1;
+    const saved = Game.resume;                       // "Continue" in the lobby (js/runsave.js)
+    Game.resume = null;
+    this.level = (saved ? saved.level : this.startLevel()) - 1;
     // Runs started with a test shortcut don't go on the high score board.
-    this.shortcut = this.level > 0 || (typeof location !== "undefined" && /[?&]upgrades=1/.test(location.search || ""));
-    this.run = { kills: 0, gold: 0, bosses: 0 };     // team totals for the score
+    this.shortcut = !saved && (this.level > 0 || (typeof location !== "undefined" && /[?&]upgrades=1/.test(location.search || "")));
+    this.run = saved ? Object.assign({}, saved.run) : { kills: 0, gold: 0, bosses: 0 };     // team totals for the score
     this.heroes = Game.players.map((p, i) => new Hero(i, p, 0, 0));
+    if (saved) Game.players.forEach((p, i) => { if (saved.heroes[p.saved]) RunSave.restore(this.heroes[i], saved.heroes[p.saved]); });
+    this.keepRun = !this.shortcut && !NetHost.active && !Game.players.some(p => Input.isRemote(p.device));
     this.shop = null; this.upgrade = null;
     Pause.reset();
     this.nextLevel();
@@ -495,6 +499,7 @@ const Dungeon = {
     this.time = 0; this.banner = 2.5; this.over = 0; this.gathering = false; this.clearTimer = 0;
     this.summonT = 6; this.battleTimer = 0;
     this.resetCamera();
+    if (this.keepRun && !NetHost.active) RunSave.write(this);     // the run can be continued from here
   },
 
   // Camera effects (screen shake, lightning flash, the lean toward a vault) never outlive their screen.
@@ -997,7 +1002,7 @@ const Dungeon = {
     this.updateCamera();
 
     const alive = this.heroes.filter(h => !h.dead);
-    if (!alive.length) { this.resetCamera(); this.over = 4; this.won = false; return; }
+    if (!alive.length) { if (this.keepRun) RunSave.clear(); this.resetCamera(); this.over = 4; this.won = false; return; }
     if (this.exitMode === "boss") {
       if (this.boss && (this.boss.removed || this.boss.dying > 0)) {
         if (this.clearTimer === 0) Sound.play("cleared");
@@ -1021,7 +1026,7 @@ const Dungeon = {
 
   finishLevel() {
     this.resetCamera();
-    if (this.level >= GameData.maxLevel) { this.over = 6; this.won = true; }
+    if (this.level >= GameData.maxLevel) { if (this.keepRun) RunSave.clear(); this.over = 6; this.won = true; }
     else if (Upgrade.due(this.level)) Upgrade.open(this);
     else Shop.open(this);
   },

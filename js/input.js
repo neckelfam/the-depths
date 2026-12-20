@@ -12,7 +12,7 @@
 // Custom bindings are saved in localStorage (try/catch: the game works without storage).
 // Input.get(device) -> { x, y, ax, ay, attack, skill, start, pause, attackPressed, skillPressed,
 //                        startPressed, pausePressed, controlsPressed (C / Select: fixed), scoresPressed (H / Y: fixed),
-//                        networkPressed (N / LB: fixed), leftPressed, rightPressed, upPressed, downPressed }
+//                        networkPressed (N / LB: fixed), continuePressed (V / LT: fixed), leftPressed, rightPressed, upPressed, downPressed }
 // Network play: players on other devices are extra devices named "net:<guest>:<their device>"
 // (fed by js/nethost.js through setRemote).
 const Input = (() => {
@@ -64,7 +64,7 @@ const Input = (() => {
   function removeRemote(d) { delete remote[d]; delete state[d]; }
   // Presses come as counters, so a tap shorter than a frame (or two messages) is not lost.
   function updateRemote(d) {
-    const r = remote[d], s = { x: r.x, y: r.y, ax: r.ax, ay: r.ay, controls: false, scores: false, network: false };
+    const r = remote[d], s = { x: r.x, y: r.y, ax: r.ax, ay: r.ay, controls: false, scores: false, network: false, cont: false };
     for (const k of REMOTE_PRESSES) {
       const n = +(r.n && r.n[k]) || 0;
       s[k + "Pressed"] = n > (r.seen[k] || 0);
@@ -85,7 +85,7 @@ const Input = (() => {
     if (d === "touch") {                       // on-screen controls (js/touch.js); only on devices with a touch screen
       if (typeof Touch === "undefined" || !Touch.available) return null;
       const t = Touch.state;
-      return { x: t.x, y: t.y, ax: 0, ay: 0, attack: t.attack, skill: t.skill, start: t.start, pause: t.pause, controls: false, scores: false, network: false };
+      return { x: t.x, y: t.y, ax: 0, ay: 0, attack: t.attack, skill: t.skill, start: t.start, pause: t.pause, controls: false, scores: false, network: false, cont: false };
     }
     const B = bindings[kindOf(d)];
     if (kindOf(d) !== "pad") {
@@ -94,7 +94,8 @@ const Input = (() => {
                attack: !!down("attack"), skill: !!down("skill"), start: !!down("start"), pause: !!down("pause"),
                controls: keys.has("KeyC"),     // C opens the Controls page from the lobby (fixed key)
                scores: keys.has("KeyH"),       // H opens High Scores from the lobby (fixed key)
-               network: keys.has("KeyN") };    // N opens Network game from the lobby (fixed key)
+               network: keys.has("KeyN"),     // N opens Network game from the lobby (fixed key)
+               cont: keys.has("KeyV") };      // V continues the saved run (fixed key)
     }
     const p = pads()[+d.slice(3)];
     if (!p || !p.connected) return null;
@@ -106,7 +107,8 @@ const Input = (() => {
              attack: down("attack"), skill: down("skill"), start: down("start"), pause: down("pause"),
              controls: padButton(p, 8),     // Select opens the Controls page from the lobby (fixed button)
              scores: padButton(p, 3),       // Y opens High Scores from the lobby (fixed button)
-             network: padButton(p, 4) };    // LB opens Network game from the lobby (fixed button)
+             network: padButton(p, 4),      // LB opens Network game from the lobby (fixed button)
+             cont: padButton(p, 6) };       // LT continues the saved run (fixed button)
   }
 
   function update() {
@@ -121,6 +123,7 @@ const Input = (() => {
       r.controlsPressed = r.controls && !p.controls;
       r.scoresPressed = r.scores && !p.scores;
       r.networkPressed = r.network && !p.network;
+      r.continuePressed = r.cont && !p.cont;
       r.leftPressed = r.x < -0.5 && !(p.x < -0.5);
       r.rightPressed = r.x > 0.5 && !(p.x > 0.5);
       r.upPressed = r.y < -0.5 && !(p.y < -0.5);
@@ -175,12 +178,12 @@ const Input = (() => {
 
   // ---- Saving (localStorage can be missing or blocked: never let it break the game) ----
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(bindings)); } catch (e) { /* no storage */ }
+    try { Save.save(STORE_KEY, JSON.stringify(bindings)); } catch (e) { /* no storage */ }
   }
   const validValue = (kind, v) => kind === "pad" ? Number.isInteger(v) && v >= 0 && v <= 15 : typeof v === "string" && v.length > 0 && v.length < 24;
   function load() {
     try {
-      const raw = localStorage.getItem(STORE_KEY);
+      const raw = Save.load(STORE_KEY);
       if (!raw) return false;
       const data = JSON.parse(raw);
       for (const kind of KINDS) for (const a of ACTIONS) {
@@ -190,7 +193,7 @@ const Input = (() => {
       return true;
     } catch (e) { return false; }
   }
-  load();
+  Save.onReady(load);
 
   // Ask for the next key (kind "kb1" / "kb2") or controller button (kind "pad"). Poll captured().
   function captureStart(kind) {

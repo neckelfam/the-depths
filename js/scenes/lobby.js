@@ -28,15 +28,40 @@ function wrapText(str, x, y, maxW, color, size) {
 }
 
 const Lobby = {
-  enter() { Game.players = []; this.t = 0; this.countdown = 3; Controls.close(); HighScores.close(); NetMenu.close(); Net.probe(); Touch.takeTaps(); Sound.level({}); Sound.music("explore"); },
+  enter() { Game.players = []; this.cont = null; this.saved = RunSave.read(); this.t = 0; this.countdown = 3; Controls.close(); HighScores.close(); NetMenu.close(); Net.probe(); Touch.takeTaps(); Sound.level({}); Sound.music("explore"); },
 
   // Panel geometry (shared by drawing and taps).
   PW: 110, GAP: 6, PY: 49, PH: 192,
   panelX(i) { return (W - (this.PW * 4 + this.GAP * 3)) / 2 + i * (this.PW + this.GAP); },
 
   join(device) {
-    Game.players.push(Object.assign({ device, ready: false }, lobbyHero(GameData.looks[(Game.players.length * 2) % GameData.looks.length])));
+    const p = Object.assign({ device, ready: false }, lobbyHero(GameData.looks[(Game.players.length * 2) % GameData.looks.length]));
+    Game.players.push(p);
+    if (this.cont) this.takeSaved(p);
     Sound.play("join");
+  },
+
+  // ---- Continue the saved run ----
+  CONTINUE: { x: W - 112, y: 4, w: 108, h: 11 },
+  canContinue() { return !!this.saved && !NetHost.active && Game.scene === this; },
+  // Give a player the first saved hero nobody has (none left: they keep their own and start fresh).
+  takeSaved(p) {
+    const taken = Game.players.map(o => o.saved), i = this.cont.heroes.findIndex((h, k) => !taken.includes(k));
+    if (i >= 0) Object.assign(p, lobbyHero(this.cont.heroes[i].look), { saved: i });
+  },
+  toggleContinue() {
+    if (!this.canContinue()) return;
+    this.cont = this.cont ? null : this.saved;
+    for (const p of Game.players) { p.ready = false; delete p.saved; }
+    if (this.cont) for (const p of Game.players) this.takeSaved(p);
+    Sound.play("tick");
+  },
+  // Left / right: the next hero look, or in a continued run the next saved hero nobody has.
+  turn(p, dir) {
+    if (p.saved === undefined) { Object.assign(p, lobbyHero(cycle(GameData.looks, p.look, dir))); return; }
+    const free = this.cont.heroes.map((h, k) => k).filter(k => k === p.saved || !Game.players.some(o => o.saved === k));
+    p.saved = cycle(free, p.saved, dir);
+    Object.assign(p, lobbyHero(this.cont.heroes[p.saved].look));
   },
 
   // Taps (phones): tap an empty panel to join; on your own panel tap the arrows to change hero,
@@ -47,6 +72,8 @@ const Lobby = {
     if (!t.device && (Net.available || NetHost.active) && t.x >= B.x && t.x <= B.x + B.w && t.y >= B.y && t.y <= B.y + B.h + 6) { NetMenu.open(); return; }
     if (!t.device && t.x >= W - 92 && t.x <= W - 4 && t.y >= 242 && t.y <= 258) { Controls.open("touch"); return; }
     if (!t.device && t.x >= 4 && t.x <= 92 && t.y >= 242 && t.y <= 258) { HighScores.open(); return; }
+    const C = this.CONTINUE;
+    if (!t.device && this.canContinue() && t.x >= C.x && t.x <= C.x + C.w && t.y >= C.y && t.y <= C.y + C.h + 6) { this.toggleContinue(); return; }
     const mine = Game.players.find(p => p.device === dev);
     for (let i = 0; i < 4; i++) {
       const x = this.panelX(i);
@@ -62,7 +89,7 @@ const Lobby = {
       if (rx > this.PW - 18 && ry < 14) { Game.players.splice(i, 1); return; }
       if (ry > this.PH - 24) { p.ready = true; Sound.play("ready"); return; }
       const dir = rx < this.PW * 0.4 ? -1 : rx > this.PW * 0.6 ? 1 : 0;
-      if (ry >= 28 && ry <= 112 && dir) { Object.assign(p, lobbyHero(cycle(GameData.looks, p.look, dir))); Sound.play("tick"); }
+      if (ry >= 28 && ry <= 112 && dir) { this.turn(p, dir); Sound.play("tick"); }
       return;
     }
   },
@@ -77,6 +104,7 @@ const Lobby = {
     for (const d of Input.devices()) {
       const i = Input.get(d);
       if (i && i.controlsPressed) { Controls.open(d); return; }
+      if (i && i.continuePressed && !Input.isRemote(d)) { this.toggleContinue(); return; }
       if (i && i.scoresPressed) { HighScores.open(); return; }
       if (i && i.networkPressed && (Net.available || NetHost.active)) { NetMenu.open(); return; }
     }
@@ -89,8 +117,8 @@ const Lobby = {
         continue;
       }
       if (p.ready) { if (inp.skillPressed) p.ready = false; continue; }
-      if (inp.leftPressed) Object.assign(p, lobbyHero(cycle(GameData.looks, p.look, -1)));
-      if (inp.rightPressed) Object.assign(p, lobbyHero(cycle(GameData.looks, p.look, 1)));
+      if (inp.leftPressed) this.turn(p, -1);
+      if (inp.rightPressed) this.turn(p, 1);
       if (inp.leftPressed || inp.rightPressed) Sound.play("tick");
       if (inp.attackPressed) { p.ready = true; Sound.play("ready"); }
       else if (inp.skillPressed) Game.players.splice(Game.players.indexOf(p), 1);
@@ -98,7 +126,10 @@ const Lobby = {
     Game.players = Game.players.filter(p => Input.get(p.device));
     const allReady = Game.players.length > 0 && Game.players.every(p => p.ready);
     this.countdown = allReady ? this.countdown - dt : 3;
-    if (this.countdown <= 0) setScene(Dungeon);
+    if (this.countdown <= 0) {
+      Game.resume = this.cont && Game.players.some(p => p.saved !== undefined) && !NetHost.active ? this.cont : null;
+      setScene(Dungeon);
+    }
   },
 
   draw() {
@@ -198,8 +229,15 @@ const Lobby = {
       }
     }
 
+    if (this.canContinue()) {
+      const C = this.CONTINUE;
+      ctx.fillStyle = this.cont ? "#ffd23f" : "rgba(18,12,22,0.88)"; ctx.fillRect(C.x, C.y, C.w, C.h);
+      ctx.strokeStyle = "#ffd23f"; ctx.strokeRect(C.x + 0.5, C.y + 0.5, C.w - 1, C.h - 1);
+      text((this.cont ? "New game" : "Continue: level " + this.saved.level) + (Touch.available ? "" : " (V)"), C.x + C.w / 2, C.y + 8, this.cont ? "#120c16" : "#ffd23f", 7);
+    }
     const ready = Game.players.length && Game.players.every(p => p.ready);
     if (ready) text("Descending in " + Math.ceil(this.countdown) + "...", W / 2, 253, "#ffd23f", 10);
+    else if (this.cont && this.canContinue()) text("Continuing at level " + this.cont.level + ": press attack when ready", W / 2, 253, "#5ee07a", 7);
     else if (Game.players.length) text("Everyone press attack when ready", W / 2, 253, "#8c7d94", 7);
     else text("100 levels down. How far can you go?", W / 2, 253, "#8c7d94", 7);
     const D = a => ["kb1", "kb2", "pad"].map(k => Input.describe(k, a)).join(" | ");

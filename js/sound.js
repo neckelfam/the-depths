@@ -260,8 +260,8 @@ const Sound = (() => {
   let want = "explore", musicOn = false, paused = false;
   const voices = {}, retired = [];
   let gains = {};
-  try { gains = JSON.parse(localStorage.getItem(GAIN_KEY)) || {}; } catch (e) { gains = {}; }
-  const saveGains = () => { try { localStorage.setItem(GAIN_KEY, JSON.stringify(gains)); } catch (e) { /* no storage */ } };
+  Save.onReady(() => { try { gains = JSON.parse(Save.load(GAIN_KEY)) || {}; } catch (e) { gains = {}; } });
+  const saveGains = () => { try { Save.save(GAIN_KEY, JSON.stringify(gains)); } catch (e) { /* no storage */ } };
   const urlOf = f => f.split("/").map(encodeURIComponent).join("/");
   const allVoices = () => Object.values(voices).concat(retired);
 

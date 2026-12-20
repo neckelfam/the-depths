@@ -19,8 +19,8 @@ const Perf = (() => {
   };
   P.cycle = () => { P.mode = MODES[(MODES.indexOf(P.mode) + 1) % MODES.length]; P.slowT = 0; P.avg = 16.7; P.save(); return P.mode; };
   P.label = () => "Detail: " + { auto: P.autoLow ? "Auto (low)" : "Auto", low: "Low", high: "High" }[P.mode];
-  P.save = () => { try { localStorage.setItem(KEY, P.mode); } catch (e) { /* no storage */ } };
-  P.load = () => { try { const m = localStorage.getItem(KEY); if (MODES.includes(m)) P.mode = m; } catch (e) { /* no storage */ } };
-  P.load();
+  P.save = () => { try { Save.save(KEY, P.mode); } catch (e) { /* no storage */ } };
+  P.load = () => { try { const m = Save.load(KEY); if (MODES.includes(m)) P.mode = m; } catch (e) { /* no storage */ } };
+  Save.onReady(P.load);
   return P;
 })();

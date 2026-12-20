@@ -6,6 +6,13 @@
   const plugin = () => C.Plugins && C.Plugins.BarcodeScanner;
   window.DepthsApp = {
     app: "android",
+    // Export: write the save file to the app's cache and offer it to other apps (Drive, mail, Files...).
+    async exportSave(text) {
+      const { Filesystem, Share } = C.Plugins;
+      const f = await Filesystem.writeFile({ path: "depths-save.json", data: text, directory: "CACHE", encoding: "utf8" });
+      try { await Share.share({ title: "The Depths save", files: [f.uri] }); } catch (e) { return false; }   // closed without choosing
+      return true;
+    },
     // Resolves to the text of the QR code; rejects when the player cancels or the scanner is missing.
     async scanQr() {
       const scanner = plugin();

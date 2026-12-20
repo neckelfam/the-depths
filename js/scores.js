@@ -1,4 +1,4 @@
-// Scores: the team score and the local top 10 board (saved in this browser only).
+// Scores: the team score and the local top 10 board (kept on this device: js/save.js).
 // An entry is { names: ["ABC", "DEF"], score, level, date: "YYYY-MM-DD" }.
 // Saved scores are never thrown away: older shapes are converted (migrate), anything unreadable is set
 // aside under KEY.bad, and the previous board is kept under KEY.bak. Keep KEY as it is in updates.
@@ -42,12 +42,12 @@ const Scores = (() => {
   function load() {
     if (!unsaved) {
       try {
-        const raw = localStorage.getItem(KEY);
+        const raw = Save.load(KEY);
         let list = raw ? parse(raw) : null;
-        if (raw && !list) localStorage.setItem(BAD, raw);
-        if (!list) list = parse(localStorage.getItem(BACKUP)) || [];
+        if (raw && !list) Save.save(BAD, raw);
+        if (!list) list = parse(Save.load(BACKUP)) || [];
         const good = list.map(migrate).filter(Boolean);
-        if (raw && good.length < list.length) localStorage.setItem(BAD, raw);
+        if (raw && good.length < list.length) Save.save(BAD, raw);
         memory = sorted(good).slice(0, GameData.score.board);
       } catch (e) { /* no storage: keep what we have */ }
     }
@@ -70,14 +70,22 @@ const Scores = (() => {
     list.splice(i, 0, entry);
     memory = list.slice(0, GameData.score.board);
     try {
-      const old = localStorage.getItem(KEY);
-      if (old && parse(old)) localStorage.setItem(BACKUP, old);
-      localStorage.setItem(KEY, JSON.stringify(memory)); unsaved = false;
+      const old = Save.load(KEY);
+      if (old && parse(old)) Save.save(BACKUP, old);
+      Save.save(KEY, JSON.stringify(memory)); unsaved = false;
     } catch (e) { unsaved = true; }
     return at;
   }
 
+  // Add scores from a save file (an import) to the saved ones; repeats are dropped.
+  function merge(raw) {
+    const same = e => JSON.stringify([e.names, e.score, e.level, e.date]), seen = new Set();
+    const list = load().concat((parse(raw) || []).map(migrate).filter(Boolean)).filter(e => !seen.has(same(e)) && seen.add(same(e)));
+    memory = sorted(list).slice(0, GameData.score.board);
+    try { Save.save(KEY, JSON.stringify(memory)); unsaved = false; } catch (e) { unsaved = true; }
+  }
+
   const today = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 
-  return { compute, load, board, submit, rankOf, today, EXAMPLES, migrate };
+  return { compute, load, merge, board, submit, rankOf, today, EXAMPLES, migrate };
 })();

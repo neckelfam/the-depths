@@ -117,7 +117,7 @@ const Pause = {
     }
     if (this.screen === "confirm") {
       text("Quit to lobby?", W / 2, by + 8, "#e8dcc8", 9);
-      text("The run is lost.", W / 2, by + 22, "#8c7d94", 7);
+      text(Dungeon.keepRun ? "You can continue from the start of this level." : "The run is lost.", W / 2, by + 22, "#8c7d94", 7);
       ["No", "Yes"].forEach((l, i) => {
         const on = i === this.confirmSel;
         text((on ? "▶ " : "  ") + l, W / 2, by + 50 + i * 18, on ? "#ffd23f" : "#e8dcc8", 9);

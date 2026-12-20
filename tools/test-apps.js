@@ -67,6 +67,24 @@ const tests = [
     // The real relay module: listens by its own default port.
     check(relay.DEFAULT_PORT === 8097, "default port changed");
   }],
+  ["windows app: save file is written safely, keeps a backup, survives damage; old saves are found and merged", async () => {
+    const { createSaveFile, oldPorts, mergeData } = require(win("savefile.js")), os = require("os");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "depths-save-")), s = createSaveFile(dir);
+    check(s.load().fresh, "new install should be fresh");
+    s.write({ a: "1" }); s.write({ a: "2" });
+    check(s.load().data.a === "2" && !s.load().fresh, "not saved"); check(JSON.parse(fs.readFileSync(s.file + ".bak")).data.a === "1", "no backup");
+    check(!fs.existsSync(s.file + ".tmp"), "temp file left");
+    fs.writeFileSync(s.file, "{half");
+    check(s.load().data.a === "1", "backup not used"); check(fs.readFileSync(s.file + ".bad", "utf8") === "{half", "damaged file not kept");
+    s.write({ a: "3" }); check(JSON.parse(fs.readFileSync(s.file + ".bak")).data.a === "1", "a damaged file replaced the good backup");
+    fs.writeFileSync(path.join(dir, "000003.log"), "\u0000_http://127.0.0.1:51234\u0000\u0001depths.scores.v1 META:http://127.0.0.1:40000");
+    check(oldPorts(dir).sort().join() === "40000,51234" && oldPorts(dir + "/none").length === 0, "old ports " + oldPorts(dir));
+    const e = (score) => ({ names: ["AAA"], score, level: 1, date: "x" }), into = {};
+    mergeData(into, { "depths.scores.v1": JSON.stringify([e(5)]), "depths.net.recent": '["a"]', "depths.detail.v1": "low" });
+    mergeData(into, { "depths.scores.v1": JSON.stringify([e(9), e(5)]), "depths.net.recent": '["b"]', "depths.detail.v1": "high" });
+    check(JSON.parse(into["depths.scores.v1"]).map(x => x.score).join() === "9,5" && into["depths.net.recent"] === '["a","b"]' && into["depths.detail.v1"] === "low", "merge " + JSON.stringify(into));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }],
   ["windows app: build config (ids, installer + portable, full-screen window, F11, preload bridge, no secrets)", async () => {
     process.env.DEPTHS_BUNDLE = "/b"; process.env.DEPTHS_OUT = "/o";
     const c = require(win("electron-builder.config.js"));
@@ -77,7 +95,7 @@ const tests = [
     check(c.extraResources[1].from === path.join(ROOT, "server", "relay.js"), "relay not packaged");
     check(c.forceCodeSigning === false && !JSON.stringify(c).match(/pfx|p12|certificate|password|keystore/i), "signing settings");
     for (const f of c.files) check(fs.existsSync(win(f)), "listed file missing: " + f);
-    for (const f of ["main.js", "preload.js", "static.js", "lan.js", "relayhost.js", "electron-builder.config.js"]) execFileSync(process.execPath, ["--check", win(f)]);
+    for (const f of ["main.js", "preload.js", "static.js", "lan.js", "relayhost.js", "savefile.js", "recover.js", "electron-builder.config.js"]) execFileSync(process.execPath, ["--check", win(f)]);
     const main = fs.readFileSync(win("main.js"), "utf8"), pre = fs.readFileSync(win("preload.js"), "utf8");
     check(/fullscreen: true/.test(main) && /"F11"/.test(main) && /setFullScreen/.test(main), "full screen / F11");
     check(/contextIsolation: true/.test(main) && /nodeIntegration: false/.test(main) && /sandbox: true/.test(main), "web preferences");

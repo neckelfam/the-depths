@@ -40,6 +40,9 @@ Script load order is set in `index.html` (globals, no modules):
 
 | File | Owner | Purpose |
 |---|---|---|
+| js/save.js | engine | `Save.load/save` for everything persisted (**never call localStorage directly**), `onReady`, export / import; app backends |
+| js/runsave.js | engine | `RunSave`: the run to continue (written each level, local games only) |
+| apps/windows/savefile.js, recover.js | engine | Windows save.json (temp + rename + .bak); first-start import from old browser storage |
 | js/data.js | engine | All tunable numbers: classes, enemies, bosses, shop, barrels, level cap, score |
 | js/scores.js | engine | `Scores`: team score, local top 10 (`load()`, `submit(entry)`, localStorage in try/catch); initials are any 3 of A–Z / 0–9, not filtered. Built-in examples are mixed in by `board()`. **Never reset saved scores: keep the storage key, and add new shapes to `migrate()`** |
 | js/sprites.js | engine | Loads frame PNGs and sprite-sheet regions; `Sprites.draw` (tint/outline), `Sprites.frameName`, tinted creatures (TINTED) |

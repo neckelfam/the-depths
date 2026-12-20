@@ -9,7 +9,7 @@ module.exports = {
   productName: "The Depths",
   copyright: "NeckelFam Games",
   directories: { output: out, buildResources: path.join(__dirname, "build") },
-  files: ["main.js", "preload.js", "static.js", "lan.js", "relayhost.js", "build/icon.png", "package.json"],
+  files: ["main.js", "preload.js", "static.js", "lan.js", "relayhost.js", "savefile.js", "recover.js", "build/icon.png", "package.json"],
   extraResources: [{ from: bundle, to: "game" }, { from: path.join(__dirname, "..", "..", "server", "relay.js"), to: "relay/relay.js" }],
   asar: true,
   npmRebuild: false,

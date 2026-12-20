@@ -211,6 +211,21 @@ the app; the game itself only connects to home network addresses (see above), so
 Never commit signing keys, keystores, certificates or passwords: `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.cer`,
 `keystore.properties`, `local.properties` and `.env*` are in `.gitignore`, and a test checks nothing like them (or a home network address) is committed.
 
+## Saved data, Continue, moving to another device
+High scores, settings, control bindings, recent hosts and the run to continue go through one module (`js/save.js`):
+- **Browser:** `localStorage` (separate for every address the game is opened at).
+- **Windows app:** `%APPDATA%/The Depths/save.json`, written safely with a backup copy (`save.json.bak`).
+- **Android app:** Capacitor Preferences, with a backup copy. Uninstalling the app removes it: export first.
+
+The first start of an app imports what older versions left in browser storage.
+
+**Continue:** the run is saved at the start of every level. The lobby then offers **Continue: level N** (V, LT on a
+controller, or tap): each player takes one of the saved heroes (left / right picks which). Quitting to the lobby keeps
+the run; a wipe or finishing level 100 removes it; starting a new game replaces it. Network games aren't saved.
+
+**Export / import:** Controls page > **Save data**. Export writes one file; Import on the other device adds its high
+scores and recent hosts to what is there and replaces the settings and saved run.
+
 ## Testing
 
 ```

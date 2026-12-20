@@ -52,8 +52,8 @@ const Net = {
   },
 
   // ---- Saved on this device only ----
-  load(key, fallback) { try { const v = localStorage.getItem(this.KEY[key]); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } },
-  save(key, v) { try { localStorage.setItem(this.KEY[key], JSON.stringify(v)); } catch (e) {} },
+  load(key, fallback) { try { const v = Save.load(this.KEY[key]); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } },
+  save(key, v) { try { Save.save(this.KEY[key], JSON.stringify(v)); } catch (e) {} },
   recent() { const l = this.load("recent", []); return Array.isArray(l) ? l.filter(a => typeof a === "string" && !this.parseAddress(a).error).slice(0, this.RECENT_MAX) : []; },
   remember(addr) {      // call when a connection worked: newest first, no repeats, at most 5
     const a = this.parseAddress(addr);

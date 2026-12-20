@@ -791,7 +791,7 @@ const steps = [
      try {
        Input.update();
        const src = __read("js/input.js").split("function raw")[1].split("// ---- Rebinding")[0];
-       if (/"(Key[ABD-GI-MO-Z]|Space|Enter|Arrow\\w+|Backslash)"/.test(src)) throw new Error("input.js raw()/update() still have fixed key codes");
+       if (/"(Key[ABD-GI-MO-UW-Z]|Space|Enter|Arrow\\w+|Backslash)"/.test(src)) throw new Error("input.js raw()/update() still have fixed key codes");
        // Keyboard rebinding: the new key works, the old one does not; movement keys rebind individually.
        let r = Input.setBinding("kb1", "attack", "KeyF");
        if (B.kb1.attack.join() !== "KeyF" || r.swapped) throw new Error("rebind failed " + JSON.stringify(r));
@@ -1668,6 +1668,42 @@ const steps = [
      const g = Traps.list().find(t => t.kind === "tornado"); if (g.twisters.length !== 1 || g.twisters[0].x !== 50) throw new Error("not synced"); Traps.tick(0.1); if (Math.abs(g.twisters[0].x - 57) > 0.01) throw new Error("guest does not carry it on"); NetState.clear();
      const G = GameData.tornado, seen = [];
      for (const lv of [4, 5, 6, 7, 8, 9]) { Game.players = Game.players.slice(0, 1); setScene(Dungeon); Dungeon.level = lv - 1; Dungeon.nextLevel(); const n = Traps.list().filter(t => t.kind === "tornado").length; if (lv < G.from ? n : n < G.count[0] || n > G.count[1]) throw new Error(n + " tornado tiles on level " + lv); seen.push(n); } }`],
+  ["save module: one place for saved data, export and import move it to another device", `{
+     const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+     Save.save("depths.detail.v1", "low"); if (store["depths.detail.v1"] !== "low" || Save.load("depths.detail.v1") !== "low") throw new Error("browser saves should use localStorage");
+     Net.remember("192.168.0.10:8097"); Scores.submit({ names: ["AAA"], score: 5000, level: 4, date: "2026-12-01" });
+     const file = Save.exportText(), d = JSON.parse(file); if (d.game !== "the-depths" || !d.data["depths.scores.v1"] || d.data["depths.scores.v1.bak"]) throw new Error("export " + file);
+     for (const k in store) delete store[k];
+     Scores.submit({ names: ["BBB"], score: 7000, level: 6, date: "2026-12-02" }); Perf.mode = "high"; Perf.save();
+     Save.importText(file); Save.importText(file);                       // twice: no repeats
+     if (Scores.load().map(e => e.names[0]).join() !== "BBB,AAA") throw new Error("scores not merged " + JSON.stringify(Scores.load()));
+     if (Perf.mode !== "low" || Net.recent().length !== 1) throw new Error("settings / hosts not imported");
+     for (const bad of ["", "{", "[1]", '{"game":"other","data":{}}', null]) { let threw = false; try { Save.importText(bad); } catch (e) { threw = true; } if (!threw) throw new Error("accepted " + bad); }
+     Save.save("depths.detail.v1", null); if ("depths.detail.v1" in store) throw new Error("remove");
+     Controls.open("kb1"); Controls.tab = Controls.TABS.findIndex(t => t.kind === "data"); if (Controls.rows().join() !== "export,import") throw new Error("no save data tab"); Controls.draw(); Controls.close(); Controls.tab = 0;
+     Perf.mode = "auto"; this.localStorage = undefined; }`],
+  ["continue a run: saved at each level start, offered in the lobby, restored, removed when the run ends", `{
+     const store = {}; this.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+     const players = () => [["kb1", "dwarf_f"], ["kb2", "wizzard_m"]].map(([device, look]) => ({ device, look, cls: GameData.classOf(look), ready: true }));
+     setScene(Lobby); if (RunSave.read() || Lobby.canContinue()) throw new Error("nothing to continue yet");
+     Game.players = players(); setScene(Dungeon); if (!RunSave.read() || RunSave.read().level !== 1) throw new Error("not saved at level 1");
+     let [a, b] = Dungeon.heroes; a.gold = 77; a.hp = 3; a.maxHp = 13; a.up.dmg = 2; a.up.style = "focus"; b.bought.cast = 2; b.stats.kills = 9; Dungeon.run = { kills: 12, gold: 90, bosses: 1 };
+     Dungeon.nextLevel(); const score = Dungeon.score(); setScene(Lobby);                  // quit: the run stays
+     if (!Lobby.canContinue() || Lobby.saved.level !== 2) throw new Error("continue not offered");
+     Lobby.join("kb2"); Lobby.toggleContinue(); Lobby.join("kb1"); const [p, q] = Game.players;
+     if (p.saved !== 0 || p.look !== "dwarf_f" || q.saved !== 1 || q.look !== "wizzard_m") throw new Error("saved heroes not handed out " + JSON.stringify(Game.players));
+     Lobby.turn(p, 1); if (p.saved !== 0) throw new Error("took someone else's hero"); Lobby.draw();
+     Game.players = [q, p]; Game.players.forEach(x => x.ready = true); Lobby.countdown = 0.001; const get = Input.get; Input.get = () => ({}); try { Lobby.update(0.1); } finally { Input.get = get; }
+     if (Game.scene !== Dungeon || Dungeon.level !== 2 || Dungeon.score() !== score) throw new Error("not continued: level " + Dungeon.level);
+     [b, a] = Dungeon.heroes;
+     if (a.gold !== 77 || a.hp !== 3 || a.maxHp !== 13 || a.up.dmg !== 2 || a.up.style !== "focus" || b.bought.cast !== 2 || b.stats.kills !== 9 || a.p.cls !== "berserker") throw new Error("heroes not restored");
+     // Network games and shortcuts neither save nor delete.
+     const kept = store[RunSave.KEY], act = NetHost.active; NetHost.active = true; try { Game.players = players(); setScene(Dungeon); Dungeon.nextLevel(); } finally { NetHost.active = act; }
+     this.location = { search: "?level=9" }; Game.players = players(); setScene(Dungeon); this.location = undefined;
+     if (store[RunSave.KEY] !== kept) throw new Error("a network or ?level= game touched the saved run");
+     // Party wiped out: gone.
+     Game.players = players(); setScene(Dungeon); Dungeon.heroes.forEach(h => h.dead = true); Dungeon.update(1 / 60); if (RunSave.read()) throw new Error("a finished run can be continued");
+     store[RunSave.KEY] = "{junk"; if (RunSave.read()) throw new Error("junk read"); setScene(Lobby); this.localStorage = undefined; }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");
