@@ -1163,7 +1163,8 @@ const steps = [
        if (Game.scene !== GameOver) throw new Error("game over did not show the score screen");
        if (GameOver.score !== 1620) throw new Error("final score " + GameOver.score);
        wait(1); if (!(GameOver.shown > 0 && GameOver.shown < 1620)) throw new Error("no count-up: " + GameOver.shown);
-       wait(3); if (GameOver.phase !== "entry" || GameOver.shown !== 1620) throw new Error("phase " + GameOver.phase);
+       wait(3); if (GameOver.phase !== "stats" || GameOver.shown !== 1620) throw new Error("phase " + GameOver.phase);
+       GameOver.draw(); wait(1); step("pad0", "attackPressed"); if (GameOver.phase !== "entry") throw new Error("stats did not lead to initials: " + GameOver.phase);
        wait(1);
        const [a, b, c] = GameOver.players;
        // Keyboard: B, move right, Z (down wraps), move left twice (wraps to slot 3), 9.
@@ -1197,11 +1198,11 @@ const steps = [
        // A score that misses the board skips initials; an unplugged controller doesn't block entry.
        for (let i = 0; i < 10; i++) Scores.submit({ names: ["TOP"], score: 999999, level: 99, date: "2026-01-01" });
        Game.players = [{ device: "kb1", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
-       wait(4); if (GameOver.phase !== "done") throw new Error("low score should not ask for initials: " + GameOver.phase);
+       wait(4); if (GameOver.phase !== "stats") throw new Error("low score should still show stats: " + GameOver.phase);
        wait(1); step("kb1", "attackPressed"); if (Game.scene !== Lobby || !HighScores.active) throw new Error("no board after a low score");
        for (const k in store) delete store[k];
        Game.players = [{ device: "pad0", look: "knight_m", cls: "warrior", ready: true }]; setScene(Dungeon); setScene(GameOver);
-       wait(4); delete now.pad0; for (let i = 0; i < 180 && Game.scene === GameOver; i++) GameOver.update(1 / 60);
+       wait(5); step("pad0", "attackPressed"); delete now.pad0; for (let i = 0; i < 180 && Game.scene === GameOver; i++) GameOver.update(1 / 60);
        if (Game.scene !== Lobby || Scores.load()[0].names[0] !== "AAA") throw new Error("unplugged controller held up the entry");
      } finally { Input.get = realGet; delete ctx.fillText; this.localStorage = undefined; HighScores.close(); }
    }`],
@@ -1627,6 +1628,23 @@ const steps = [
        h.reap(); if (!h.dead) throw new Error("the phantom should still kill"); }
      let h = boot("lizard_m"); h.hurt(2); if (h.hp !== 18) throw new Error("a lizard not biting can be bitten");
      h = boot("knight_m"); h.swing = 0.1; h.res = 0; h.hurt(2); if (h.hp !== 18) throw new Error("only the lizard is protected"); }`],
+  ["end-of-game stats: gold, damage, healing received and given, kills, party totals; synced", `{
+     const boot = () => { Game.players = [["kb1", "knight_m"], ["kb2", "wizzard_m"]].map(([device, look]) => ({ device, look, cls: GameData.classOf(look), ready: true })); setScene(Dungeon); Dungeon.enemies = []; Dungeon.startEnemies = 0; return Dungeon.heroes; };
+     const [k, m] = boot(); const g = Dungeon.makeEnemy("goblin", 100, 100); g.hp = 4;
+     Dungeon.hurtEnemy(g, 3, 90, 100, "melee", false, k); Dungeon.hurtEnemy(g, 30, 90, 100, "melee", false, k);
+     if (k.stats.damage !== 4 || k.stats.kills !== 1) throw new Error("damage/kills " + JSON.stringify(k.stats));
+     // A real swing, a fireball and a barrel are credited too.
+     const dum = (x, y) => { const e = Dungeon.makeEnemy("goblin", x, y); e.hp = 50; e.update = () => {}; Dungeon.enemies = [e]; return e; };
+     let e = dum(k.x + 14, k.y); k.aim = { x: 1, y: 0 }; k.stickAim = true; Dungeon.attacks.length = 0; k.attack(Dungeon); Dungeon.resolveHits(); if (!(k.stats.damage > 4)) throw new Error("sword not credited");
+     e = dum(m.x + 14, m.y); m.aim = { x: 1, y: 0 }; m.stickAim = true; m.attack(Dungeon); for (let i = 0; i < 20; i++) Dungeon.update(1 / 60); if (!(m.stats.damage > 0)) throw new Error("fireball not credited");
+     Dungeon.explosions = []; const bar = Dungeon.makeBlocker("barrel", 3, 3); e = dum(bar.cx + 12, bar.cy + 4); e.floats = true; const d0 = k.stats.damage; Dungeon.hitBlocker(bar, k); for (let i = 0; i < 30; i++) Dungeon.update(1 / 60); if (!(k.stats.damage > d0)) throw new Error("barrel not credited");
+     k.hp = 1; k.heal(3, m); k.heal(99); if (k.stats.healed !== k.maxHp - 1 || m.stats.given !== 3) throw new Error("healing " + k.stats.healed + " " + m.stats.given);
+     const p = new Pickup("gold", m.x, m.y, 12); p.pop = 0; p.update(1 / 60, Dungeon); if (m.stats.gold + k.stats.gold !== 12) throw new Error("gold");
+     setScene(GameOver); GameOver.go("stats"); const s = JSON.parse(JSON.stringify(NetState.snapshot()));
+     if (!s.over.stats || s.over.stats.length !== 2 || s.over.stats[1].given !== 3) throw new Error("stats not synced " + JSON.stringify(s.over));
+     const texts = [], ft = ctx.fillText; ctx.fillText = t => texts.push(String(t)); GameOver.draw(); ctx.fillText = ft;
+     for (const w of ["P1", "P2", "PARTY", "Gold collected", "Damage dealt", "Healing received (hearts)", "Healing given (hearts)", "Kills", "1.5"]) if (!texts.includes(w)) throw new Error("stats screen lacks " + w);
+     const [k2] = boot(); if (k2.stats.damage || k2.stats.gold) throw new Error("stats should be per game"); }`],
   ["play 10 levels", `for (let n = 0; n < 10; n++) { Dungeon.nextLevel(); for (let i = 0; i < 60; i++) { Dungeon.update(1 / 60); Dungeon.draw(); } }`],
   ["charged attacks: tap attacks at once, hold charges 1 s (no hold-to-repeat), early release does nothing, full release fires, 2 s lockout", `{
      const ROWS = ["####################################"]; for (let r = 1; r < 11; r++) ROWS.push("#" + (r === 8 ? "..U" : "...") + ".".repeat(31) + "#"); ROWS.push("####################################");

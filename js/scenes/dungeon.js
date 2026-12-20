@@ -482,7 +482,8 @@ const Dungeon = {
   resetCamera() { this.shakeAmp = 0; this.flash = 0; this.nudge = null; },
 
   // Called when an attack, arrow, or explosion hits a blocker.
-  hitBlocker(o) {
+  // by: the hero whose blow it was, so a barrel's kills count for them.
+  hitBlocker(o, by) {
     if (o.kind === "crate") {
       Room.removeBlocker(o);
       Sound.play("crate", o);
@@ -490,6 +491,7 @@ const Dungeon = {
       else this.pickups.push(new Pickup("gold", o.x, o.y, 3 + Math.floor(Math.random() * 5) + this.level));
     } else if (o.kind === "barrel" && !o.fuse) {
       o.fuse = 0.15;    // short fuse so chain reactions ripple outward
+      o.by = by;
       Sound.play("fuse", o);
     } else if (o.mimic) {
       this.wakeMimic(o);
@@ -506,7 +508,7 @@ const Dungeon = {
       o.fuse -= dt;
       if (o.fuse <= 0) {
         Room.removeBlocker(o);
-        this.explosions.push(new Explosion(o.x, o.y - 6, B.damage + this.level, { r: B.blast, hurtsHeroes: true, launch: true }));
+        this.explosions.push(new Explosion(o.x, o.y - 6, B.damage + this.level, { r: B.blast, hurtsHeroes: true, launch: true, by: o.by }));
         this.addShake("barrel");
       }
     }
@@ -557,7 +559,7 @@ const Dungeon = {
           touching = false;
         }
         if ((inCircle || touching) && this.reaches(a, bx, by, e)) {
-          this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic", a.noKnock);
+          this.hurtEnemy(e, a.dmg, a.melee ? a.ox : a.x, a.melee ? a.oy : a.y, a.melee ? "melee" : a.explosion ? "explosion" : "magic", a.noKnock, a.by);
           if (a.melee) { Sound.play(a.sound || "hit", e); this.impact(e, a); }
           if (a.stun && !e.boss && !(e.dying > 0)) e.stun = Math.max(e.stun || 0, a.stun);
           if (a.push && !e.boss && !e.rooted) this.shove(e, a.ox, a.oy, a.push);
@@ -572,7 +574,7 @@ const Dungeon = {
           if (p.hits.has(e) || Math.hypot(bx - p.x, by - p.y) >= 14 + big || !this.reaches({ x: p.x, y: p.y }, bx, by, e)) continue;
           p.hits.add(e);
           const l = Math.hypot(p.vx, p.vy) || 1;
-          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "melee");
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "melee", false, p.by);
           this.impact(e, { ox: p.x, spark: "wood" });
           Sound.play("chopHit", e); Sound.play(this.hurtSound(e), e);
           continue;
@@ -582,16 +584,16 @@ const Dungeon = {
           p.hits.add(e);
           if (--p.pierce <= 0) p.dead = true;
           const l = Math.hypot(p.vx, p.vy) || 1;
-          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "arrow");
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, "arrow", false, p.by);
           Sound.play(this.hurtSound(e), e);
-          if (!(e.dying > 0)) Power.ignite(e);
+          if (!(e.dying > 0)) Power.ignite(e, p.by);
           this.stick(p, e, true);
           continue;
         }
         if (Math.hypot(bx - p.x, by - p.y) < 12 + big) {
           p.dead = true;
           const l = Math.hypot(p.vx, p.vy) || 1;
-          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, p.kind === "arrow" ? "arrow" : "magic");
+          this.hurtEnemy(e, p.dmg, p.x - p.vx / l * 10, p.y - p.vy / l * 10, p.kind === "arrow" ? "arrow" : "magic", false, p.by);
           Sound.play(this.hurtSound(e), e);
           if (p.kind === "arrow") this.stick(p, e, false);
         }
@@ -766,13 +768,18 @@ const Dungeon = {
   // Enemies with halfFrom in GameData take half damage from those types (wraith).
   // Explosions kill a splitter slime outright, and it does not split.
   // noKnock: damage without pushing the enemy (the first spin of the Whirlwind).
-  hurtEnemy(e, dmg, fx, fy, type = "melee", noKnock = false) {
+  hurtEnemy(e, dmg, fx, fy, type = "melee", noKnock = false, by = null) {
     if (e.untouchable) return;
     const x = e.x, y = e.y, G = GameData.enemies[e.type] || {};
     if (G.halfFrom && G.halfFrom.includes(type)) dmg *= 0.5;
     e.lastHit = type;
     if (G.ai === "slime" && type === "explosion") dmg = Math.max(dmg, e.hp);
+    const hp = e.hp;
     e.hurt(dmg, fx, fy);
+    if (by && by.stats && hp > 0) {          // end-of-game stats: the health actually taken, and who finished it
+      by.stats.damage += Math.max(0, hp - Math.max(0, e.hp));
+      if (e.hp <= 0) by.stats.kills++;
+    }
     if (e.boss) { e.x = x; e.y = y; e.stun = 0; }
     else if (noKnock || e.rooted) { e.x = x; e.y = y; }
   },
@@ -934,19 +941,20 @@ const Dungeon = {
 
     // Crates and chests react to melee, explosions, and anything that flies into them.
     for (const o of Room.blockerList()) {
-      if (o.kind !== "brazier" && this.attacks.some(a => !a.heroesOnly && Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6 && this.reaches(a, o.cx, o.cy, o))) this.hitBlocker(o);
+      const a = o.kind !== "brazier" && this.attacks.find(a => !a.heroesOnly && Math.hypot(a.x - o.cx, a.y - o.cy) < a.r + 6 && this.reaches(a, o.cx, o.cy, o));
+      if (a) this.hitBlocker(o, a.by);
     }
     for (const p of this.projectiles) {
       if (p.kind === "axe") {       // breaks what it bounced off
         const hit = p.hitAt && Room.blockerAt(p.hitAt.x, p.hitAt.y);
-        if (hit) this.hitBlocker(hit);
+        if (hit) this.hitBlocker(hit, p.by);
         p.hitAt = null;
         continue;
       }
       if (!p.dead) continue;
       if (p.kind === "arrow" || p.kind === "fire") this.stickWall(p, p.kind === "fire");
       const o = Room.blockerAt(p.x, p.y);
-      if (o) this.hitBlocker(o);
+      if (o) this.hitBlocker(o, p.by);
     }
     // Walking into a chest opens it too.
     for (const o of Room.blockerList("chest")) {
@@ -960,7 +968,7 @@ const Dungeon = {
     // Fireballs explode wherever they stop (wall, crate, or enemy).
     for (const p of this.projectiles) {
       if (p.dead && p.kind === "fire") { Fx.ring(this, p.x, p.y + 4, 10, "#ff9a2e"); Sound.play("sizzle", p); }
-      if (p.dead && p.kind === "bolt") { const bs = this.blastSpot(p); this.explosions.push(new Explosion(bs.x, bs.y, Math.max(1, Math.ceil(p.dmg / 2)))); this.addShake("fireball"); }
+      if (p.dead && p.kind === "bolt") { const bs = this.blastSpot(p); this.explosions.push(new Explosion(bs.x, bs.y, Math.max(1, Math.ceil(p.dmg / 2)), { by: p.by })); this.addShake("fireball"); }
     }
     this.projectiles = this.projectiles.filter(p => !p.dead);
     this.explosions = this.explosions.filter(x => !x.removed);

@@ -25,7 +25,7 @@ const Shop = {
       const r = h.cls.resource;
       h.resMax += { armor: 1, mana: 10, ammo: 2, fury: 0 }[r];      // Fury: bought.resource speeds the gain (Hero.fed)
     }
-    if (key === "heal") { h.dead = false; h.hp = h.maxHp; }
+    if (key === "heal") { h.stats.healed += h.maxHp - (h.dead ? 0 : h.hp); h.dead = false; h.hp = h.maxHp; }
     h.bought[key]++;
   },
 

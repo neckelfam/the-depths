@@ -14,6 +14,7 @@ class Hero {
     this.face = 1; this.aim = { x: 1, y: 0 }; this.moving = false;
     this.t = 0; this.cd = 0; this.swing = 0; this.use = 0; this.inv = 0; this.dead = false;
     this.charge = 0; this.powerCd = 0; this.spin = 0; this.holdT = 0; this.holdLock = false; this.buf = 0; this.humT = 0;
+    this.stats = { gold: 0, damage: 0, healed: 0, given: 0, kills: 0 };     // this game only (GameOver)
     this.bites = 0; this.thrown = false; this.snapAim = { x: 1, y: 0 };
     this.refill();
   }
@@ -122,7 +123,13 @@ class Hero {
     this.growlT = 3 + Math.random() * 2;
   }
 
-  heal(n) { if (!this.dead) this.hp = Math.min(this.maxHp, this.hp + n); }
+  // by: who did the healing, if it was someone else (for the end-of-game stats).
+  heal(n, by) {
+    if (this.dead) return;
+    const gain = Math.max(0, Math.min(this.maxHp - this.hp, n));
+    this.hp += gain; this.stats.healed += gain;
+    if (by && by !== this) by.stats.given += gain;
+  }
 
   // Timed buffs used by abilities: "haste" (faster), "rally" (more damage), "shield" (no damage).
   buff(name, seconds) { this.buffs[name] = Math.max(this.buffs[name] || 0, seconds); }
@@ -304,7 +311,7 @@ class Hero {
       this.swing = c.swingTime;
       // Hit circle in front, plus "melee" so anything touching the hero is hit too (engine rule).
       const hit = { x: this.x + a.x * c.offset, y: this.y - 8 + a.y * (c.offset - 2), r: c.reach, dmg: c.damage * this.dmgMult,
-                    melee: true, ox: this.x, oy: this.y - 8 };
+                    melee: true, ox: this.x, oy: this.y - 8, by: this };
       if (bite) {
         this.dashT = 0.1;
         Sound.play("chomp", this); this.growl();
@@ -320,7 +327,7 @@ class Hero {
     this.use = 0.25;
     if (c.attack === "arrow") Sound.play("bow", this);
     else { Sound.play("cast", this); Sound.play("fire", this); }
-    world.projectiles.push(new Projectile(c.attack, this.x + a.x * 8, this.y - 8 + a.y * 8, a.x, a.y, c.damage * this.dmgMult));
+    world.projectiles.push(Object.assign(new Projectile(c.attack, this.x + a.x * 8, this.y - 8 + a.y * 8, a.x, a.y, c.damage * this.dmgMult), { by: this }));
   }
 
   draw(ctx) {

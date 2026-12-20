@@ -19,7 +19,7 @@ class Explosion {
   update(dt, world) {
     if (!this.hit) {
       world.attacks.push({ x: this.x, y: this.y, r: this.r, dmg: this.dmg, hurtsHeroes: this.hurtsHeroes,
-                           explosion: true, launch: !!this.opts.launch, heroesOnly: !!this.opts.heroesOnly, heroDmg: this.opts.heroDmg });
+                           explosion: true, by: this.opts.by, launch: !!this.opts.launch, heroesOnly: !!this.opts.heroesOnly, heroDmg: this.opts.heroDmg });
       this.hit = true;
     }
     this.t += dt;

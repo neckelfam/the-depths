@@ -15,7 +15,7 @@ const NetState = (() => {
   const PICKUP = ["kind", "x", "y", "t", "pop"];
   const WORLD = ["level", "run", "camX", "camY", "time", "banner", "over", "won", "gathering", "clearTimer", "shakeAmp", "battleTimer",
     "startEnemies", "exitMode", "levelName", "flash"];
-  const OVER = ["phase", "t", "shown", "score", "level", "won", "run", "qualifies"];
+  const OVER = ["phase", "t", "shown", "score", "level", "won", "run", "qualifies", "stats"];
   const PAUSE = ["active", "screen", "sel", "confirmSel", "reason"];
 
   const round = v => typeof v === "number" ? Math.round(v * 100) / 100 : v;

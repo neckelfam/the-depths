@@ -29,7 +29,7 @@ const Abilities = {
       if (hero.dead) return;
       for (const h of world.heroes) {
         if (!h.dead && Math.hypot(h.x - hero.x, h.y - hero.y) <= 70) {
-          h.heal(3);
+          h.heal(3, hero);
         }
       }
       Fx.ring(world, hero.x, hero.y, 70, "#7dffb0");

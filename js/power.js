@@ -66,6 +66,7 @@ const Power = {
     const dmg = hero.cls.damage * d.dmgMul * hero.dmgMult * this.boost(hero);
     const shoot = (angle, damage) => {
       const p = new Projectile("fire", hero.x + a.x * 8, hero.y - 8 + a.y * 8, Math.cos(angle), Math.sin(angle), damage);
+      p.by = hero;
       world.projectiles.push(p);
       return p;
     };
@@ -79,8 +80,9 @@ const Power = {
     } else shoot(aim, dmg);
   },
   // The arrow hit an enemy: it burns for burnTime seconds (burnDmg per second). Hitting it again restarts the burn.
-  ignite(e) {
+  ignite(e, by) {
     const d = GameData.power.ranger;
+    e.burnBy = by;
     e.burnTicks = d.burnTime; e.burnTick = 1; e.burn = d.burnTime;
     Sound.play("ignite", e);
   },
@@ -95,7 +97,7 @@ const Power = {
       if (e.burnTick <= 0) {
         e.burnTick += 1; e.burnTicks--;
         const stun = e.stun || 0;
-        world.hurtEnemy(e, d.burnDmg, e.x, e.y - 8, "arrow");
+        world.hurtEnemy(e, d.burnDmg, e.x, e.y - 8, "arrow", false, e.burnBy);
         e.stun = Math.min(e.stun || 0, stun);
         Sound.play("sizzle", e);
       }
@@ -123,7 +125,7 @@ const Power = {
       .slice(0, count);
     for (const e of targets) {
       world.effects.push(new Bolt(e.x, e.y + 1));
-      world.hurtEnemy(e, dmg, cx, cy, "magic");
+      world.hurtEnemy(e, dmg, cx, cy, "magic", false, hero);
       if (!e.boss && !(e.dying > 0)) e.stun = Math.max(e.stun || 0, d.stun);
       Sound.play(world.hurtSound(e), e);
     }
@@ -155,7 +157,7 @@ const Power = {
     if (best) { x = best.x; y = best.y; } else if (!world.lineOfSight(cx, cy, x, y - 8)) { x = hero.x; y = hero.y; }
     const bolt = new Bolt(x, y + 1); bolt.big = true; world.effects.push(bolt);
     if (best) {
-      world.hurtEnemy(best, hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero), cx, cy, "magic");
+      world.hurtEnemy(best, hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero), cx, cy, "magic", false, hero);
       if (!best.boss && !(best.dying > 0)) best.stun = Math.max(best.stun || 0, G.stun);
       Sound.play(world.hurtSound(best), best);
     }
@@ -172,7 +174,7 @@ const Power = {
     if (!hero.stickAim) hero.autoAim(world);
     const a = hero.aim, x = hero.x + a.x * 16, y = hero.y - 8 + a.y * 14;
     hero.swing = 0.2;
-    world.attacks.push({ x, y, r: G.r, dmg: hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero), melee: true, ox: hero.x, oy: hero.y - 8 });
+    world.attacks.push({ x, y, r: G.r, dmg: hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero), melee: true, by: hero, ox: hero.x, oy: hero.y - 8 });
     Fx.ring(world, x, y + 6, 22, "#ffffff"); Fx.ring(world, x, y + 6, 13, "#ffd23f");
     world.addShake("barrel");
     Sound.play("whoosh", hero); Sound.play("crush", hero);
@@ -190,7 +192,7 @@ const Power = {
     while (hero.spinHits < d.spins && elapsed >= hero.spinHits * per - 1e-6) {
       hero.spinHits++;
       Sound.play("whoosh", hero);
-      world.attacks.push({ x: hero.x, y: hero.y - 8, r: this.radius(hero, d.radius) - 10, dmg: hero.cls.damage * d.dmgMul * hero.dmgMult * this.boost(hero), melee: true, ox: hero.x, oy: hero.y - 8, noKnock: hero.spinHits < d.spins });   // knockback on the last spin
+      world.attacks.push({ x: hero.x, y: hero.y - 8, r: this.radius(hero, d.radius) - 10, dmg: hero.cls.damage * d.dmgMul * hero.dmgMult * this.boost(hero), melee: true, by: hero, ox: hero.x, oy: hero.y - 8, noKnock: hero.spinHits < d.spins });   // knockback on the last spin
     }
   },
 
@@ -199,7 +201,7 @@ const Power = {
     const d = GameData.power.berserker, r = this.radius(hero, d.radius);
     hero.swing = hero.cls.swingTime;
     world.attacks.push({ x: hero.x, y: hero.y - 8, r: r - 10, dmg: hero.cls.damage * d.dmgMul * hero.dmgMult * this.boost(hero),
-                         melee: true, ox: hero.x, oy: hero.y - 8, stun: d.stun, push: d.push, spark: "wood", sound: "chopHit" });
+                         melee: true, by: hero, ox: hero.x, oy: hero.y - 8, stun: d.stun, push: d.push, spark: "wood", sound: "chopHit" });
     Fx.ring(world, hero.x, hero.y, r, "#ffffff"); Fx.ring(world, hero.x, hero.y, r * 0.7, "#c98a4b");
     for (let i = 0; i < 6; i++) Fx.dust(world, hero.x + Math.cos(i) * r * 0.6, hero.y + Math.sin(i) * r * 0.35, Math.cos(i) < 0 ? -1 : 1);
     world.addShake("barrel");
@@ -210,7 +212,7 @@ const Power = {
     const G = GameData.upgrade.axethrow, look = this.weapon(hero);
     if (!hero.stickAim) hero.autoAim(world);
     const a = hero.aim, p = new Projectile("axe", hero.x + a.x * 8, hero.y - 8 + a.y * 8, a.x, a.y, hero.cls.damage * G.dmgMul * hero.dmgMult * this.boost(hero));
-    Object.assign(p, { owner: hero, sprite: look.sprite, outline: look.outline, range: G.range, vx: a.x * G.speed, vy: a.y * G.speed, hits: new Set(), life: 5 });
+    Object.assign(p, { owner: hero, by: hero, sprite: look.sprite, outline: look.outline, range: G.range, vx: a.x * G.speed, vy: a.y * G.speed, hits: new Set(), life: 5 });
     world.projectiles.push(p);
     hero.thrown = true;
     Sound.play("axeThrow", hero);
@@ -238,7 +240,7 @@ const Power = {
     while (hero.spinHits < d.snaps && elapsed >= hero.spinHits * per - 1e-6) {
       const n = hero.spinHits++;
       world.attacks.push({ x: hero.x + a.x * 14, y: hero.y - 8 + a.y * 12, r: 12, dmg: hero.cls.damage * mul * hero.dmgMult * this.boost(hero),
-                           melee: true, ox: hero.x, oy: hero.y - 8, cone: { x: a.x, y: a.y, half, reach: d.reach }, noKnock: hero.spinHits < d.snaps });
+                           melee: true, by: hero, ox: hero.x, oy: hero.y - 8, cone: { x: a.x, y: a.y, half, reach: d.reach }, noKnock: hero.spinHits < d.snaps });
       // The jaws are drawn across the arc: one side, the other, then the middle.
       const j = ang + [-0.6, 0.6, 0][n % 3] * half;
       world.effects.push(new Chomp(hero.x + Math.cos(j) * 18, hero.y + 4, 12 - Math.sin(j) * 14, j, true));

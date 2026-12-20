@@ -1,6 +1,6 @@
-// Game over: the team score counts up, then (if it makes the top 10) every player enters
-// 3 characters at the same time. Ends on the High Scores board over the lobby.
-// Phases: "count" -> "entry" (new high score) or "done" (press attack).
+// Game over: the team score counts up, each player's stats for the game are shown, then (if the score
+// makes the top 10) every player enters 3 characters at the same time. Ends on the High Scores board.
+// Phases: "count" -> "stats" -> "entry" (new high score) or the board.
 const GameOver = {
   CHARS: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
   COUNT_TIME: 2,
@@ -10,6 +10,7 @@ const GameOver = {
     this.score = d.score(); this.level = d.level; this.won = !!d.won; this.run = Object.assign({}, d.run);
     this.qualifies = !d.shortcut && Scores.rankOf(this.score) >= 0;
     this.players = d.heroes.map((h, i) => ({ device: h.p.device, index: i, chars: [0, 0, 0], slot: 0, done: false }));
+    this.stats = d.heroes.map(h => Object.assign({ slot: h.slot, name: h.cls.name }, h.stats));
     this.phase = "count"; this.t = 0; this.shown = 0; this.tickT = 0; this.allDone = 0;
     Touch.releaseAll(); Touch.takeTaps();
     Sound.music("explore");
@@ -57,11 +58,14 @@ const GameOver = {
       if (k < 1 && this.tickT <= 0) { Sound.play("tick"); this.tickT = 0.08; }
       // Attack or a tap skips the counting (not in the first moment: players are still mashing).
       if (k < 1 && this.t > 0.5 && (taps.length || this.anyPressed())) { this.t = this.COUNT_TIME; this.shown = this.score; return; }
-      if (this.t > this.COUNT_TIME + 1.2) this.go(this.qualifies ? "entry" : "done");
+      if (this.t > this.COUNT_TIME + 1.2) this.go("stats");
       return;
     }
-    if (this.phase === "done") {
-      if (this.t > 0.4 && (taps.length || this.anyPressed())) this.finish(-1);
+    if (this.phase === "stats") {
+      // Any player in the party, on this device or joined, can move on.
+      if (this.t > 1 && (taps.length || this.anyPressed() || this.players.some(p => Input.get(p.device) && Input.get(p.device).attackPressed))) {
+        if (this.qualifies) this.go("entry"); else this.finish(-1);
+      }
       return;
     }
     if (this.t < 0.6) return;
@@ -93,6 +97,7 @@ const GameOver = {
     ctx.fillStyle = "#0b0710"; ctx.fillRect(0, 0, W, H);
     const title = this.won ? "YOU CONQUERED THE DEPTHS" : "GAME OVER";
     if (this.phase === "entry") return this.drawEntry();
+    if (this.phase === "stats") return this.drawStats();
     text(title, W / 2, 52, this.won ? "#ffd23f" : "#ff5a4e", 20);
     const S = GameData.score, r = this.run;
     const lines = [
@@ -107,8 +112,28 @@ const GameOver = {
     });
     text("TEAM SCORE", W / 2, 162, "#8c7d94", 9);
     text(String(this.shown), W / 2, 194, "#ffd23f", 28);
-    if (this.phase === "done") text(Touch.available ? "Tap to continue" : "Press attack to continue", W / 2, 236, "#e8dcc8", 9);
-    else if (this.shown === this.score && this.qualifies) text("NEW HIGH SCORE!", W / 2, 228, Math.floor(this.t * 6) % 2 ? "#5ee07a" : "#ffd23f", 12);
+    if (this.shown === this.score && this.qualifies) text("NEW HIGH SCORE!", W / 2, 228, Math.floor(this.t * 6) % 2 ? "#5ee07a" : "#ffd23f", 12);
+  },
+
+  // A column per player and one for the party. Health is shown in hearts.
+  drawStats() {
+    const rows = [["Gold collected", "gold", 1], ["Damage dealt", "damage", 1], ["Healing received", "healed", 2], ["Healing given", "given", 2], ["Kills", "kills", 1]];
+    const list = this.stats || [], cw = 70, lw = 96, x0 = Math.round((W - lw - cw * (list.length + 1)) / 2);
+    const fmt = (v, div) => String(div === 2 ? v / 2 : Math.round(v));
+    text("THIS GAME", W / 2, 46, "#ffd23f", 18);
+    const cx = i => x0 + lw + cw * i + cw / 2;
+    ctx.fillStyle = "rgba(255,210,63,0.08)"; ctx.fillRect(cx(list.length) - cw / 2, 66, cw, 122);
+    list.forEach((s, i) => { const col = GameData.playerColors[s.slot]; text("P" + (s.slot + 1), cx(i), 80, col, 11); text(s.name, cx(i), 92, col, 7); });
+    text("PARTY", cx(list.length), 80, "#e8dcc8", 11);
+    rows.forEach(([label, key, div], r) => {
+      const y = 112 + r * 17;
+      text(label + (div === 2 ? " (hearts)" : ""), x0 + lw - 2, y, "#8c7d94", 7, "right");
+      list.forEach((s, i) => text(fmt(s[key], div), cx(i), y, "#e8dcc8", 10));
+      // Party kills include the ones nobody struck: traps and falls.
+      text(fmt(key === "kills" ? this.run.kills : list.reduce((a, s) => a + s[key], 0), div), cx(list.length), y, "#ffd23f", 10);
+    });
+    text("Party kills include traps and falls", W / 2, 204, "#6b5d73", 6);
+    text(Touch.available ? "Tap to continue" : "Press attack to continue", W / 2, 240, "#e8dcc8", 9);
   },
 
   drawEntry() {

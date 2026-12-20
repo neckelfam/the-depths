@@ -229,6 +229,10 @@ const tests = [
     host(`Dungeon.over = 0.01`);
     await pumpUntil(both, () => guest(`NetClient.view`) === "GameOver", "game over on the guest");
     host(`GameOver.t = 10; GameOver.shown = GameOver.score;`);
+    await pumpUntil(both, () => guest(`GameOver.phase`) === "stats", "stats on the guest");
+    check(guest(`GameOver.stats.length`) === host(`Dungeon.heroes.length`) && guest(`typeof GameOver.stats[0].damage`) === "number", "stats not sent");
+    host(`GameOver.t = 2`);
+    await press(both, guest, "Enter");                  // any player in the party can move on
     await pumpUntil(both, () => guest(`GameOver.phase`) === "entry", "initials on the guest");
     await pump(both, 45);
     await press(both, guest, "ArrowUp");
